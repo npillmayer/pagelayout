@@ -15,6 +15,7 @@ supplies geometry, never a replacement CSS ancestry.
 | `pagelayout/content` | Style the original content document, validate its profile, partition and normalize boxes, retain source mappings, and mediate preparation and fitting access. |
 | `pagelayout/preparation/typography` | Adapt explicit typography services to preparation, intrinsic measurement, whole-tree layout and resumable fitting. |
 | `pagelayout` | Validate ownership and forced breaks; construct pages, search template sequences, transition spans and deliver selected output. |
+| `pagelayout/paint` | Traverse frozen pages through fixed frame and ordinary-block phases; attach coordinates and enter selected atomic interiors through paragraph callbacks. |
 | `w3c-dom` | HTML/CSS inspection and cascade, checked values, source text styles and semantics. |
 | `css-box-layout` | Box normalization and provenance, persistent generic registers, used values, geometry, structural fitting and fragment edges. |
 | `typography` and `khipu` | Font-independent service protocols, reusable paragraphs, line breaking, discretionary continuations and frozen paragraph output. |
@@ -22,7 +23,7 @@ supplies geometry, never a replacement CSS ancestry.
 
 ![Package boundaries](diagrams/design-packages.svg)
 
-The root, content, template and CSS core packages do not import the typography
+The root, content, template, paint and CSS core packages do not import the typography
 bridge. The bridge uses abstract font and shaping services; concrete OpenType
 adapters live in tests and client code. A dependency in `go.mod` does not imply a
 production package import. Sibling modules can be adapted when a shared contract
@@ -57,8 +58,13 @@ caller keeps borrowed rendering resources valid for as long as needed.
 `content.SelectedBox` exposes structural children, selected container decoration
 and paragraph occurrences. It preserves the existing horizontal output from
 `khipu` and `typography`; ordinary inline spans and text do not become inspection
-nodes. Structural child order supplies no CSS paint-order algorithm or display-list
-representation. Those rendering decisions remain separate.
+nodes. `paint.WalkPage` consumes that view with shared decoration/content phases
+across a frame's ordinary roots. Paragraph callbacks enter immediate selected
+atomic interiors at their existing anchors; the walker applies the same local
+phases inside them. Source styling and effective continuation edges remain intact.
+The [paint guide](../paint/README.md) describes callback ownership and coordinates.
+Typography-specific paragraph playback, backend drawing and display-list design
+remain separate from this neutral traversal.
 
 ## Loading and preparation
 

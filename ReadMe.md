@@ -132,11 +132,17 @@ frame widths, inline-blocks, manual hyphenation and deferred notes/figures.
 
 ## Render selected pages
 
+Use [`paint.WalkPage`](paint/README.md) for the supported box painting order.
+Supply page/frame/box decoration callbacks and a paragraph consumer that enters
+atomic interiors at its existing playback anchors. The walker handles shared
+block phases, frame attachment and continuation edges. The typography-specific
+paragraph join and drawing backend remain consumer integration work.
+
 `Page.Number()` is one-based. `Template()` identifies the chosen catalog entry;
 `Info()` contains its page dimensions, paint and source. `Frames()` includes
 unused receivers as well as populated ones.
 
-For each frame, draw its compiled paint and inspect the placed content:
+For raw snapshot inspection, access frames and their placed content directly:
 
 ```go
 for _, frame := range page.Frames() {
@@ -146,7 +152,7 @@ for _, frame := range page.Frames() {
         if err != nil {
             return err
         }
-        // Draw shaped with receiver.X/Y as its page-local origin.
+        // Inspect frozen output; this flat loop is not the paint traversal.
         _, _ = receiver, shaped // supply both to your renderer
     }
 }
@@ -156,6 +162,7 @@ Frame rectangles are page-local CSS pixels. Fragment paragraph origins are
 relative to the frame's content origin, also in CSS pixels. Frozen typography
 paragraph coordinates use local big points: 1 CSS pixel is 0.75 big points.
 Apply each origin once; do not restack positioned lines or inline-block interiors.
+`paint.Paragraph.PageX/PageY` already include the frame origin.
 The [typography guide](preparation/typography/README.md) describes paragraph,
 source-coverage and paint accessors.
 
