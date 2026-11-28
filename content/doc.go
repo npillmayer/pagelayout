@@ -42,6 +42,11 @@
 // interrupted enumeration returns no partial candidate set. [ComposeFragments]
 // places branch fragments in one receiver with normal margin collapse.
 //
+// [FitFragment.SelectedRoot] and [FitFragment.Selected] expose read-only selected
+// box subtrees. [SelectedBox.Children] follows normalized structural order,
+// keeping ordinary inline/text material within its existing paragraph output.
+// This inspection view does not define paint order or a display list.
+//
 // Serialize all execution and [PreparationSession.Close], including shared
 // borrowed services. Close releases owned handles, never borrowed font resources.
 // Copied metadata and frozen output survive closure while their rendering resources

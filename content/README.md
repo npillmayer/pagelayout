@@ -289,6 +289,39 @@ origins use receiver-relative CSS pixels; box geometry uses the content origin
 identified by `RelativeTo`. Use the retained container edges and paint when drawing
 split boxes. Consumed inline-block interiors stay fixed across width changes.
 
+## Inspect selected box subtrees
+
+Start with `fragment.SelectedRoot()` or look up a source box with
+`fragment.Selected(box)`. Both return a read-only `SelectedBox` tied to that
+fragment's selection. A nil or material-empty fragment has no selected root;
+selected zero-height material and empty decorated boxes are still included.
+
+`Box().Info()` gives the existing source description. `Children()` returns a
+copied slice in normalized structural order: containers expose selected block
+and paragraph-group children, and groups expose their selected immediate
+inline-blocks. Ordinary inline spans and text stay inside paragraph output.
+Unselected suffixes and foreign boxes are excluded. This is structural inspection,
+not paint order; existing paragraph glyph and atomic traversal stays authoritative.
+
+Use `Container()` for copied geometry, effective edges and paint. It preserves
+split `First`/`Last` flags and also covers complete atomic interior containers
+absent from `fragment.Containers()`. Use `Paragraph()` for the selected
+`FitParagraph`, with cloned payload and unchanged occurrence ID, owner and
+`ParentAtomic`. A typography consumer can match that ID through the existing
+`preparation/typography.InspectFragment(fragment)` and `bundle.Group(id)`.
+
+Container geometry remains relative to `Geometry.RelativeTo`'s content origin,
+which need not be the inspection parent. Paragraph `X/Y` already use receiver
+coordinates; do not add the containing box or atomic origin again. For page
+placement inspect the composed fragments from `PageFrame.Fragments()` and retain
+the matching frame descriptor separately.
+
+Handles retain frozen backing data even if the public fragment wrapper is replaced
+or preparation closes. Composition creates new placement without retargeting old
+handles. Caller-owned font resources keep their existing lifetime requirements.
+Source `Box` identity and paragraph `FragmentID` distinguish the relevant records;
+equality of selected handles is not an occurrence identity contract.
+
 ## Compose branches in one receiver
 
 Call `ComposeFragments(width, height, fragments)` with fragments fitted at the

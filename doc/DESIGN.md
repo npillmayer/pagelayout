@@ -37,6 +37,7 @@ CSS parsing, shaping or line breaking here.
 | Content document | Immutable source metadata and private unsized normalized trees. Qualified `content.Box` handles retain their source snapshot. |
 | Register bank | Persistent queues of `content.Box`, main first and secondary channels in first-occurrence order. Each queue retains authoring order. |
 | Prepared snapshot | Copied group input and opaque source/preparation identity. Register payloads remain unchanged. |
+| Selected box | Read-only view over a frozen fragment's selected containers, paragraph groups and atomic interiors, reusing normalized source structure and retained placement. |
 | Preparation session | Serialized access to effectful backend handles and borrowed services. It is not stored in a box or register. |
 | Pagination state | Immutable bank version, exact head continuations, activation and span/page facts, qualified by one pagination context. |
 | Page candidate | A frozen page, its assessed loss and exact successor state. Rejecting it consumes nothing. |
@@ -52,6 +53,12 @@ Immutable output may share immutable source data and borrowed font resources.
 It retains no preparation session, mutable trial or discovery factory. Closing a
 session prevents further execution without invalidating frozen output; the
 caller keeps borrowed rendering resources valid for as long as needed.
+
+`content.SelectedBox` exposes structural children, selected container decoration
+and paragraph occurrences. It preserves the existing horizontal output from
+`khipu` and `typography`; ordinary inline spans and text do not become inspection
+nodes. Structural child order supplies no CSS paint-order algorithm or display-list
+representation. Those rendering decisions remain separate.
 
 ## Loading and preparation
 

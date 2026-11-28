@@ -23,6 +23,11 @@ func TestComposeFragmentsPreservesSnapshotsAndBounds(t *testing.T) {
 		parts = append(parts, choices[0].Fragment())
 	}
 	before := parts[1].Geometry()
+	selectedBefore := parts[1].SelectedRoot()
+	paragraphBefore, ok := selectedBefore.Children()[0].Paragraph()
+	if !ok || paragraphBefore.Y != 20 {
+		t.Fatal("standalone selected paragraph")
+	}
 	a, err := ComposeFragments(100, 40, parts)
 	if err != nil {
 		t.Fatal(err)
@@ -36,6 +41,15 @@ func TestComposeFragmentsPreservesSnapshotsAndBounds(t *testing.T) {
 	}
 	if a.Fragments[1].Paragraphs()[0].ID != parts[1].Paragraphs()[0].ID {
 		t.Fatal("recomposition lost occurrence identity")
+	}
+	selectedAfter := a.Fragments[1].SelectedRoot()
+	paragraphAfter, ok := selectedAfter.Children()[0].Paragraph()
+	containerAfter, containerOK := selectedAfter.Container()
+	if !ok || !containerOK || paragraphAfter.ID != paragraphBefore.ID || paragraphAfter.Y != 30 || containerAfter.Geometry.Frame.Y != 30 {
+		t.Fatal("selected view lost composed placement/identity")
+	}
+	if unchanged, _ := selectedBefore.Children()[0].Paragraph(); unchanged.Y != 20 {
+		t.Fatal("existing handle followed later composition")
 	}
 	for _, bad := range []struct {
 		w, h  float32
@@ -51,5 +65,11 @@ func TestComposeFragmentsPreservesSnapshotsAndBounds(t *testing.T) {
 	again, err := ComposeFragments(100, 40, a.Fragments)
 	if err != nil || !again.Fits || !reflect.DeepEqual(again.Fragments[1].Geometry(), a.Fragments[1].Geometry()) {
 		t.Fatal("closed-session recompose", err)
+	}
+	// PageFrame.Fragments likewise exposes caller-owned wrappers. Overwriting
+	// one must not retarget handles obtained from it before the assignment.
+	*a.Fragments[1] = *parts[0]
+	if retained, _ := selectedAfter.Children()[0].Paragraph(); !reflect.DeepEqual(retained, paragraphAfter) {
+		t.Fatal("selected handle followed overwritten composed wrapper")
 	}
 }

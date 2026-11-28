@@ -179,6 +179,34 @@ func TestFitAtomicInteriorsStayPairedAcrossWidths(t *testing.T) {
 	if !reflect.DeepEqual(before, first[0].Fragment().Geometry()) || svc.created != base {
 		t.Fatal("prefix changed/reprepared")
 	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for i, a := range []FitAlternative{first[0], last} {
+		bundle := a.Fragment()
+		inspected, err := InspectFragment(bundle.css)
+		if err != nil {
+			t.Fatal(err)
+		}
+		outer := bundle.css.SelectedRoot().Children()[0]
+		children := outer.Children()
+		if len(children) != 1 || children[0].Box() != []content.Box{firstBox, secondBox}[i] {
+			t.Fatal("selected atomic association")
+		}
+		for _, node := range []content.SelectedBox{outer, children[0].Children()[0]} {
+			selected, ok := node.Paragraph()
+			if !ok {
+				t.Fatal("selected paragraph absent")
+			}
+			group, ok := inspected.Group(selected.ID)
+			if !ok || group.Input.Group != node.Box() || group.Input.Owner != selected.Owner || group.X != selected.X || group.Y != selected.Y || group.Paragraph == nil {
+				t.Fatal("selected ID lost typed paragraph pairing")
+			}
+		}
+	}
+	if svc.created != base {
+		t.Fatal("selected inspection repeated shaping")
+	}
 }
 
 func TestFitFractionalWidthAndEmptyGroup(t *testing.T) {
