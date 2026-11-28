@@ -135,8 +135,10 @@ frame widths, inline-blocks, manual hyphenation and deferred notes/figures.
 Use [`paint.WalkPage`](paint/README.md) for the supported box painting order.
 Supply page/frame/box decoration callbacks and a paragraph consumer that enters
 atomic interiors at its existing playback anchors. The walker handles shared
-block phases, frame attachment and continuation edges. The typography-specific
-paragraph join and drawing backend remain consumer integration work.
+block phases, frame attachment and continuation edges.
+[`paint/typography.WalkPage`](paint/typography/README.md) supplies the paragraph join
+for frozen typography output, submitting glyph ranges around existing atomic
+anchors. Drawing and page lifecycle remain with the consumer.
 
 `Page.Number()` is one-based. `Template()` identifies the chosen catalog entry;
 `Info()` contains its page dimensions, paint and source. `Frames()` includes

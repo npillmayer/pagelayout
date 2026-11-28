@@ -9,6 +9,7 @@
 | [content](../content/README.md) | Source styles, routing, registers, inspection and neutral preparation/fitting. |
 | [typography preparation](../preparation/typography/README.md) | Explicit services, preparation reuse, measurement, layout and exact fitting. |
 | [paint traversal](../paint/README.md) | Neutral page/frame/box ordering, continued decorations and call-scoped atomic interiors. |
+| [typography paint bridge](../paint/typography/README.md) | Frozen paragraph results, glyph-range submission and existing atomic-anchor joins. |
 | [pgtmpl](../pgtmpl/README.md) | Command-line validation, browser previews, lookup and stylesheet options. |
 
 ## Authoring and API references

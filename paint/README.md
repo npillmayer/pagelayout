@@ -47,8 +47,9 @@ concurrently or reentered while its interior is executing. Nested paragraphs
 receive their own entry functions. Ignoring an entry failure cannot make the
 walk succeed or allow more output callbacks.
 
-The typography-specific join from existing glyph anchors to these box entries
-is separate work; this package does not construct or interpret glyph results.
+[`paint/typography`](typography/README.md) supplies the join from frozen typography
+paragraphs and existing glyph anchors to these box entries. This neutral package
+does not construct or interpret glyph results.
 
 ## Order and placement
 

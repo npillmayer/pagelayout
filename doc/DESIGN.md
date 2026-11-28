@@ -16,6 +16,7 @@ supplies geometry, never a replacement CSS ancestry.
 | `pagelayout/preparation/typography` | Adapt explicit typography services to preparation, intrinsic measurement, whole-tree layout and resumable fitting. |
 | `pagelayout` | Validate ownership and forced breaks; construct pages, search template sequences, transition spans and deliver selected output. |
 | `pagelayout/paint` | Traverse frozen pages through fixed frame and ordinary-block phases; attach coordinates and enter selected atomic interiors through paragraph callbacks. |
+| `pagelayout/paint/typography` | Build immutable glyph results from typed frozen paragraphs; submit glyph ranges and enter atomic interiors at existing anchors. |
 | `w3c-dom` | HTML/CSS inspection and cascade, checked values, source text styles and semantics. |
 | `css-box-layout` | Box normalization and provenance, persistent generic registers, used values, geometry, structural fitting and fragment edges. |
 | `typography` and `khipu` | Font-independent service protocols, reusable paragraphs, line breaking, discretionary continuations and frozen paragraph output. |
@@ -63,8 +64,11 @@ across a frame's ordinary roots. Paragraph callbacks enter immediate selected
 atomic interiors at their existing anchors; the walker applies the same local
 phases inside them. Source styling and effective continuation edges remain intact.
 The [paint guide](../paint/README.md) describes callback ownership and coordinates.
-Typography-specific paragraph playback, backend drawing and display-list design
-remain separate from this neutral traversal.
+`paint/typography` supplies the typed paragraph join, using `FragmentResult` and
+existing atomic anchors without changing paragraph painting rules. Its production
+imports exclude concrete font adapters and drawing backends; preparation retains
+no dependency on `typography/render`. Backend drawing and display-list design
+remain separate from both traversal packages.
 
 ## Loading and preparation
 
