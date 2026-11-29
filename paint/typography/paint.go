@@ -2,6 +2,39 @@
 // neutral box paint traversal. It submits positioned glyph ranges and enters
 // atomic interiors at the existing FragmentResult anchors, without extracting
 // outlines or choosing a drawing backend.
+//
+// # Delivering selected pages
+//
+// Import this package as paintty. Call [WalkPage] from a
+// pagelayout.Sequence.Shipout consumer, using pages produced by
+// preparation/typography. Supply the pipeline's explicit render.GlyphOrderer,
+// all three paint.Decorations callbacks and a glyph callback. The preparation
+// session may be closed, but borrowed fonts must remain usable during the walk
+// and longer if the consumer retains results. No font backend is selected here.
+//
+// Each glyph callback receives a nonempty half-open range in one immutable
+// render.FragmentResult. Consume only that range. The bridge enters atomic
+// interiors between ranges and resumes the same parent result; drawing the full
+// result on every call would duplicate glyphs. It preserves khipu/typography's
+// existing style-span, cluster, glyph-order and foreground decisions.
+//
+// # Units and ownership
+//
+// Glyph X/Y and the supplied translation are big points, top-left, Y down. Add
+// the translation to each glyph origin once. Decoration callbacks still receive
+// CSS pixels. Baselines, frame attachment and atomic placement are already
+// accounted for; do not apply another conversion or anchor translation.
+//
+// Callbacks and ordering run serially. A glyph callback may retain its immutable
+// result while keeping borrowed fonts valid; source text and preparation state
+// are not retained in that result. The caller owns drawing resources and document
+// finalization. Errors preserve their causes in paint.Error and stop traversal
+// without rolling back earlier output.
+//
+// Use github.com/npillmayer/docrender/adapter/pagelayout for PDF decorations and
+// docrender/pdf.Page.PaintFragmentGlyphs as the glyph callback. These are optional
+// caller integrations, not dependencies of this package. Semantic text and
+// display-list representation remain outside the bridge's scope.
 package typography
 
 import (
@@ -23,6 +56,11 @@ import (
 // one FragmentResult per selected paragraph, using existing resolved foreground
 // paint and the explicit orderer. No shaping, line breaking, outline extraction
 // or new paragraph ordering policy occurs.
+//
+// ctx must be nonnil and page must be a valid frozen page with typography
+// preparation payloads. Missing inputs or services return paint.ErrInvalidRequest
+// wrapped in paint.Error before output. Incompatible payloads or occurrence
+// associations can fail later, after decoration callbacks have run.
 //
 // glyphs receives nonempty half-open ranges in a result's existing glyph order,
 // interleaved with atomic interiors at their existing anchors. Equal-boundary
@@ -51,6 +89,10 @@ func WalkPage(ctx context.Context, page *pagelayout.Page, orderer render.GlyphOr
 	})
 }
 
+// paintParagraph joins by selected occurrence ID, not group identity alone: a
+// continued group can appear on several pages. Atomic anchors schedule entry;
+// each interior uses its own published paragraph origin, not the parent's anchor
+// as an additional translation.
 func paintParagraph(ctx context.Context, p paint.Paragraph, orderer render.GlyphOrderer,
 	glyphs func(*render.FragmentResult, render.IndexRange, float64, float64) error,
 	enterAtomic func(content.Box) error,
@@ -107,7 +149,8 @@ func paintParagraph(ctx context.Context, p paint.Paragraph, orderer render.Glyph
 	return submit(start, result.GlyphCount())
 }
 
-// Cancellation guards the borrowed service without changing its permutation.
+// contextOrderer checks cancellation around a synchronous borrowed service call.
+// It preserves the service's permutation and cannot interrupt an in-flight call.
 type contextOrderer struct {
 	ctx     context.Context
 	orderer render.GlyphOrderer

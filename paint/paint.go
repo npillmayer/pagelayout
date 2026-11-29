@@ -2,6 +2,38 @@
 // fragments to template frames and delegates decoration and paragraph output to
 // synchronous callbacks, without depending on a typography or drawing backend.
 //
+// # Using the traversal
+//
+// Call [WalkPage] from a pagelayout.Sequence.Shipout consumer for each selected
+// page. Supply all three [Decorations] callbacks and a paragraph consumer; use an
+// explicit no-op for decoration you do not draw. Each decoration callback draws
+// its supplied background before its borders and does not visit descendants.
+// The caller owns output resources, document finalization and retry/discard policy.
+//
+// The paragraph consumer receives a matching frozen fragment and occurrence ID.
+// It replays that occurrence's existing horizontal output and calls enterAtomic
+// at each selected atomic anchor. The entry function visits that child's box
+// decoration and contents synchronously. It must be called exactly once for each
+// immediate selected atomic, only during its parent paragraph callback.
+// For output from preparation/typography, use the ready-made bridge in
+// github.com/npillmayer/pagelayout/paint/typography instead of writing this join.
+//
+// # Coordinates and lifetime
+//
+// All callback geometry uses CSS pixels, top-left, Y down. Box rectangles and
+// paragraph PageX/PageY already include frame attachment. Do not add ancestor or
+// atomic offsets again. A decoration's FitContainer.Geometry retains its original
+// parent-content coordinates; draw using the separately supplied page rectangle.
+// Unit and axis conversion belong to the output consumer.
+//
+// Frozen pages need no live preparation session. Callbacks run serially and may
+// retain their copied data while borrowed rendering resources remain usable.
+// Atomic entry functions are call-scoped and must not be retained or invoked
+// concurrently. Cancellation and callback errors stop the walk with [Error],
+// preserving causes for errors.Is/errors.As; earlier output is not rolled back.
+//
+// # Supported painting
+//
 // The supported order covers static normal-flow blocks and inline-block interiors.
 // Paragraphs retain their existing horizontal playback; the paragraph consumer
 // enters selected atomic interiors at its existing anchors. General stacking
@@ -24,7 +56,10 @@ import (
 // decoration: background before borders. Page currently has only background
 // paint. All three callbacks are required; use a no-op to omit drawing.
 type Decorations struct {
-	Page  func(template.PageInfo) error
+	// Page receives the page dimensions and background paint, in CSS pixels.
+	Page func(template.PageInfo) error
+	// Frame receives page-local border/content rectangles and effective borders,
+	// including for unused frames. Draw its BorderBox; add no content translation.
 	Frame func(template.FrameInfo) error
 	// Box receives copied paint/effective edges and a page-local border rectangle
 	// in CSS pixels. The record's Geometry retains its parent-content convention.
@@ -35,8 +70,11 @@ type Decorations struct {
 // payload; Fragment is an independent wrapper over matching frozen data. These
 // values may be retained while their borrowed rendering resources remain valid.
 type Paragraph struct {
+	// Fragment is the matching composed selection for typed payload inspection.
 	Fragment *content.FitFragment
-	Info     content.FitParagraph
+	// Info identifies the selected occurrence, group, owner and atomic parent.
+	// Its X/Y remain receiver-relative; use PageX/PageY for page-local placement.
+	Info content.FitParagraph
 	// PageX/PageY add the receiving frame's content origin to Info.X/Y once.
 	// All four coordinates use CSS pixels. Atomic offsets are already included.
 	PageX, PageY float32
@@ -52,8 +90,10 @@ var (
 
 // Error adds the selected page and, where applicable, frame, box and paragraph
 // occurrence to a failure. Operation identifies input, page, frame, box,
-// geometry, paragraph or atomic work. Unwrap preserves the original cause.
-// Earlier output callbacks are not rolled back.
+// geometry, paragraph or atomic work. A bridge may add operation names for its
+// own stages. Frame/Box/Paragraph are zero when that context is unavailable.
+// Use errors.As to inspect this record and errors.Is to inspect wrapped causes;
+// do not parse the formatted message. Earlier output is not rolled back.
 type Error struct {
 	Page      uint64
 	Frame     template.FrameID
@@ -63,10 +103,12 @@ type Error struct {
 	Err       error
 }
 
+// Error formats the operation, page/frame location and underlying cause.
 func (e *Error) Error() string {
 	return fmt.Sprintf("paint %s (page %d, frame %d): %v", e.Operation, e.Page, e.Frame, e.Err)
 }
 
+// Unwrap returns the underlying cause, including any joined callback errors.
 func (e *Error) Unwrap() error { return e.Err }
 
 func failure(where Error, operation string, err error) error {
@@ -80,6 +122,11 @@ func failure(where Error, operation string, err error) error {
 // interiors repeat these two phases only when entered by their parent paragraph.
 // Source paint is unchanged, including root backgrounds; no implicit clip or
 // CSS-to-output-unit conversion is applied. Empty selected material is included.
+//
+// ctx must be nonnil, page must be a valid frozen page, and every decoration
+// callback and paragraph must be nonnil. Missing inputs return an [Error]
+// wrapping [ErrInvalidRequest] before any output callback. Use a Shipout consumer
+// to deliver selected pages in document order.
 //
 // paragraph is required. Its enterAtomic function accepts only immediate selected
 // inline-block children of that occurrence, once each, in the consumer's playback
@@ -133,6 +180,8 @@ func WalkPage(ctx context.Context, page *pagelayout.Page, decorations Decoration
 	return nil
 }
 
+// walker holds call-scoped services and the first atomic-entry failure. Latching
+// that failure prevents output from continuing if a consumer ignores its error.
 type walker struct {
 	ctx         context.Context
 	decorations Decorations
@@ -160,6 +209,8 @@ func (w *walker) call(where Error, operation string, callback func() error) erro
 	return nil
 }
 
+// fragmentWalk binds one composed selection to its receiving frame. Coordinate
+// lookup keys are local to that fragment's source tree, not page-wide BoxIDs.
 type fragmentWalk struct {
 	*walker
 	fragment *content.FitFragment
@@ -193,6 +244,8 @@ func (f *fragmentWalk) decorate(node content.SelectedBox) error {
 	return nil
 }
 
+// pageBorder follows coordinate parents, which can differ from inspection
+// parents, then attaches the result to the frame's content origin once.
 func (f *fragmentWalk) pageBorder(g layout.LayoutGeometry) (layout.Rect, error) {
 	rect := g.Frame
 	rect.X += f.frame.ContentBox.X
@@ -246,6 +299,10 @@ func (f *fragmentWalk) contents(node content.SelectedBox) error {
 	return nil
 }
 
+// atomicScope is one paragraph callback's entry capability. The child list is
+// selected membership, not horizontal paint order; the consumer supplies order.
+// busy prevents reentry while an interior is executing, and a nil fragment marks
+// expiration without retaining the walk or its borrowed services.
 type atomicScope struct {
 	fragment *fragmentWalk
 	where    Error

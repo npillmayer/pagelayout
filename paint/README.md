@@ -5,33 +5,61 @@ and paragraph callbacks. It uses `content.SelectedBox` and the existing page,
 frame and fragment snapshots. It needs no live preparation session, typography
 service or PDF backend.
 
+Use this package when you already have a paragraph consumer for your preparation
+backend. For paragraphs produced by `preparation/typography`, use
+[`paint/typography`](typography/README.md): it supplies glyph traversal and the
+atomic join. The [tytui PDF demo](../../tytui/demo/README.md) connects that bridge
+to a complete HTML/CSS-to-PDF workflow, including
+[separate file inputs](../../tytui/demo/testdata/notebook/README.md).
+
 ## Connect output callbacks
 
-Supply all three decoration callbacks and a paragraph consumer:
+This complete helper delivers one selected sequence to your callbacks:
 
 ```go
-decorations := paint.Decorations{
-    Page:  drawPage,  // func(template.PageInfo) error
-    Frame: drawFrame, // func(template.FrameInfo) error
-    Box:   drawBox,   // func(content.FitContainer, layout.Rect) error
-}
+package example
 
-consume := func(page *pagelayout.Page) error {
-    return paint.WalkPage(ctx, page, decorations, consumeParagraph)
+import (
+    "context"
+
+    "github.com/npillmayer/pagelayout"
+    "github.com/npillmayer/pagelayout/content"
+    "github.com/npillmayer/pagelayout/paint"
+)
+
+func Deliver(ctx context.Context, sequence *pagelayout.Sequence,
+    decorations paint.Decorations,
+    paragraph func(paint.Paragraph, func(content.Box) error) error) error {
+    _, err := sequence.Shipout(ctx, func(page *pagelayout.Page) error {
+        return paint.WalkPage(ctx, page, decorations, paragraph)
+    })
+    return err
 }
-_, err := sequence.Shipout(ctx, consume)
 ```
+
+Supply a nonnil context, a successfully selected sequence and all callbacks.
+Obtain sequences from the selected spans of a completed `Pagination.Paginate`
+result; check its error and `Complete()` before publishing a complete document.
+Call this helper for each span in document order, keeping the output destination
+open across calls, then finalize it after delivery succeeds. The
+[executable Go example](example_test.go) includes real page selection, preparation
+cleanup and a neutral callback trace without requiring a drawing backend.
+
+The required callback arguments are:
+
+| Callback | Arguments and responsibility |
+| --- | --- |
+| `Decorations.Page` | `template.PageInfo`: dimensions and page background. |
+| `Decorations.Frame` | `template.FrameInfo`: page-local border rectangle and effective frame paint/edges, including unused frames. |
+| `Decorations.Box` | `content.FitContainer, layout.Rect`: selected decoration/edges and the resolved page-local border rectangle. |
+| `paragraph` | `paint.Paragraph, func(content.Box) error`: replay the matching selected paragraph and enter its immediate selected atomics at existing anchors. |
 
 Each decoration callback draws the supplied background before its borders and
 returns any output error. It does not walk descendants. Use an explicit no-op
 for a decoration you do not draw. `Box` receives the selected source paint and
 effective fragment edges, plus the resolved page-local border rectangle.
 
-The paragraph callback has this signature:
-
-```go
-func consumeParagraph(p paint.Paragraph, enterAtomic func(content.Box) error) error
-```
+## Consume paragraphs and enter atomic interiors
 
 Use `p.Info.ID` to identify the selected occurrence within `p.Fragment`, then
 consume its existing horizontal output. At each existing atomic anchor, call
@@ -89,17 +117,33 @@ wrappers. Overwriting a caller's page or callback fragment wrapper cannot change
 the active walk. Frozen arguments may be retained while borrowed rendering
 resources remain valid. Preparation may already be closed.
 
-Missing inputs fail before output with `ErrInvalidRequest`. Cancellation and
-callback failures stop traversal. `*paint.Error` reports the page and applicable
-frame, box, paragraph occurrence and operation; `errors.Is`/`errors.As` preserve
-underlying causes. Earlier output is not rolled back. Page lifecycle and
-retry/discard decisions remain with the consumer.
+Missing inputs fail before output with an error wrapping `ErrInvalidRequest`.
+Atomic-entry violations wrap `ErrAtomicEntry`. Cancellation and callback failures
+stop traversal. Use `errors.As` to inspect `*paint.Error` for the page and applicable
+frame, box, paragraph occurrence and operation, and `errors.Is` to inspect causes.
+When called through `Shipout`, delivery errors also preserve this paint error.
+
+Earlier output is not rolled back. If you need delivery progress, retain the
+`DeliveryReport` returned by `Shipout` instead of discarding it as the helper does.
+Calling `Shipout` again starts delivery from the beginning of that sequence; it
+does not resume automatically. Document finalization and retry/discard policy
+remain with the consumer.
 
 The current scope is static normal-flow box painting with the pipeline's existing
 paragraph rules. General stacking levels, effects, semantic text, drawing
 primitives and display-list design remain separate.
 
-Run the structural traversal checks with `go test ./paint`. They construct real
-frozen pages through a neutral fixture backend, close preparation, then exercise
-frame attachment, shared phases, continued boxes, nested/empty atomic interiors,
-coordinate ownership, callback failures and cancellation.
+## Run the example
+
+From the pagelayout module directory, with the module's sibling checkouts:
+
+```sh
+go test ./paint -run '^Example' -v
+```
+
+The example explicitly uses the sibling Gentium Plus font to prepare its input;
+the traversal itself needs no typography dependency or font service. Its one
+ordinary paragraph has no atomic children, so the paragraph callback only reports
+the selected origin. For paragraphs with atomics, provide the established anchor
+playback or use the typography bridge. There is no system/network font discovery.
+Run `go test ./paint` for the full package checks.
