@@ -19,6 +19,9 @@
 - [Template HTML/CSS profile and geometry](TEMPLATE-LOADING.md).
 - [Frame constraints](FRAME-CONSTRAINTS.md): intent, loader and geometry contracts,
   bounded page exploration, numeric validation and ownership.
+- [Constraint authoring](CONSTRAINT-AUTHORING.md): adopted HTML data-block and
+  equation-language contracts, with an
+  [implementation plan](CONSTRAINT-AUTHORING-PLAN.md).
 - [Content profile, routing and source identities](CONTENT-LOADING.md).
 - [Preparation, measurement and fitting](PREPARATION.md).
 - [Pagination, loss, outcomes and delivery](SHIPOUT.md).
