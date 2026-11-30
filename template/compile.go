@@ -9,10 +9,28 @@ import (
 	"github.com/npillmayer/w3c-dom/dimen"
 )
 
-// compileTemplates accepts only validated, detached geometry inputs. The catalog
-// retains no constraints, DOM, CSSOM or intermediate input storage.
+// templateGeometry owns numeric frame values in source order. It contains no
+// styles or solver state; preferred geometry still needs arrangement validation.
+type templateGeometry struct {
+	id     string
+	page   pageInput
+	frames []frameGeometry
+}
+
+type frameGeometry struct {
+	id                      frameID
+	source                  sourceRef
+	flow                    string
+	borderBox, contentBox   Rect
+	margin, padding, border Edges
+	paint                   boxPaint
+}
+
+// compileTemplates accepts only validated, detached geometry inputs. The fixed
+// path uses CSS preferences directly as the arrangement. Resolve and validate all
+// definitions before building a catalog, retaining no intermediate input storage.
 func compileTemplates(input *validatedCollection) (*Catalog, error) {
-	out := &Catalog{byID: make(map[string]*compiledTemplate)}
+	var geometries []templateGeometry
 	var ds []diagnostic
 	for _, definition := range input.templates {
 		page := definition.page
@@ -21,50 +39,97 @@ func compileTemplates(input *validatedCollection) (*Catalog, error) {
 			ds = append(ds, geometryDiagnostic(page.source, codeGeometryInvalid, "page dimensions must be finite and positive", nil))
 			continue
 		}
-		tolerance := geometryTolerance(viewport)
-		t := &compiledTemplate{id: definition.id,
+		frames, failures := resolvePreferredFrames(definition.frames, viewport)
+		ds = append(ds, failures...)
+		ds = append(ds, validateArrangement(viewport, frames)...)
+		geometries = append(geometries, templateGeometry{id: definition.id, page: page, frames: frames})
+	}
+	if len(ds) > 0 {
+		return nil, orderedStyleError(ds)
+	}
+	return buildCatalog(geometries), nil
+}
+
+// resolvePreferredFrames resolves each frame independently against a positive
+// page viewport. Conflicting positions and nonpositive receiving sizes remain
+// available for arrangement validation. Unresolvable frames are omitted without
+// renumbering the others; callers must retain the diagnostics and not publish a
+// partial result. Returned values share no mutable storage with the inputs.
+func resolvePreferredFrames(input []frameInput, viewport Rect) ([]frameGeometry, []diagnostic) {
+	var frames []frameGeometry
+	var ds []diagnostic
+	for _, frame := range input {
+		g, err := layout.ResolveFixedGeometry(frame.constraints, viewport, layout.FixedLayoutOptions{})
+		if err != nil {
+			code := codeGeometryResolve
+			if errors.Is(err, layout.ErrFixedContentDependency) {
+				code = codeGeometryContent
+			}
+			if errors.Is(err, layout.ErrUnsupportedPosition) {
+				code = codeGeometryPosition
+			}
+			ds = append(ds, geometryDiagnostic(frame.source, code, "cannot resolve fixed frame", err))
+			continue
+		}
+		frames = append(frames, frameGeometry{
+			id: frame.id, source: frame.source, flow: frame.flow,
+			borderBox: g.Frame, contentBox: g.Content,
+			margin: absoluteEdges(frame.constraints.Margin), padding: absoluteEdges(frame.constraints.Padding), border: absoluteEdges(frame.constraints.Border),
+			paint: frame.paint})
+	}
+	return frames, ds
+}
+
+// validateArrangement checks numeric geometry against a positive page viewport,
+// without consulting CSS inputs or modifying the rectangles. Frames arrive in
+// source order, with content rectangles derived from their effective edges.
+func validateArrangement(viewport Rect, frames []frameGeometry) []diagnostic {
+	tolerance := geometryTolerance(viewport)
+	var ds []diagnostic
+	receiving := make([]int, 0, len(frames))
+	for i, frame := range frames {
+		if !positiveRect(frame.borderBox) || !positiveRect(frame.contentBox) {
+			ds = append(ds, geometryDiagnostic(frame.source, codeGeometryReceiving, "frame border and receiving content rectangles must be finite and positive", nil))
+			continue
+		}
+		if !containsRect(viewport, frame.borderBox, tolerance) {
+			ds = append(ds, geometryDiagnostic(frame.source, codeGeometryBounds, "frame border box extends outside the page", nil))
+		}
+		for _, j := range receiving {
+			earlier := frames[j]
+			if overlaps(earlier.borderBox, frame.borderBox, tolerance) {
+				ds = append(ds, geometryDiagnostic(frame.source, codeGeometryOverlap,
+					fmt.Sprintf("frame %d overlaps frame %d at %s", frame.id, earlier.id, earlier.source.path), nil))
+			}
+		}
+		// Out-of-page frames still participate in later overlap checks; frames
+		// without a positive receiver cannot supply a meaningful comparison.
+		receiving = append(receiving, i)
+	}
+	return ds
+}
+
+// buildCatalog copies fully validated arrangements into independent catalog
+// storage. Callers must establish whole-collection success before calling it.
+func buildCatalog(geometries []templateGeometry) *Catalog {
+	out := &Catalog{byID: make(map[string]*compiledTemplate)}
+	for _, geometry := range geometries {
+		page := geometry.page
+		t := &compiledTemplate{id: geometry.id,
 			page:  PageInfo{Width: page.width, Height: page.height, Paint: publicPaint(page.paint), Source: publicSource(page.source)},
 			flows: make(map[string][]int)}
-		for _, frame := range definition.frames {
-			g, err := layout.ResolveFixedGeometry(frame.constraints, viewport, layout.FixedLayoutOptions{})
-			if err != nil {
-				code := codeGeometryResolve
-				if errors.Is(err, layout.ErrFixedContentDependency) {
-					code = codeGeometryContent
-				}
-				if errors.Is(err, layout.ErrUnsupportedPosition) {
-					code = codeGeometryPosition
-				}
-				ds = append(ds, geometryDiagnostic(frame.source, code, "cannot resolve fixed frame", err))
-				continue
-			}
-			if !positiveRect(g.Frame) || !positiveRect(g.Content) {
-				ds = append(ds, geometryDiagnostic(frame.source, codeGeometryReceiving, "frame border and receiving content rectangles must be finite and positive", nil))
-				continue
-			}
-			if !containsRect(viewport, g.Frame, tolerance) {
-				ds = append(ds, geometryDiagnostic(frame.source, codeGeometryBounds, "frame border box extends outside the page", nil))
-			}
-			for _, earlier := range t.frames {
-				if overlaps(earlier.BorderBox, g.Frame, tolerance) {
-					ds = append(ds, geometryDiagnostic(frame.source, codeGeometryOverlap,
-						fmt.Sprintf("frame %d overlaps frame %d at %s", frame.id, earlier.ID, earlier.Source.Path), nil))
-				}
-			}
+		for _, frame := range geometry.frames {
 			position := len(t.frames)
 			t.frames = append(t.frames, FrameInfo{
-				ID: FrameID(frame.id), Flow: frame.flow, BorderBox: g.Frame, ContentBox: g.Content,
-				Margin: absoluteEdges(frame.constraints.Margin), Padding: absoluteEdges(frame.constraints.Padding), Border: absoluteEdges(frame.constraints.Border),
+				ID: FrameID(frame.id), Flow: frame.flow, BorderBox: frame.borderBox, ContentBox: frame.contentBox,
+				Margin: frame.margin, Padding: frame.padding, Border: frame.border,
 				Paint: publicPaint(frame.paint), Source: publicSource(frame.source)})
 			t.flows[frame.flow] = append(t.flows[frame.flow], position)
 		}
 		out.ids = append(out.ids, t.id)
 		out.byID[t.id] = t
 	}
-	if len(ds) > 0 {
-		return nil, orderedStyleError(ds)
-	}
-	return out, nil
+	return out
 }
 
 func geometryDiagnostic(source sourceRef, code diagnosticCode, message string, cause error) diagnostic {

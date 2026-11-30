@@ -95,6 +95,13 @@ resolves frames against the zero-origin page viewport without box normalization,
 inline callbacks or intrinsic measurement. Content-dependent sizing is an error;
 empty content is never a fallback for an unresolved dependency.
 
+Compilation separates independent CSS preferred rectangles, numeric arrangement
+validation and catalog construction. Fixed templates use the preferences directly
+as their arrangement. Geometry intermediates retain source identities, edges and
+paint without styling pointers. Resolution failures keep their original causes;
+arrangement checks collect the remaining independent failures in source order.
+Catalog storage is constructed only after every definition passes validation.
+
 Border and receiving content sizes must be finite and strictly positive. Border
 boxes must lie inside the page and may not overlap any other frame, including
 frames of different channels. Touching edges and corners are allowed.

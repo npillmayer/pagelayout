@@ -11,6 +11,7 @@ require (
 	github.com/npillmayer/w3c-dom v0.0.0
 	github.com/thatisuday/commando v1.0.4
 	golang.org/x/net v0.49.0
+	golang.org/x/text v0.33.0
 )
 
 require (
@@ -20,13 +21,12 @@ require (
 	github.com/jolestar/go-commons-pool v2.0.0+incompatible // indirect
 	github.com/npillmayer/cords v0.1.2-alpha.3 // indirect
 	github.com/npillmayer/opentype v0.0.0 // indirect
-	github.com/npillmayer/schuko v0.2.0-alpha.3.0.20211209143531-2d524c4964ff // indirect
+	github.com/npillmayer/schuko v0.2.0-alpha.3.0.20261128202021-1177733594de // indirect
 	github.com/npillmayer/tree v0.0.0-20260127205735-9aa4bb66c981 // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect
 	github.com/stretchr/testify v1.12.1 // indirect
 	github.com/thatisuday/clapper v1.0.10 // indirect
 	golang.org/x/image v0.34.0 // indirect
-	golang.org/x/text v0.33.0 // indirect
 )
 
 // Local replacements connect the sibling typesetting modules.

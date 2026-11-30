@@ -1,7 +1,7 @@
 # Implementation plan: constrained page frames
 
-Status: FC-00 is complete. FC-01 onward remains planned; constrained loading and
-pagination are not enabled by the contract fixtures.
+Status: FC-00 and FC-01 are complete. FC-02 onward remains planned; constrained
+loading and pagination are not enabled.
 
 This plan implements the agreed scope in
 [FRAME-CONSTRAINTS-REVIEW.md](FRAME-CONSTRAINTS-REVIEW.md). The author's remarks
@@ -123,14 +123,14 @@ anchor validity; the composer performs those checks on the resolved rectangles.
 
 ## 4. Work packages and dependencies
 
-FC-00 is complete; the remaining rows are planned. Each package has a reviewable
-result and relevant tests; code is not exposed as supported until its publication
-boundary is complete.
+FC-00 and FC-01 are complete; the remaining rows are planned. Each package has a
+reviewable result and relevant tests; code is not exposed as supported until its
+publication boundary is complete.
 
 | Package | Result | Depends on |
 | --- | --- | --- |
 | FC-00 (complete) | Adopted contract, fixture inputs, independent expected results and fixed baseline. | Agreed review. |
-| FC-01 | Preferred geometry and reusable validation with unchanged fixed behavior. | FC-00. |
+| FC-01 (complete) | Preferred geometry and reusable validation with unchanged fixed behavior. | FC-00. |
 | FC-02 | Private sizing metadata, loader lifecycle and isolated base systems. | FC-01. |
 | ARITHM-FC-01 | Optional read-only dependency-aware scalar query. | A demonstrated need from FC-00/FC-02. |
 | FC-03 | Public loading of valid constrained default catalogs. | FC-02; ARITHM-FC-01 only if selected. |
@@ -174,21 +174,36 @@ only production sibling adjustment is selecting `polyn`'s equations tracer via
 constrained loading or exploration behavior is enabled. Exploration order,
 pruning and reuse remain open for FC-05 and later packages.
 
-### FC-01: separate preferred geometry from arrangement validation
+### FC-01: separate preferred geometry from arrangement validation — complete
 
-Refactor [compileTemplates](../template/compile.go) into small internal operations
-for CSS preferred rectangles, arrangement validation and catalog construction.
-Continue to use `layout.ResolveFixedGeometry`; keep typed inputs detached and
-the source cascade unchanged.
+[Compilation](../template/compile.go) separates three internal operations:
 
-Separate unsupported CSS/input failures from joint arrangement checks. A
-constrained template may have conflicting raw preferred positions, but its final
-default must pass positive-size, bounds, containment and nonoverlap checks. The
-fixed path still performs all its existing checks with unchanged tolerance,
-diagnostic order and all-or-nothing publication.
+- `resolvePreferredFrames` uses `layout.ResolveFixedGeometry` for independent CSS
+  preferences. It retains resolved values even when their positions conflict or
+  their receiving sizes are nonpositive. Unsupported inputs produce diagnostics
+  with their original causes; failed frames are omitted without renumbering.
+- `validateArrangement` checks detached numeric frames for positive border and
+  receiving sizes, page containment and pairwise nonoverlap. It uses the existing
+  tolerance and never changes rectangles. Invalid receivers are excluded from
+  later overlap comparisons; out-of-page positive receivers still participate.
+- `buildCatalog` copies validated page/frame values and builds source-order flow
+  chains. `compileTemplates` validates page dimensions and gathers all independent
+  failures before calling it, preserving source/check order and whole-collection
+  publication.
 
-**Exit:** fixed catalogs, previews and page-selection regressions are unchanged.
-No loader, constrained catalog or pagination behavior is publicly enabled yet.
+The fixed path validates the CSS preferences directly. Numeric intermediates
+retain source identity, edges and paint without DOM, CSSOM or style pointers.
+The source cascade and authoring profile are unchanged. A later constrained
+default can use the same arrangement checks after resolving its equations;
+its size bounds belong to the later sizing contract.
+
+[Stage regressions](../template/compile_test.go) cover overlapping preferences,
+a separately adjusted touching arrangement, mixed input/receiving/bounds/overlap
+failures, diagnostic ordering and ownership across both stage boundaries.
+Existing catalog, preview and fixed-pagination fixtures remain unchanged.
+
+**Exit satisfied:** fixed catalogs, previews and page-selection regressions pass.
+No loader, constrained catalog or pagination behavior is publicly enabled.
 
 ### FC-02: sizing metadata and isolated constraint loading
 
@@ -452,5 +467,6 @@ stack for every local change. Add evidence with the change, not at the end.
   require their own focused regression plan and module guidance.
 
 No git commands are part of this plan; commits and pushes remain with the user.
-The recommended next task is FC-01. Run the current FC-00 evidence with
-`go test ./template . -run '^TestFC00' -count=1`.
+The recommended next task is FC-02. Run the compilation, preview and fixed-page
+regressions with `go test ./template ./pgtmpl .`. The FC-00 fixture subset remains
+available with `go test ./template . -run '^TestFC00' -count=1`.
