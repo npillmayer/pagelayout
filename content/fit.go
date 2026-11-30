@@ -17,6 +17,8 @@ var ErrFitInterrupted = errors.New("content fitting interrupted before exhaustio
 // GroupFitRequest borrows only value views and an opaque checkpoint. Geometry
 // is in CSS pixels; Height is a conservative ceiling before fragment edges and
 // margins. Atomic interiors use a large ceiling and require a complete choice.
+// At a fixed width and exact input checkpoint, height only limits acceptance:
+// raising it must preserve legal prefixes and their continuation behavior.
 type GroupFitRequest struct {
 	Group, Owner  Box
 	Width, Height float32

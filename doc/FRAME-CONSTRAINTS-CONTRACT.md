@@ -2,7 +2,8 @@
 
 Status: loading, source access, sizing inspection, validated defaults and explicit
 runtime height resolution are implemented. The bounded main/notes exploration
-family is integrated with `PageAttempt`, search and delivery, using one local
+family, with one or two main receivers and one content-height notes receiver, is
+integrated with `PageAttempt`, search and delivery, using one local
 work budget and independent exhaustive checks. Broader families remain unsupported.
 The [implementation plan](FRAME-CONSTRAINTS-PLAN.md) identifies the publication
 stages. The [review](FRAME-CONSTRAINTS-REVIEW.md), including the author's remarks,
@@ -202,7 +203,7 @@ is not absence. `FrameSizing` contains `ID`, `ContentHeight`,
 `PreferredBorderBox`, `PreferredContentBox`, `MinWidth`, `MaxWidth`, `MinHeight`
 and `MaxHeight`. These copied values expose no solver or source handle.
 
-Planned root integration counts geometry resolutions in its local work budget
+Root pagination counts geometry resolutions in its local work budget
 and checks cancellation around them. The implemented operation checks context
 cancellation between solver operations; it does not
 promise to interrupt a single solver primitive midway. It accepts no fonts,
@@ -315,5 +316,8 @@ this numeric operation. Unsupported pagination families remain root errors.
 The FC-05 [learning checkpoint](FRAME-CONSTRAINTS-PLAN.md#fc-05-establish-a-small-exploration-family--complete)
 records the supported main/notes family, finite ceiling, deterministic order,
 exact continuation checks and independent exhaustive comparison. FC-06 integrates
-it without widening that family. Broader content/receivers, pruning and real-font
+it for one main receiver; FC-07 adds a second main receiver with exact width-aware
+continuations and independent chain evidence. Content-height sizing is opt-in per
+secondary frame; mixed marked/unmarked secondary families still require their own
+exploration proof. Broader content/receivers, pruning and real-font
 reuse/quality still need evidence; see its explicit scope and work-budget limits.

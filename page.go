@@ -85,10 +85,12 @@ func (p *Page) Frames() []PageFrame {
 // PageAttempt enumerates complete arrangements across ordered flow chains,
 // validates placement-dependent activation, and selects one by current-page
 // loss, logical progress and stable enumeration order. Failures publish nothing.
-// Content-height fitting supports one main and one notes receiver, one span,
-// direct main-owned notes and nonempty flat ASCII paragraphs. Roots have auto
-// width, static positioning and zero horizontal edges; main has zero vertical edges, while notes
-// admit nonnegative absolute vertical edges. Other dynamic families return
+// Content-height fitting supports one or two unmarked main receivers and one
+// marked notes receiver, one span, direct main-owned notes and nonempty flat ASCII
+// paragraphs. Main receivers follow source order at their fixed, possibly different
+// widths. Roots have auto width, static positioning and zero horizontal edges;
+// main has zero vertical edges, while notes admit nonnegative absolute vertical
+// edges. Other dynamic families return
 // Unsupported before fitting. Selected pages retain resolved geometry, never
 // the catalog's inspection defaults.
 func (r *Pagination) PageAttempt(ctx context.Context, input State, templateID string) (PageAttemptResult, error) {

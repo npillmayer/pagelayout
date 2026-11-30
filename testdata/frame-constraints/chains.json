@@ -1,0 +1,324 @@
+{
+  "units": "css-px",
+  "cases": [
+    {
+      "ID": "equal-columns",
+      "Height": 40,
+      "Preferred": 20,
+      "Minimum": 10,
+      "Widths": [
+        50,
+        50
+      ],
+      "Main": "ABCDEF",
+      "Notes": [
+        {
+          "Text": "a",
+          "Anchor": 5
+        }
+      ],
+      "Carry": 10,
+      "Best": "3/3/1",
+      "Choices": 18,
+      "Work": {
+        "Explore": 43,
+        "Fit": 18,
+        "Paragraph": 18,
+        "Alternatives": 76,
+        "Compose": 68,
+        "Geometry": 2,
+        "Measure": 0
+      }
+    },
+    {
+      "ID": "unequal-columns",
+      "Height": 40,
+      "Preferred": 20,
+      "Minimum": 10,
+      "Widths": [
+        50,
+        100
+      ],
+      "Main": "ABCDEFGHI",
+      "Notes": [
+        {
+          "Text": "a",
+          "Anchor": 8
+        }
+      ],
+      "Carry": 10,
+      "Best": "3/6/1",
+      "Choices": 17,
+      "Work": {
+        "Explore": 46,
+        "Fit": 21,
+        "Paragraph": 21,
+        "Alternatives": 85,
+        "Compose": 68,
+        "Geometry": 2,
+        "Measure": 0
+      }
+    },
+    {
+      "ID": "empty-first",
+      "Height": 40,
+      "Preferred": 10,
+      "Minimum": 10,
+      "Widths": [
+        50,
+        150
+      ],
+      "MainEdges": [
+        25,
+        0
+      ],
+      "Main": "ABCDE",
+      "Notes": [
+        {
+          "Text": "a",
+          "Anchor": 5
+        }
+      ],
+      "Carry": 10,
+      "Best": "0/5/1",
+      "Choices": 3,
+      "Work": {
+        "Explore": 16,
+        "Fit": 11,
+        "Paragraph": 11,
+        "Alternatives": 27,
+        "Compose": 16,
+        "Geometry": 2,
+        "Measure": 0
+      }
+    },
+    {
+      "ID": "late-owner",
+      "Height": 40,
+      "Preferred": 20,
+      "Minimum": 10,
+      "Widths": [
+        50,
+        50
+      ],
+      "Main": "ABCDEF",
+      "Notes": [
+        {
+          "Text": "abcd",
+          "Anchor": 5
+        }
+      ],
+      "Carry": 40,
+      "Best": "2/2/0",
+      "Choices": 18,
+      "Work": {
+        "Explore": 58,
+        "Fit": 25,
+        "Paragraph": 25,
+        "Alternatives": 117,
+        "Compose": 99,
+        "Geometry": 5,
+        "Measure": 0
+      }
+    },
+    {
+      "ID": "split-penalty",
+      "Height": 40,
+      "Preferred": 20,
+      "Minimum": 10,
+      "Widths": [
+        50,
+        100
+      ],
+      "Main": "ABCDE",
+      "Notes": [
+        {
+          "Text": "ab",
+          "Anchor": 3
+        }
+      ],
+      "Carry": 10,
+      "Split": 7,
+      "Best": "2/3/2",
+      "Choices": 24,
+      "Work": {
+        "Explore": 44,
+        "Fit": 21,
+        "Paragraph": 21,
+        "Alternatives": 54,
+        "Compose": 72,
+        "Geometry": 3,
+        "Measure": 0
+      }
+    },
+    {
+      "ID": "notes-split-edges",
+      "Height": 80,
+      "Preferred": 40,
+      "Minimum": 10,
+      "Widths": [
+        50,
+        100
+      ],
+      "Main": "AB",
+      "Notes": [
+        {
+          "Text": "abcdef",
+          "Anchor": 2,
+          "margin_top": 7,
+          "margin_bottom": 11,
+          "padding_top": 3,
+          "padding_bottom": 5,
+          "border_top": 1,
+          "border_bottom": 1
+        }
+      ],
+      "Carry": 10,
+      "Best": "2/0/4",
+      "Choices": 18,
+      "Work": {
+        "Explore": 40,
+        "Fit": 22,
+        "Paragraph": 22,
+        "Alternatives": 34,
+        "Compose": 71,
+        "Geometry": 7,
+        "Measure": 0
+      }
+    },
+    {
+      "ID": "fifo-reversed-owners",
+      "Height": 40,
+      "Preferred": 20,
+      "Minimum": 10,
+      "Widths": [
+        50,
+        100
+      ],
+      "Main": "ABCDEF",
+      "Notes": [
+        {
+          "Text": "a",
+          "Anchor": 6
+        },
+        {
+          "Text": "b",
+          "Anchor": 1
+        }
+      ],
+      "Carry": 10,
+      "Best": "2/4/2",
+      "Choices": 18,
+      "Work": {
+        "Explore": 50,
+        "Fit": 23,
+        "Paragraph": 23,
+        "Alternatives": 66,
+        "Compose": 80,
+        "Geometry": 3,
+        "Measure": 0
+      }
+    },
+    {
+      "ID": "edges-bounds-source-order",
+      "Height": 70,
+      "Preferred": 20,
+      "Minimum": 10,
+      "Maximum": 30,
+      "Gap": 3,
+      "NotesEdges": 2,
+      "Widths": [
+        50,
+        100
+      ],
+      "MainEdges": [
+        5,
+        10
+      ],
+      "MainMinimum": [
+        20,
+        20
+      ],
+      "Reverse": true,
+      "NotesFirst": true,
+      "Main": "ABCDEFGH",
+      "Notes": [
+        {
+          "Text": "abcd",
+          "Anchor": 7
+        }
+      ],
+      "Carry": 10,
+      "Best": "4/4/2",
+      "Choices": 38,
+      "Work": {
+        "Explore": 93,
+        "Fit": 35,
+        "Paragraph": 35,
+        "Alternatives": 130,
+        "Compose": 166,
+        "Geometry": 4,
+        "Measure": 0
+      }
+    },
+    {
+      "ID": "complete-no-fit",
+      "Height": 15,
+      "Preferred": 10,
+      "Minimum": 10,
+      "Widths": [
+        50,
+        100
+      ],
+      "Main": "A",
+      "Notes": [
+        {
+          "Text": "a",
+          "Anchor": 1
+        }
+      ],
+      "Carry": 10,
+      "Best": "",
+      "Choices": 0,
+      "Work": {
+        "Explore": 8,
+        "Fit": 7,
+        "Paragraph": 7,
+        "Alternatives": 7,
+        "Compose": 8,
+        "Geometry": 2,
+        "Measure": 0
+      }
+    },
+    {
+      "ID": "zero-height-note",
+      "Height": 30,
+      "Preferred": 10,
+      "Minimum": 10,
+      "Widths": [
+        50,
+        100
+      ],
+      "Main": "ABCDE",
+      "Notes": [
+        {
+          "Text": "a",
+          "Anchor": 5,
+          "Zero": true
+        }
+      ],
+      "Carry": 10,
+      "Best": "2/3/1",
+      "Choices": 10,
+      "Work": {
+        "Explore": 28,
+        "Fit": 15,
+        "Paragraph": 15,
+        "Alternatives": 39,
+        "Compose": 40,
+        "Geometry": 2,
+        "Measure": 0
+      }
+    }
+  ]
+}

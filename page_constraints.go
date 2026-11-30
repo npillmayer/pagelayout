@@ -30,18 +30,19 @@ type constrainedPart struct {
 }
 
 type constrainedEnumeration struct {
-	ctx         context.Context
-	r           *Pagination
-	input       State
-	t           *template.Template
-	work        constrainedWork
-	budget      workBudget
-	frames      []template.FrameInfo
-	main, notes int
-	ceilings    [2]float32
-	queue       map[string][]content.Box
-	possible    map[BranchID]bool
-	best        *Candidate
+	ctx      context.Context
+	r        *Pagination
+	input    State
+	t        *template.Template
+	work     constrainedWork
+	budget   workBudget
+	frames   []template.FrameInfo
+	main     []int // source-ordered main receiver indexes
+	notes    int
+	ceilings []float32
+	queue    map[string][]content.Box
+	possible map[BranchID]bool
+	best     *Candidate
 	// visit is an optional internal observer of provisional, fully assessed choices.
 	// Callers must discard observations if enumeration fails. It never runs delivery.
 	visit    func(*Candidate)
@@ -112,20 +113,21 @@ func (m *constrainedEnumeration) validate() error {
 	}
 	m.frames = m.t.Frames()
 	sizing := m.t.Sizing()
-	if len(m.frames) != 2 || len(sizing) != 2 || len(m.r.context.plan.spans) != 1 || !slices.Equal(m.r.context.channels, []string{"main", "notes"}) {
-		return unsupported("requires two receivers, one span and exactly main/notes channels")
+	if (len(m.frames) < 2 || len(m.frames) > 3) || len(sizing) != len(m.frames) || len(m.r.context.plan.spans) != 1 || !slices.Equal(m.r.context.channels, []string{"main", "notes"}) {
+		return unsupported("requires one or two main receivers, one notes receiver, one span and exactly main/notes channels")
 	}
-	m.main, m.notes = -1, -1
+	m.notes = -1
+	m.ceilings = make([]float32, len(m.frames))
 	for i, f := range m.frames {
 		if err := m.ctx.Err(); err != nil {
 			return err
 		}
 		switch f.Flow {
 		case "main":
-			if m.main >= 0 || sizing[i].ContentHeight {
-				return unsupported("requires one unmarked main receiver")
+			if len(m.main) == 2 || sizing[i].ContentHeight {
+				return unsupported("requires one or two unmarked main receivers")
 			}
-			m.main = i
+			m.main = append(m.main, i)
 		case "notes":
 			if m.notes >= 0 || !sizing[i].ContentHeight {
 				return unsupported("requires one content-height notes receiver")
@@ -140,7 +142,7 @@ func (m *constrainedEnumeration) validate() error {
 			return err
 		}
 	}
-	if m.main < 0 || m.notes < 0 {
+	if len(m.main) == 0 || m.notes < 0 {
 		return unsupported("requires both a main and a notes receiver")
 	}
 	for _, a := range m.r.context.plan.anchors {
@@ -202,13 +204,10 @@ func (m *constrainedEnumeration) tick(counter *uint64) error {
 	return nil
 }
 
-func (m *constrainedEnumeration) fit(head content.Box, channel string, cursor fitCursor, height float32) (choices []content.FitAlternative, err error) {
+func (m *constrainedEnumeration) fit(head content.Box, index int, cursor fitCursor, height float32) (choices []content.FitAlternative, err error) {
+	channel := m.frames[index].Flow
 	defer func() {
 		if err != nil {
-			index := m.main
-			if channel == "notes" {
-				index = m.notes
-			}
 			err = pageExecutionError(DiagnosticLocation{Template: m.t.ID(), Frame: m.frames[index].ID, Channel: channel, Box: head, Position: cursor.end.Logical()}, err)
 		}
 	}()
@@ -225,9 +224,7 @@ func (m *constrainedEnumeration) fit(head content.Box, channel string, cursor fi
 		m.r.fitters[head] = f
 	}
 	var stop content.FitBoundary
-	index := m.notes
 	if channel == "main" {
-		index = m.main
 		var err error
 		stop, err = f.BoundaryAt(m.r.context.plan.spans[m.input.data.span-1].End)
 		if err != nil {
@@ -248,14 +245,21 @@ func (m *constrainedEnumeration) fit(head content.Box, channel string, cursor fi
 }
 
 func (m *constrainedEnumeration) reachMain() error {
+	return m.reachMainFrame(0, m.input.data.fits["main"])
+}
+
+// Explore all exact paths, including skipping a receiver. Events are accumulated
+// only as a reachability overestimate; no provisional fragments advance state.
+func (m *constrainedEnumeration) reachMainFrame(chainIndex int, cursor fitCursor) error {
 	if err := m.tick(&m.work.Explore); err != nil {
 		return err
 	}
 	if !m.input.mainRemaining() {
 		return nil
 	}
+	index := m.main[chainIndex]
 	head := m.queue["main"][0]
-	choices, err := m.fit(head, "main", m.input.data.fits["main"], m.ceilings[m.main])
+	choices, err := m.fit(head, index, cursor, m.ceilings[index])
 	if err != nil {
 		return err
 	}
@@ -265,7 +269,7 @@ func (m *constrainedEnumeration) reachMain() error {
 		}
 		hits, err := m.r.fragmentAnchors(m.input, head, a.Fragment())
 		if err != nil {
-			return pageExecutionError(DiagnosticLocation{Template: m.t.ID(), Frame: m.frames[m.main].ID, Channel: "main", Box: head}, err)
+			return pageExecutionError(DiagnosticLocation{Template: m.t.ID(), Frame: m.frames[index].ID, Channel: "main", Box: head}, err)
 		}
 		for _, src := range hits {
 			for _, owner := range m.r.context.plan.anchors {
@@ -274,6 +278,14 @@ func (m *constrainedEnumeration) reachMain() error {
 				}
 			}
 		}
+		if chainIndex+1 < len(m.main) && !a.Complete() && !a.StopReached() {
+			if err := m.reachMainFrame(chainIndex+1, fitCursor{a.Continuation(), a.End()}); err != nil {
+				return err
+			}
+		}
+	}
+	if chainIndex+1 < len(m.main) {
+		return m.reachMainFrame(chainIndex+1, cursor)
 	}
 	return nil
 }
@@ -291,7 +303,7 @@ func (m *constrainedEnumeration) notesPrefixes(index int, parts []constrainedPar
 			if index == 0 {
 				cursor = m.input.data.fits["notes"]
 			}
-			choices, err := m.fit(head, "notes", cursor, m.ceilings[m.notes])
+			choices, err := m.fit(head, m.notes, cursor, m.ceilings[m.notes])
 			if err != nil {
 				return err
 			}
@@ -364,31 +376,61 @@ func (m *constrainedEnumeration) resolve(notes []constrainedPart) (err error) {
 	if err != nil || !finalNotes.Fits {
 		return err
 	}
-	if m.input.mainRemaining() {
-		head := m.queue["main"][0]
-		choices, err := m.fit(head, "main", m.input.data.fits["main"], frames[m.main].ContentBox.H)
+	return m.mainPrefixes(frames, 0, m.input.data.fits["main"], !m.input.mainRemaining(), make([][]constrainedPart, len(m.main)), notes, finalNotes)
+}
+
+// Enumerate at the final dimensions from the original input cursor. Each partial
+// prefix carries its own checkpoint into the next receiver at that receiver's
+// width. Empty placement keeps the cursor; completion leaves later frames empty.
+func (m *constrainedEnumeration) mainPrefixes(frames []template.FrameInfo, chainIndex int, cursor fitCursor, done bool, parts [][]constrainedPart, notes []constrainedPart, finalNotes content.FrameComposition) error {
+	// Leaf assessments already count final-pair visits. Charge interior chain
+	// visits separately, preserving the single-receiver accounting contract.
+	if chainIndex+1 < len(m.main) {
+		if err := m.tick(&m.work.Explore); err != nil {
+			return err
+		}
+	}
+	if chainIndex == len(m.main) || done {
+		return m.assess(frames, parts, notes, finalNotes)
+	}
+	index := m.main[chainIndex]
+	head := m.queue["main"][0]
+	choices, err := m.fit(head, index, cursor, frames[index].ContentBox.H)
+	if err != nil {
+		return err
+	}
+	for _, a := range choices {
+		if !a.Progress() {
+			continue
+		}
+		parts[chainIndex] = []constrainedPart{{head, a}}
+		err := m.mainPrefixes(frames, chainIndex+1, fitCursor{a.Continuation(), a.End()}, a.Complete() || a.StopReached(), parts, notes, finalNotes)
+		parts[chainIndex] = nil
 		if err != nil {
 			return err
 		}
-		for _, a := range choices {
-			if a.Progress() {
-				if err := m.assess(frames, []constrainedPart{{head, a}}, notes, finalNotes); err != nil {
-					return err
-				}
-			}
-		}
 	}
-	return m.assess(frames, nil, notes, finalNotes)
+	return m.mainPrefixes(frames, chainIndex+1, cursor, false, parts, notes, finalNotes)
 }
 
-func (m *constrainedEnumeration) assess(frames []template.FrameInfo, main, notes []constrainedPart, finalNotes content.FrameComposition) error {
+func (m *constrainedEnumeration) assess(frames []template.FrameInfo, main [][]constrainedPart, notes []constrainedPart, finalNotes content.FrameComposition) error {
 	if err := m.tick(&m.work.Explore); err != nil {
 		return err
 	}
-	finalMain, err := m.compose(frames[m.main], main, frames[m.main].ContentBox.H)
-	if err != nil || !finalMain.Fits {
-		return err
+	type selection struct {
+		index    int
+		parts    []constrainedPart
+		composed content.FrameComposition
 	}
+	selected := make([]selection, 0, len(m.main)+1)
+	for ci, index := range m.main {
+		composed, err := m.compose(frames[index], main[ci], frames[index].ContentBox.H)
+		if err != nil || !composed.Fits {
+			return err
+		}
+		selected = append(selected, selection{index, main[ci], composed})
+	}
+	selected = append(selected, selection{m.notes, notes, finalNotes})
 	x := newPageEnumeration(m.ctx, m.r, m.input, m.t)
 	x.enumeration = m.ordinal
 	m.ordinal++
@@ -396,11 +438,7 @@ func (m *constrainedEnumeration) assess(frames []template.FrameInfo, main, notes
 		x.frames[i].Frame = f
 		x.facts.Frames[i].Width, x.facts.Frames[i].Height = float64(f.ContentBox.W), float64(f.ContentBox.H)
 	}
-	for _, v := range []struct {
-		index    int
-		parts    []constrainedPart
-		composed content.FrameComposition
-	}{{m.main, main, finalMain}, {m.notes, notes, finalNotes}} {
+	for _, v := range selected {
 		x.frames[v.index].fragments, x.frames[v.index].extent = v.composed.Fragments, v.composed.Extent
 		x.facts.Frames[v.index].Occupied = float64(v.composed.Extent.H)
 		for _, p := range v.parts {

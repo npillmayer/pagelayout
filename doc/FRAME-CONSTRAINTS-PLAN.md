@@ -1,11 +1,13 @@
 # Implementation plan: constrained page frames
 
-Status: FC-00 through FC-06 are complete. ARITHM-FC-01 is supplied by
+Status: FC-00 through FC-07's two-main/one-notes milestone are complete. ARITHM-FC-01 is supplied by
 `polyn.Expr.Evaluate`. Constrained default catalogs are publicly loadable and
 inspectable, and explicit per-attempt height requirements resolve independently.
 Bounded main/notes pagination is integrated with `PageAttempt`, search and delivery.
 Its independent exhaustive comparison remains executable. Broader content and
 receiver families remain unsupported; real-font quality/lifetime proofs remain FC-09.
+FC-07's adopted two-main/one-notes contract is implemented and checked against an
+independent exhaustive reference. Further receiver families remain open.
 
 This plan implements the agreed scope in
 [FRAME-CONSTRAINTS-REVIEW.md](FRAME-CONSTRAINTS-REVIEW.md). The author's remarks
@@ -28,12 +30,18 @@ cases, not prescribed as a general algorithm in advance.
   duplicate pipelines or immediate unification through equations.
 - Each template has fixed receiving widths across attempts. Different templates
   may still have different widths. Dynamic width alternatives are outside scope.
-- Content-sized secondary frames supply heights; main receives the remaining
-  geometry through authored relationships. The composer does not infer how
-  several main frames divide that space.
-- At loading, secondary CSS preferences supply default heights. During attempts,
-  selected content supplies heights, raised to explicit minima. Main's preferred
-  height is not another mandatory input. No generic preference backtracking.
+- Content-height sizing is opt-in per secondary frame through
+  `data-frame-sizing="content-height"`; belonging to a non-main flow does not
+  activate it. Marked frames supply selected-content height requirements and may
+  grow or shrink relative to their preferences. Unmarked secondary frames supply
+  no such requirement: ordinary fixed templates use CSS geometry, while constrained
+  templates use authored equations, which may pin CSS preferences or couple their
+  geometry to other frames. Main receives geometry through those relationships;
+  the composer does not infer how several main frames divide the remaining space.
+- At loading, marked secondary CSS preferences supply default heights when these
+  are not already implied. During attempts, selected content supplies their heights,
+  raised to explicit minima. Main's preferred height is not another mandatory
+  input. No generic preference backtracking.
 - An empty shrinking frame uses an explicit positive minimum, otherwise its
   preferred height. All equations, bounds and positive receiving-size checks
   still apply. Never synthesize an epsilon-sized frame.
@@ -92,7 +100,7 @@ main/notes family uses these APIs during production page construction.
 | Loader interface | Use the sibling proposal: `LoadOptions.Constraints`, `BeginTemplate`, source-ordered `LoadFrame`, then `Finish`. Create all frame boxes before hooks so forward references work. Avoid another equation language. |
 | Source access | A borrowed read-only source view plus copied preferred `PageInfo`/`FrameInfo`, template-local `FrameID` lookup and exact HTML-ID lookup. Retain no source or loader callback in the catalog. |
 | Absence and failure | Nil loader/session/result selects the fixed path. A non-nil system explicitly selects constraints, including an alignment-only system. Errors take precedence over returned values; invalid systems are errors, not absence. |
-| Sizing notation | `data-frame-sizing="content-height"`, interpreted by the template adapter separately from equations. Admit it only on secondary receivers. |
+| Sizing notation | `data-frame-sizing="content-height"`, interpreted by the template adapter separately from equations. Opt-in per secondary receiver, never automatic for a non-main flow. Unmarked receivers contribute no selected-content height requirement. |
 | Missing constraint program | An explicit content-sizing directive without a contributed system is a load error. Merely configuring a loader must not activate resizing. |
 | Bounds profile | Nonnegative absolute `min-width`/`min-height`, with `auto`; nonnegative absolute `max-width`/`max-height`, with `none`. Existing CSS-wide handling remains. Bounds apply to content dimensions. Reject contradictory bounds; no post-solve clamp. |
 | Bounds on fixed templates | Validate their resolved geometry against authored bounds without resizing it. Existing documents without the new properties retain their behavior. Page sizing remains fixed; define and reject nondefault page/context bounds outside the frame profile. |
@@ -129,8 +137,8 @@ anchor validity; the composer performs those checks on the resolved rectangles.
 
 ## 4. Work packages and dependencies
 
-FC-00 through FC-06 are complete, and ARITHM-FC-01 is supplied by `arithm`.
-FC-07 through FC-09 remain planned. Each package has a reviewable result and
+FC-00 through FC-07's initial milestone are complete, and ARITHM-FC-01 is supplied
+by `arithm`. Further FC-07 families and FC-08/FC-09 remain planned. Each package has a reviewable result and
 relevant tests; code is not exposed as supported until its publication boundary
 is complete.
 
@@ -144,7 +152,7 @@ is complete.
 | FC-04 (complete) | Content-independent height resolution, detached outcomes and checked numerical publication. | FC-03. |
 | FC-05 (complete) | Bounded main/notes test model, independent exhaustive reference and learning checkpoint. | FC-04. |
 | FC-06 (complete) | Supported main/notes `PageAttempt` with frozen resolved geometry. | FC-05. |
-| FC-07 | Multiple receiving frames within the supported channels. | FC-06 and a bounded exploration contract for this extension. |
+| FC-07 (initial milestone complete) | Two main receivers and one content-height notes receiver with exact chain exploration and independent exhaustive evidence; further chains remain open. | FC-06 and the independent completeness checkpoint below. |
 | FC-08 | Multiple secondary channels and transitive activation. | FC-07 and separate exploration evidence. |
 | FC-09 | Real-font, lifetime, search and client-usage proofs. | FC-06 for the first release; extend after FC-07/FC-08. |
 
@@ -523,7 +531,8 @@ public `NoFit`, `SpanComplete` and transactional candidate publication too.
 **Remaining decisions:** reducing the deliberately loose `2H` ceiling, widening
 the content family, real-font reuse/quality and any pruning need separate evidence.
 Production budget integration and shared final-choice assembly are in FC-06. Frame
-chains and transitive secondary ownership still require FC-07/FC-08 proofs.
+the two-main chain is verified in FC-07. Further chains and transitive secondary
+ownership still require separate proofs.
 
 ### FC-06: integrate the main/notes PageAttempt — complete
 
@@ -581,19 +590,220 @@ remain working hypotheses, unchanged by this integration.
 
 ### FC-07: receiving-frame chains
 
-Extend one dimension at a time: first multiple main frames with explicitly solved
-relationships, then secondary chains if supported by the evidence. Keep each
-frame's width fixed; widths may differ between frames, so fitting each continuation
-at the next frame still uses its actual width.
+**Initial milestone complete.** [Bounded enumeration](../page_constraints.go)
+explores every admissible distribution in the two-main/one-notes family before
+selecting a page or reporting `NoFit`. The independent exhaustive reference below
+checks complete candidate sets. The FC-06 family retains its choices and pinned
+work counts unchanged.
 
-Explore different distributions of material across frames and retain shorter
-prefixes. A maximal first-frame fit alone can miss a useful later-frame placement.
-Source order determines frame chains; visual movement does not reorder them.
-Do not infer how main divides remaining space when equations leave that free.
+#### Initial receiver and content family
 
-**Learning checkpoint:** extend the exhaustive oracle before enabling each shape.
-Prove conservative exploration for the chain, exact suffix fitting, final activation
-and complete enumeration. Keep unsupported chains explicit until then.
+The initial extension has exactly two unmarked main receivers and one
+content-height notes receiver. Retain FC-06's other restrictions: one pagespan,
+channels `main`/`notes`, directly main-owned notes, one nonempty flat ASCII
+paragraph per branch, static auto-width roots and zero horizontal content-root
+edges. Main has zero vertical content-root edges; notes admit nonnegative absolute
+vertical margins, padding and borders. Atomics, nested block groups, transitive
+owners and broader content profiles remain outside this extension. Unsupported
+dynamic shapes are rejected before fitting or changing input state.
+
+Each receiver's width is fixed across attempts; widths may differ between
+receivers. Main follows its frames in HTML source order regardless of their
+visual positions. The author's equations must determine all frame geometry once
+the selected notes height is supplied. The composer supplies no missing rule for
+distributing space between main receivers.
+
+For example, two side-by-side columns above notes can use these border-edge
+relationships, with their horizontal geometry fixed separately:
+
+```text
+main1.top = main2.top = page.top
+main1.bottom = main2.bottom = notes.top - gap
+notes.bottom = page.bottom
+```
+
+With zero frame edges, page height 600, notes height 120 and gap 20, each main
+receiver has height 460. All content bounds, positive sizes, page containment and
+nonoverlap checks still apply; the equations must produce a valid arrangement.
+
+**Opt-in sizing remains a general rule.** The sole secondary receiver in this
+initial family happens to be marked content-height. That does not require every
+non-main receiver in the design to be marked. Unmarked secondary frames are
+fitted at their resolved geometry and supply no content-height requirement;
+their geometry can still change through authored relationships. Mixed marked and
+unmarked secondary receivers are consistent with the design but require their
+own exploration evidence before admission to dynamic pagination.
+
+#### Exact choices and conservative coverage
+
+A main alternative is an entire chain of fitting choices. Fit the first receiver,
+then resume each partial choice in the second at its actual width using that
+choice's exact continuation. Retain shorter prefixes as well as maximal ones.
+Include empty placement in each receiver: advancing the receiver index leaves
+the input cursor unchanged. This permits material to reach a later, wider receiver
+without skipping any source material. Exhausting main leaves subsequent main
+receivers empty; the page remainder retains the last selected exact checkpoint
+when main is unfinished.
+
+Choices with equal logical endpoints remain distinct when their checkpoints or
+output differ. Do not merge them, reconstruct a checkpoint from a position, or
+reuse a fit at another width. Provisional exploration output never substitutes
+for fitting the final arrangement.
+
+Use FC-05's finite, tolerance-aware ceiling separately for each receiver, derived
+from page containment, effective vertical edges and any explicit content maximum.
+Reject an unavailable finite positive ceiling as unsupported; preferred heights
+and guessed distributions are not conservative exploration bounds.
+
+Explore all main-chain paths under those ceilings. The union of owning events
+encountered, together with entry activation, is only a reachability overestimate
+for notes. It does not establish factual activation or advance state. Events from
+different provisional paths may occur in this union without being jointly
+placeable; final validation must reject any unsupported combination.
+
+**Coverage obligation:** for the admitted fitting family, increasing a height
+ceiling must preserve coverage of legal prefixes and their subsequent continuation
+behavior. Establish this for the chain, including changes of width between
+receivers. A maximal first-frame fit or equality of endpoint coordinates is not
+a proof. If this coverage cannot be established, keep the affected family
+unsupported rather than silently narrowing exploration.
+
+#### Final arrangement enumeration
+
+For every eligible FIFO notes prefix, including carried material, splits and
+deferral:
+
+1. Compose its fragments at the notes receiver's fixed width, preserving sibling
+   margins and first/last fragment edges, and obtain its occupied height.
+2. Submit that requirement once and resolve the template. Genuine geometry
+   rejection discards this alternative; numerical or execution failures abort
+   the attempt with their original cause.
+3. Recompose notes in their resolved receiver and require final `Fits`.
+4. Enumerate the complete main chain afresh from the page's input state using
+   every resolved receiver's actual width and height. Retain all admissible
+   prefix distributions, including shorter and empty placements, and require
+   final physical fit in each receiver.
+5. Derive owning events only from the final fragments. A selected note whose
+   owner disappears invalidates the arrangement. Additional final owners may
+   leave notes pending with the existing carry loss; they do not trigger a
+   resize-to-convergence loop.
+6. Apply the shared activation, FIFO advancement, scoring and publication checks.
+   Use the same resolved rectangles for assessment and frozen `PageFrame` output.
+   Preserve source conservation, exact continuations and split-edge rules, with
+   no cross-frame margin collapse.
+
+Keep the existing local ranking: page loss, total main progress, secondary
+source-order progress, then stable enumeration order. Within each notes selection,
+visit main receivers in source order, retain fitter alternative order, recursively
+explore following receivers, and offer empty placement last. Notes-prefix order
+remains FC-05's order. There is no extra ranking preference for filling the first
+main receiver. Backend alternatives with otherwise equal ranks retain their
+enumeration tie-break.
+
+#### Work, outcomes and independent evidence
+
+One `LocalSteps` budget covers the whole attempt: provisional chain exploration,
+notes selection, fits and backend alternatives, compositions, resolutions and
+final chain enumeration. Count chain visits and pin observed work counts in the
+new fixtures. Retain the existing structural fit caps and cancellation boundaries.
+Do not introduce state merging, unproved pruning, hidden widening or automatic
+retry to reduce the larger search space.
+
+`NoFit` requires exhaustion of the supported family. Unsupported shapes,
+cancellation, numerical failure and exhausted work budgets remain errors and
+publish no provisional winner. A successful candidate contains frozen resolved
+geometry, final loss facts and exact remainder state; rejected alternatives leave
+the input unchanged.
+
+The independent reference enumerates Cartesian combinations of first-main prefix,
+second-main suffix prefix and notes prefix directly. It computes geometry,
+activation, source conservation and component losses independently of production
+fitting, composition, resolution and ranking. Compare complete accepted candidate
+sets and winners, including per-frame allocations; equal total consumption alone
+does not identify an arrangement. Use explicit alternative identities where equal
+endpoints have different continuation behavior.
+
+Required evidence includes:
+
+- Equal and unequal main widths, an empty first receiver, and shorter first
+  prefixes that change later-frame placement or win on loss.
+- Anchors reachable only through the second receiver, owners disappearing after
+  resolution, additional owners causing deferral, and carried-note draining.
+- Frame source order preserved under visual movement; exact suffix fitting and
+  distinct checkpoint alternatives at equal logical endpoints.
+- Final geometry/bounds, source conservation, split edges, component loss,
+  deterministic enumeration and unchanged fixed/FC-06 outcomes.
+- Complete non-fit and interruption after finding a valid provisional candidate,
+  with exact input/retry state preserved.
+
+**Learning checkpoint and exit satisfied:** the
+[reference](../frame_chain_reference_test.go) calculates independent byte-cut
+triples, width-dependent whole-line boundaries, FIFO note composition and exact
+rational component losses, including nearest-even quantization. The
+[comparisons](../page_chains_test.go) check all 164 accepted distributions in ten
+[fixtures](../testdata/frame-constraints/chains.json), plus 2,772 distributions
+across 144 small Cartesian cases. They compare source intervals, per-frame
+rectangles/extents, activation, component costs and stable winners, including
+reversed visual column positions and notes preceding main in source order.
+
+Coverage follows by induction through the chain. At a fixed width and exact
+input checkpoint, the fitting contract uses height only as an acceptance ceiling.
+Every legal prefix at a final height is therefore represented at the conservative
+ceiling, with its own continuation behavior. Each such partial choice is resumed
+at the next frame's fixed width; the same argument applies there. Complete choices
+leave later receivers empty, and empty choices retain their input checkpoint.
+Thus the provisional event union covers every final chain, without requiring
+checkpoint equality between independent executions or permitting position-based
+merging. Final enumeration starts from the original page input and refits at the
+resolved dimensions.
+
+The [protocol checks](../frame_chain_protocol_test.go) compare actual fitter paths
+under the conservative ceilings with 48 smaller height/width combinations. Tagged
+alternatives at equal endpoints keep distinct continuation behavior; one can be
+unusable in the second receiver while the other succeeds. Equal viable choices
+retain stable provider order. These are synthetic fitting proofs; real-font
+quality and reuse proofs remain FC-09 work. Custom fitting services must honor
+complete prefix enumeration and the height-ceiling contract.
+
+Chain visitation is recursive in source order. Each additional provisional frame
+visit and each interior final-chain visit counts against `LocalSteps`; leaf
+assessments count final arrangement visits. Fit/backend, composition and geometry
+counts retain their existing meanings. There is no fit-choice cache, state merge
+or heuristic pruning. Reviewed complete-enumeration observations are:
+
+| Case | Choices | Fits | Compositions | Resolutions | Total work |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Equal columns | 18 | 18 | 68 | 2 | 225 |
+| Unequal columns | 17 | 21 | 68 | 2 | 243 |
+| Empty first receiver | 3 | 11 | 16 | 2 | 83 |
+| Late owner | 18 | 25 | 99 | 5 | 329 |
+| Split penalty | 24 | 21 | 72 | 3 | 215 |
+| Notes split edges | 18 | 22 | 71 | 7 | 196 |
+| FIFO with reversed owners | 18 | 23 | 80 | 3 | 245 |
+| Edges, bounds and source order | 38 | 35 | 166 | 4 | 463 |
+| Complete non-fit | 0 | 7 | 8 | 2 | 39 |
+| Zero-height note | 10 | 15 | 40 | 2 | 139 |
+
+The late-owner case selects `2/2/0`: two bytes in each main receiver and no notes.
+Balanced shorter prefixes reduce underfill while stopping before the fifth-byte
+owner avoids carry loss. The notes-edge case selects `2/0/4`; its next page drains
+the exact two-byte notes suffix with top edges removed and bottom edges retained.
+Public tests exercise main continuation from the second receiver onto the next
+page, simultaneous main/notes continuation, exact retry after failure, terminal
+draining, limits and cancellation after a provisional candidate. Unsupported
+secondary chains, including mixed marked/unmarked notes receivers, fail before
+backend work. The [paint regression](../paint/constraints_test.go) closes
+preparation, then delivers only selected output: main heights 30/30 and notes 10,
+with paragraph attachment at each actual frame origin, while defaults remain
+20/20/20. Scoring, beam policy and ordinary fixed enumeration are unchanged.
+
+**Further families remain open:** more than two main receivers, secondary receiver
+chains and mixed marked/unmarked secondary arrangements need separate evidence.
+For multiple notes receivers, enumerate per-receiver FIFO allocations with exact
+continuations and actual fixed widths. Compose each selection separately and
+resolve the complete vector of requirements for marked frames together, preserving
+source-ordered submission. A single combined notes height cannot represent this
+distribution. Do not enable these families implicitly with the first extension.
 
 ### FC-08: multiple secondary channels and transitive activation
 
@@ -691,8 +901,9 @@ stack for every local change. Add evidence with the change, not at the end.
   plan, module guidance and relevant vet/race checks.
 
 No git commands are part of this plan; commits and pushes remain with the user.
-The next extension is FC-07: establish and integrate a bounded receiver-chain
-family. FC-09 proofs can also be developed for the supported main/notes family. Loading and fixed-pagination checks
+The two-main/one-notes FC-07 milestone is complete. Any further FC-07 receiver
+family or FC-08 cross-channel extension needs its own bounded exploration evidence. FC-09 proofs can also be developed for the supported
+main/notes family. Loading and fixed-pagination checks
 use `go test ./template ./pgtmpl .`; loading and runtime regressions use
 `go test ./template . -run '^TestFC0[34]' -count=1`. Lifecycle and concurrent-clone
 proofs use `go test -race ./template -run '^TestFC0[234]' -count=1`. The independent
@@ -700,6 +911,6 @@ FC-00 numeric and fixed-pagination subset remains
 `go test ./template . -run '^TestFC00' -count=1`.
 
 Exploration and public integration evidence runs with
-`go test . ./paint -run '^TestFC0[56]' -count=1` and
-`go test -race . ./paint -run '^TestFC0[56]' -count=1`. Ordinary tests never rewrite the
+`go test . ./paint -run '^TestFC0[567]' -count=1` and
+`go test -race . ./paint -run '^TestFC0[567]' -count=1`. Ordinary tests never rewrite the
 independent expectations or pinned work counts.

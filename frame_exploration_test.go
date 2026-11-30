@@ -295,8 +295,7 @@ func fc05Reference(s fc05Scenario, start fc05Start) map[string]fc05Expected {
 			if denominator.Sign() > 0 {
 				numerator.Quo(numerator, denominator)
 				numerator.Mul(numerator, big.NewRat(100, 1))
-				numerator.Add(numerator, big.NewRat(1, 2))
-				underfill = new(big.Int).Quo(numerator.Num(), numerator.Denom()).Uint64()
+				underfill = roundReferenceLoss(numerator)
 			}
 			carry := s.Carry
 			if carry == 0 {
@@ -307,6 +306,18 @@ func fc05Reference(s fc05Scenario, start fc05Start) map[string]fc05Expected {
 	}
 	return results
 }
+
+// Round the independent rational component to nearest-even, including exact
+// half-unit ties. Production quantization is deliberately not called here.
+func roundReferenceLoss(value *big.Rat) uint64 {
+	shifted := new(big.Rat).Add(value, big.NewRat(1, 2))
+	integer := new(big.Int).Quo(shifted.Num(), shifted.Denom())
+	if shifted.IsInt() && integer.Bit(0) == 1 {
+		integer.Sub(integer, big.NewInt(1))
+	}
+	return integer.Uint64()
+}
+
 func fc05ReferenceBest(all map[string]fc05Expected) string {
 	var best *fc05Expected
 	key := ""

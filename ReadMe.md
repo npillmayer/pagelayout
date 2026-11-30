@@ -53,7 +53,7 @@ manual-marker hyphenator.
 The template API also accepts Go-authored frame constraints and exposes validated
 default geometry plus sizing metadata. `Template.ResolveHeights` resolves explicit
 occupied heights independently. Pagination supports a bounded main/notes family
-with one main receiver and one notes receiver marked
+with one or two unmarked main receivers and one notes receiver marked
 `data-frame-sizing="content-height"`. See the
 [template guide](template/README.md#supply-frame-relationships) for a Go constraint
 loader that pins the outer edges and places main above notes.
@@ -71,7 +71,8 @@ nonempty flat ASCII paragraph per branch. For example:
 Content roots must be static, with auto width and zero horizontal margins, padding and
 borders. Main has zero vertical edges; notes may use nonnegative absolute vertical
 edges. Atomics, nested block groups, empty paragraphs, other channels, multiple
-spans and receiver chains return `Unsupported` before fitting. These restrictions
+spans, more than two main receivers and secondary receiver chains return
+`Unsupported` before fitting. These restrictions
 apply to dynamic templates; fixed-template pagination retains its broader profile.
 
 Use the same `NewPagination`, `PageAttempt` and `Paginate` calls below. Each notes
@@ -89,6 +90,15 @@ go run ./pgtmpl serve examples/03-magazine.html
 
 The browser preview shows the templates' empty frames. See the
 [collection examples](examples/README.md) for more inputs and stylesheet overrides.
+
+For a two-frame main chain, mark both frames `flow-from:main` and specify their
+relationships in the constraint loader. Their widths stay fixed but may differ.
+Frames receive material in HTML source order, even if their visual positions
+change. The paginator explores shorter and empty placements as well as full ones,
+and resumes each choice in the next receiver using its exact continuation.
+Content-height sizing remains opt-in per secondary frame; an unmarked frame does
+not supply a selected-content height requirement. Dynamic mixtures of marked and
+unmarked secondary receivers remain outside the supported family.
 
 ## Paginate and deliver a document
 

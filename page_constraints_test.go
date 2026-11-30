@@ -317,10 +317,10 @@ func TestFC06UnsupportedBeforeBackend(t *testing.T) {
 			}
 		})
 	}
-	// A genuine content-height chain must be rejected too; ordinary fixed
-	// receiver chains continue to use the existing enumeration.
+	// More than two dynamic main receivers remain outside the supported family;
+	// ordinary fixed receiver chains continue to use the existing enumeration.
 	r, _, b := fc05Run(t, fc06Fixture(t, "newly-reachable"))
-	catalog, err := template.Load(strings.NewReader(`<body><template id="chain" data-type="page"><div style="width:100px;height:100px"><div style="position:fixed;left:0;top:0;width:100px;height:40px;flow-from:main"></div><div style="position:fixed;left:0;top:40px;width:100px;height:40px;flow-from:main"></div><div data-frame-sizing="content-height" style="position:fixed;left:0;top:80px;width:100px;height:20px;flow-from:notes"></div></div></template>`), template.LoadOptions{Constraints: fc03PinnedLoader{}})
+	catalog, err := template.Load(strings.NewReader(`<body><template id="chain" data-type="page"><div style="width:100px;height:100px"><div style="position:fixed;left:0;top:0;width:100px;height:40px;flow-from:main"></div><div style="position:fixed;left:0;top:40px;width:100px;height:20px;flow-from:main"></div><div style="position:fixed;left:0;top:60px;width:100px;height:20px;flow-from:main"></div><div data-frame-sizing="content-height" style="position:fixed;left:0;top:80px;width:100px;height:20px;flow-from:notes"></div></div></template>`), template.LoadOptions{Constraints: fc03PinnedLoader{}})
 	if err != nil {
 		t.Fatal(err)
 	}
