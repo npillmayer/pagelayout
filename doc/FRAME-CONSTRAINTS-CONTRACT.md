@@ -1,8 +1,9 @@
 # Frame constraints: FC-00 contract
 
 Status: loading, source access, sizing inspection, validated defaults and explicit
-runtime height resolution are implemented. Dynamic pagination and its local work
-budget integration remain planned.
+runtime height resolution are implemented. The bounded main/notes exploration
+model is verified in tests; dynamic pagination and its production work-budget
+integration remain planned.
 The [implementation plan](FRAME-CONSTRAINTS-PLAN.md) identifies the publication
 stages. The [review](FRAME-CONSTRAINTS-REVIEW.md), including the author's remarks,
 remains the rationale for the scope.
@@ -305,7 +306,10 @@ this numeric operation. Unsupported pagination families remain root errors.
 - [Runtime resolution tests](../template/geometry_test.go) execute the FC-04
   protocol and numeric/geometry fixtures, with cancellation, exact widths/edges,
   successive trials, concurrent clones and detached result/rejection lifetime.
-- Exploration outcomes remain explicit expectations with their implementing
-  stages; reference checks do not claim to test those operations.
+- Later production outcomes remain explicit expectations with their implementing
+  stages; the test-only exploration evidence does not claim production integration.
 
-Exploration bounds/order/pruning/reuse remain incremental work in FC-05 onward.
+The FC-05 [learning checkpoint](FRAME-CONSTRAINTS-PLAN.md#fc-05-establish-a-small-exploration-family--complete)
+records the supported main/notes test family, finite ceiling, deterministic order,
+exact continuation checks and independent exhaustive comparison. Production
+integration is FC-06; broader families, pruning and reuse still need evidence.

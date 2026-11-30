@@ -1,9 +1,10 @@
 # Implementation plan: constrained page frames
 
-Status: FC-00 through FC-04 are complete. ARITHM-FC-01 is supplied by
+Status: FC-00 through FC-05 are complete. ARITHM-FC-01 is supplied by
 `polyn.Expr.Evaluate`. Constrained default catalogs are publicly loadable and
 inspectable, and explicit per-attempt height requirements resolve independently.
-Dynamic pagination remains planned; pagination explicitly rejects content-height
+The bounded exploration model and its exhaustive comparison run in tests. Dynamic
+pagination remains planned; public pagination explicitly rejects content-height
 templates before fitting.
 
 This plan implements the agreed scope in
@@ -83,8 +84,8 @@ Relevant existing seams are [loading](../template/load.go),
 The starting points below are adopted. The
 [FC-00 contract](FRAME-CONSTRAINTS-CONTRACT.md) fixes the loader/source API,
 sizing spelling, bounds, numeric resolver boundary, conversion policy and
-diagnostic codes. These are design contracts for implementation, not APIs already
-available to clients.
+diagnostic codes. Loader and numeric-resolution APIs are available; exploration remains a test
+model until its explicit production integration.
 
 | Decision | Adopted starting point |
 | --- | --- |
@@ -128,8 +129,8 @@ anchor validity; the composer performs those checks on the resolved rectangles.
 
 ## 4. Work packages and dependencies
 
-FC-00 through FC-04 are complete, and ARITHM-FC-01 is supplied by `arithm`.
-FC-05 through FC-09 remain planned. Each package has a reviewable result and
+FC-00 through FC-05 are complete, and ARITHM-FC-01 is supplied by `arithm`.
+FC-06 through FC-09 remain planned. Each package has a reviewable result and
 relevant tests; code is not exposed as supported until its publication boundary
 is complete.
 
@@ -141,7 +142,7 @@ is complete.
 | ARITHM-FC-01 (supplied) | Checked, read-only dependency-aware scalar query through `Expr.Evaluate`. | Implemented and verified in `arithm/polyn` and `arithm/boxeq`. |
 | FC-03 (complete) | Public constrained defaults, checked queries, sizing inspection and immutable catalogs. | FC-02 and the supplied ARITHM-FC-01 query. |
 | FC-04 (complete) | Content-independent height resolution, detached outcomes and checked numerical publication. | FC-03. |
-| FC-05 | Small main/notes exploration model and exhaustive reference. | FC-04. |
+| FC-05 (complete) | Bounded main/notes test model, independent exhaustive reference and learning checkpoint. | FC-04. |
 | FC-06 | Supported main/notes `PageAttempt` with frozen resolved geometry. | FC-05. |
 | FC-07 | Multiple receiving frames within the supported channels. | FC-06 and a bounded exploration contract for this extension. |
 | FC-08 | Multiple secondary channels and transitive activation. | FC-07 and separate exploration evidence. |
@@ -177,9 +178,9 @@ stage; their reference checks do not claim implementation of those APIs. The
 only production sibling adjustment is selecting `polyn`'s equations tracer via
 `tracing.Select`, because the workspace's `schuko` does not contain `gtrace`.
 
-**Exit satisfied:** contracts and independent inputs/results are concrete. No
-constrained loading or exploration behavior is enabled. Exploration order,
-pruning and reuse remain open for FC-05 and later packages.
+**Exit satisfied:** contracts and independent inputs/results are concrete. The
+bounded exploration order and its evidence are recorded in FC-05 below; broader
+families, pruning and reuse still require separate evidence.
 
 ### FC-01: separate preferred geometry from arrangement validation — complete
 
@@ -384,33 +385,147 @@ and bases. The [executable example](../template/constraints_example_test.go) nee
 no preparation, fonts, session or pagination state. Dynamic page construction
 remains guarded until FC-06; no sibling-module change is required.
 
-### FC-05: establish a small exploration family
+### FC-05: establish a small exploration family — complete
 
-Use one main receiver and one content-sized secondary receiver, with fixed widths
-and outer anchors. Initially exercise carried targets and direct main ownership;
-unsupported structures remain explicit. Build the exploration model in tests or
-private helpers before replacing any production enumeration.
+The [exploration model](../frame_exploration_model_test.go) is test-only. It calls
+real `content.Fit`, `ComposeFragments`, `Template.ResolveHeights` and factual source
+activation. Final advancement, scoring and local comparison reuse the existing
+page machinery. It does not replace production enumeration or bypass the public
+`Unsupported` guard. [Tests and the independent reference](../frame_exploration_test.go)
+check complete candidate sets, geometry, pending targets, component losses and
+winners, not just a selected result.
 
-Derive conservative finite exploration ceilings from page containment, edges and
-bounds. Prove they cover the chosen family, including the existing geometric
-tolerance. Neither CSS preferred heights nor `DeferVerticalBounds` alone supplies
-that proof. Do not use infinite receiver heights.
+#### Learning checkpoint: supported family
 
-Explore main reachability provisionally, then enumerate secondary prefixes,
-including no placement, split prefixes and multiple FIFO items in the receiver.
-Measure composed secondary geometry using `ComposeFragments`, including margins
-and fragment edges. Resolve each height choice and enumerate relevant main
-prefixes in its actual geometry, including shorter choices. Recheck activation
-from final fragments; new anchors may leave targets pending.
+- One main receiver and one content-height notes receiver, fixed widths, fixed
+  outer vertical anchors and a gap. The Go fixture loader supplies these equations;
+  the model does not infer equations from defaults or sample heights.
+- One pagespan with directly main-owned note branches. Existing activation and
+  exact carried suffixes are supported, including an exhausted main while notes
+  drain. Notes remain FIFO; an unreachable head blocks later notes.
+- One nonempty ASCII paragraph per branch in the synthetic complete-enumeration
+  backend. Notes may have nonnegative absolute vertical margins, padding and
+  borders; main has no content-root edges. Horizontal content-root edges are zero
+  and widths are auto. Template frame edges and content min/max bounds are allowed.
+- No atomics, nested block groups, negative/relative content edges, transitive
+  ownership, other channels, multiple spans or receiver chains in this proof.
+  The model rejects these structural families before fitting. The proof exercises
+  synthetic line alternatives, not real-font pagination quality.
 
-Compare against an independent exhaustive table of small content/geometry choices.
-Determine a deterministic order and count exploration, fitting, composition and
-geometry work. No heuristic pruning or cache is required for this first proof.
+Zero-extent material is represented by a real nonempty paragraph choice with zero
+physical height. Its progress, source activation and exhaustion survive; the
+receiver uses the positive-minimum/preferred fallback. Empty selection is a
+separate alternative. Empty source paragraphs are outside this initial model.
 
-**Learning checkpoint:** record the supported family, bounds argument, exact
-continuation handling, tie order and observed work counts. Adjust the algorithm
-from this evidence. Do not claim `NoFit` for an unfinished or narrower search than
-the declared family.
+#### Finite ceiling and completeness argument
+
+Let `H` be page height and `h` a candidate border height. The shared containment
+policy checks `y >= -t` and `y+h <= H+t`, with the axis cap
+`t <= min(H,h)/2`. Thus `h <= H+2t <= 2H`, even when the page-scale tolerance is
+large. FC-04 checks this policy before and after publication. For a receiving
+content rectangle use:
+
+```text
+ceiling = upwardFloat32(2H - effectiveTopEdge - effectiveBottomEdge)
+ceiling = min(ceiling, explicitContentMaximum)  // when present
+```
+
+Compute edge groups and subtraction in the resolver's float64 order, then round
+upward once. Monotonic arithmetic preserves the bound; never round it downward.
+Reject a nonfinite or nonpositive ceiling rather than use infinity. The tolerance
+regression resolves a legitimate 100.0078125px main receiver on a 100px-high page:
+using page height alone would exclude it. A separate regression covers upward
+rounding and content maxima.
+
+In this flat family every paragraph rectangle in a valid final composition must
+fit within its receiver, so its own height is no greater than this ceiling.
+`DeferVerticalBounds` retains standalone branch fragments while their margins are
+composed; it does not relax the paragraph ceiling. Every branch is fitted against
+the full conservative ceiling, not a guessed remaining height. There is no
+pruning based on a standalone extent or summing independently fitted extents.
+
+The supported family is exhausted by these steps:
+
+1. Fit main at its conservative ceiling. Union owning events from all provisional
+   choices with entry activation to obtain a reachability upper bound. It grants
+   no factual activation and is not used to advance state.
+2. Visit notes in FIFO order. Enumerate every partial prefix, recurse to the next
+   item after complete consumption, and include stopping/no placement. No later
+   item can bypass a blocked head. A split retains its exact fitter checkpoint.
+3. Measure each complete selected prefix with `ComposeFragments`, including
+   adjoining margins and first/last fragment edges. Resolve its occupied height
+   once. Reject invalid geometry; propagate execution/numeric errors.
+4. Recompose notes in the resolved receiver, requiring `Fits`. Fit main afresh at
+   its resolved height and retain **all** alternatives, including shorter choices
+   and no placement. Compose main and require final `Fits` too.
+5. Recompute owning hits from the final fragments only. Discard placements whose
+   provisional owner disappeared. Additional final owners may leave notes pending;
+   there is no resize-to-convergence loop. Apply the existing advancement and loss
+   rules to each factual arrangement.
+
+Any valid pair has a reachable notes FIFO prefix, a height resolution and a final
+main prefix covered by those enumerations. The independent Cartesian reference
+visits every main byte prefix and every notes byte prefix directly, without calling
+fitting, composition, the resolver, activation/assessment helpers or local ranking.
+Its separate edge arithmetic and exact rational scoring confirm this claim for
+the small cases. This is evidence for the stated family, not a general proof of
+broader typography/content profiles.
+
+#### Deterministic order, ties and work
+
+Within each `Fit` retain provider order. Extend a completed note with subsequent
+FIFO items before offering that shorter prefix; offer no placement last. For each
+notes selection visit final main provider order, then empty main. Local selection
+remains loss, main progress, notes progress and stable enumeration order.
+Duplicate logical endpoints with distinct backend alternatives remain separate;
+a regression proves that the earlier equally ranked alternative wins.
+
+Count one unit for each reachability/notes-recursion/final-pair visit, high-level
+`Fit`, backend measure/paragraph call, emitted paragraph alternative,
+`ComposeFragments`, and `ResolveHeights`. No geometry or fit-choice cache, state
+merging, heuristic pruning or widening is used. Existing fitter handles are reused
+only to preserve continuation authority. Each core fit additionally receives the
+remaining structural-step cap; these work units are not CPU timings or solver
+primitive counts. Loading and preparation are outside exploration accounting.
+
+The [pinned fixtures](../testdata/frame-constraints/exploration.json) record these
+observed counts (measure calls are zero for this flat family):
+
+| Case | Valid choices | Fit calls | Compositions | Resolutions | Total work |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Newly reachable anchor | 12 | 4 | 24 | 2 | 85 |
+| Disappearing owner | 12 | 8 | 62 | 6 | 205 |
+| Shorter main wins | 26 | 12 | 71 | 9 | 249 |
+| FIFO obstruction | 4 | 6 | 17 | 3 | 61 |
+| Multiple notes and margins | 6 | 7 | 20 | 4 | 67 |
+| Split margins and edges | 5 | 7 | 24 | 5 | 76 |
+| Content bounds | 24 | 8 | 42 | 6 | 130 |
+| Exhausted non-fit | 0 | 4 | 6 | 2 | 25 |
+| Zero-extent material | 2 | 4 | 8 | 2 | 29 |
+| Receiver edges and gap | 11 | 7 | 30 | 5 | 94 |
+
+The ten fixtures contain 102 accepted choices; 54 further Cartesian cases cover
+357 choices. Their independent comparison includes reversed owner order, split
+prefixes, margins, edges, bounds and loss changes. The late-owner fixture's best
+choice stops before that owner (7 main bytes, no notes); introducing it with an
+unfinished note costs more. In the split fixture the first page consumes three
+note bytes with 41px occupied height, and the carried suffix consumes the last
+byte at 27px, dropping top edges and retaining bottom edges. A foreign fitter
+cannot resume its checkpoint. Inputs, catalog defaults and earlier fragments stay
+unchanged.
+
+**Exit satisfied:** complete enumeration is distinct from interruption. Limits,
+backend errors and cancellation return no choices or provisional best. The
+cancellation proof interrupts after a valid candidate is found; the exhaustive
+non-fit case completes with no candidate. These are test-model outcomes, not a
+new public pagination API. FC-06 must preserve these distinctions when wiring
+`NoFit`, `SpanComplete` and candidate publication into `PageAttempt`.
+
+**Remaining decisions:** reducing the deliberately loose `2H` ceiling, widening
+the content family, full budget integration, real-font reuse/quality and any
+pruning need separate evidence. FC-06 should factor shared candidate assembly
+while keeping ordinary fixed enumeration unchanged. Frame chains and transitive
+secondary ownership still require FC-07/FC-08 proofs.
 
 ### FC-06: integrate the main/notes PageAttempt
 
@@ -551,10 +666,14 @@ stack for every local change. Add evidence with the change, not at the end.
   plan, module guidance and relevant vet/race checks.
 
 No git commands are part of this plan; commits and pushes remain with the user.
-The next task is FC-05: establish the bounded main/notes exploration family and
-compare it with an independent exhaustive reference. Loading and fixed-pagination checks
+The next task is FC-06: integrate the established main/notes exploration family
+with production `PageAttempt`, preserving final checks, exact state and outcomes. Loading and fixed-pagination checks
 use `go test ./template ./pgtmpl .`; loading and runtime regressions use
 `go test ./template . -run '^TestFC0[34]' -count=1`. Lifecycle and concurrent-clone
 proofs use `go test -race ./template -run '^TestFC0[234]' -count=1`. The independent
 FC-00 numeric and fixed-pagination subset remains
 `go test ./template . -run '^TestFC00' -count=1`.
+
+FC-05 evidence runs with `go test . -run '^TestFC05' -count=1` and
+`go test -race . -run '^TestFC05' -count=1`. Ordinary tests never rewrite the
+independent expectations or pinned work counts.

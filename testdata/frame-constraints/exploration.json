@@ -1,0 +1,280 @@
+{
+  "units": "css-px",
+  "cases": [
+    {
+      "id": "newly-reachable",
+      "height": 100,
+      "preferred": 60,
+      "minimum": 10,
+      "main": "ABCDEFGHI",
+      "notes": [
+        {
+          "text": "a",
+          "anchor": 7
+        }
+      ],
+      "best": "9/1",
+      "choices": 12,
+      "work": {
+        "Explore": 23,
+        "Fit": 4,
+        "Measure": 0,
+        "Paragraph": 4,
+        "Alternatives": 28,
+        "Compose": 24,
+        "Geometry": 2
+      }
+    },
+    {
+      "id": "lost-anchor",
+      "height": 100,
+      "preferred": 40,
+      "minimum": 10,
+      "main": "ABCDEFGHI",
+      "notes": [
+        {
+          "text": "abcde",
+          "anchor": 8
+        }
+      ],
+      "best": "7/0",
+      "choices": 12,
+      "work": {
+        "Explore": 53,
+        "Fit": 8,
+        "Measure": 0,
+        "Paragraph": 8,
+        "Alternatives": 68,
+        "Compose": 62,
+        "Geometry": 6
+      }
+    },
+    {
+      "id": "shorter-main",
+      "height": 100,
+      "preferred": 40,
+      "minimum": 40,
+      "carry": 20,
+      "main": "ABCDEFGH",
+      "notes": [
+        {
+          "text": "abcd",
+          "anchor": 2
+        },
+        {
+          "text": "efgh",
+          "anchor": 6
+        }
+      ],
+      "best": "5/4",
+      "choices": 26,
+      "work": {
+        "Explore": 57,
+        "Fit": 12,
+        "Measure": 0,
+        "Paragraph": 12,
+        "Alternatives": 88,
+        "Compose": 71,
+        "Geometry": 9
+      }
+    },
+    {
+      "id": "fifo-obstruction",
+      "height": 40,
+      "preferred": 20,
+      "minimum": 10,
+      "main": "ABC",
+      "notes": [
+        {
+          "text": "a",
+          "anchor": 3
+        },
+        {
+          "text": "b",
+          "anchor": 1
+        }
+      ],
+      "best": "3/1",
+      "choices": 4,
+      "work": {
+        "Explore": 15,
+        "Fit": 6,
+        "Measure": 0,
+        "Paragraph": 6,
+        "Alternatives": 14,
+        "Compose": 17,
+        "Geometry": 3
+      }
+    },
+    {
+      "id": "multiple-notes-margins",
+      "height": 100,
+      "preferred": 40,
+      "minimum": 10,
+      "main": "AB",
+      "notes": [
+        {
+          "text": "a",
+          "anchor": 1,
+          "margin_bottom": 12
+        },
+        {
+          "text": "bc",
+          "anchor": 2,
+          "margin_top": 20,
+          "padding_top": 2,
+          "padding_bottom": 3,
+          "border_top": 1,
+          "border_bottom": 1
+        }
+      ],
+      "best": "2/3",
+      "best_notes_height": 57,
+      "choices": 6,
+      "work": {
+        "Explore": 16,
+        "Fit": 7,
+        "Measure": 0,
+        "Paragraph": 7,
+        "Alternatives": 13,
+        "Compose": 20,
+        "Geometry": 4
+      }
+    },
+    {
+      "id": "split-margin-edges",
+      "height": 80,
+      "preferred": 40,
+      "minimum": 10,
+      "main": "AB",
+      "notes": [
+        {
+          "text": "abcd",
+          "anchor": 2,
+          "margin_top": 7,
+          "margin_bottom": 11,
+          "padding_top": 3,
+          "padding_bottom": 5,
+          "border_top": 1,
+          "border_bottom": 1
+        }
+      ],
+      "best": "2/3",
+      "best_notes_height": 41,
+      "choices": 5,
+      "work": {
+        "Explore": 17,
+        "Fit": 7,
+        "Measure": 0,
+        "Paragraph": 7,
+        "Alternatives": 16,
+        "Compose": 24,
+        "Geometry": 5
+      }
+    },
+    {
+      "id": "content-bounds",
+      "height": 100,
+      "preferred": 40,
+      "minimum": 40,
+      "maximum": 50,
+      "main_minimum": 50,
+      "main": "ABCD",
+      "notes": [
+        {
+          "text": "abcdef",
+          "anchor": 1
+        }
+      ],
+      "best": "4/5",
+      "choices": 24,
+      "work": {
+        "Explore": 32,
+        "Fit": 8,
+        "Measure": 0,
+        "Paragraph": 8,
+        "Alternatives": 34,
+        "Compose": 42,
+        "Geometry": 6
+      }
+    },
+    {
+      "id": "complete-no-fit",
+      "height": 15,
+      "preferred": 10,
+      "minimum": 10,
+      "main": "A",
+      "notes": [
+        {
+          "text": "a",
+          "anchor": 1
+        }
+      ],
+      "best": "",
+      "choices": 0,
+      "work": {
+        "Explore": 5,
+        "Fit": 4,
+        "Measure": 0,
+        "Paragraph": 4,
+        "Alternatives": 4,
+        "Compose": 6,
+        "Geometry": 2
+      }
+    },
+    {
+      "id": "zero-extent-material",
+      "height": 30,
+      "preferred": 10,
+      "minimum": 10,
+      "main": "A",
+      "notes": [
+        {
+          "text": "z",
+          "anchor": 1,
+          "zero": true
+        }
+      ],
+      "best": "1/1",
+      "best_notes_height": 0,
+      "choices": 2,
+      "work": {
+        "Explore": 7,
+        "Fit": 4,
+        "Measure": 0,
+        "Paragraph": 4,
+        "Alternatives": 4,
+        "Compose": 8,
+        "Geometry": 2
+      }
+    },
+    {
+      "id": "receiving-edges-gap",
+      "height": 100,
+      "preferred": 30,
+      "minimum": 10,
+      "gap": 5,
+      "main_edges": 4,
+      "notes_edges": 6,
+      "main": "ABC",
+      "notes": [
+        {
+          "text": "abcd",
+          "anchor": 2
+        }
+      ],
+      "best": "3/4",
+      "best_notes_height": 40,
+      "choices": 11,
+      "work": {
+        "Explore": 23,
+        "Fit": 7,
+        "Measure": 0,
+        "Paragraph": 7,
+        "Alternatives": 22,
+        "Compose": 30,
+        "Geometry": 5
+      }
+    }
+  ]
+}
