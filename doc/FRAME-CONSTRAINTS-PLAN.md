@@ -1,14 +1,16 @@
 # Implementation plan: constrained page frames
 
-Status: FC-00 through FC-06 and FC-07's two-main/one-notes milestone are complete.
+Status: FC-00 through FC-06, FC-07's two-main/one-notes milestone and FC-08's
+bounded cross-channel milestone are complete.
 ARITHM-FC-01 is supplied by `polyn.Expr.Evaluate`. Constrained default catalogs are
-publicly loadable and
-inspectable, and explicit per-attempt height requirements resolve independently.
-Bounded main/notes pagination is integrated with `PageAttempt`, search and delivery.
+publicly loadable and inspectable; explicit per-attempt height requirements resolve
+independently.
+Bounded main/secondary pagination is integrated with `PageAttempt`, search and delivery.
 Its independent exhaustive comparison remains executable. Broader content and
 receiver families remain unsupported; real-font quality/lifetime proofs remain FC-09.
-FC-07's adopted two-main/one-notes contract is implemented and checked against an
-independent exhaustive reference. Further receiver families remain open.
+FC-07 and FC-08 have independent exhaustive references. FC-08 admits up to two
+secondary channels, transitive activation and plain main paragraphs with span
+breaks. Further receiver and content families remain open.
 
 This plan implements the agreed scope in
 [FRAME-CONSTRAINTS-REVIEW.md](FRAME-CONSTRAINTS-REVIEW.md). The author's remarks
@@ -138,10 +140,9 @@ anchor validity; the composer performs those checks on the resolved rectangles.
 
 ## 4. Work packages and dependencies
 
-FC-00 through FC-07's initial milestone are complete, and ARITHM-FC-01 is supplied
-by `arithm`. Further FC-07 families and FC-08/FC-09 remain planned. Each package
-has a reviewable result and
-relevant tests; code is not exposed as supported until its publication boundary
+FC-00 through FC-06 and the bounded FC-07/FC-08 milestones are complete;
+ARITHM-FC-01 is supplied by `arithm`. Further families and FC-09 remain planned.
+Each package has a reviewable result and relevant tests; code is not exposed as supported until its publication boundary
 is complete.
 
 | Package | Result | Depends on |
@@ -155,7 +156,7 @@ is complete.
 | FC-05 (complete) | Bounded main/notes test model, independent exhaustive reference and learning checkpoint. | FC-04. |
 | FC-06 (complete) | Supported main/notes `PageAttempt` with frozen resolved geometry. | FC-05. |
 | FC-07 (initial milestone complete) | Two main receivers and one content-height notes receiver with exact chain exploration and independent exhaustive evidence; further chains remain open. | FC-06 and the independent completeness checkpoint below. |
-| FC-08 | Multiple secondary channels and transitive activation. | FC-07 and separate exploration evidence. |
+| FC-08 (bounded milestone complete) | Up to two secondary channels, opt-in sizing, transitive activation and exact span draining. | FC-07 and separate exploration evidence. |
 | FC-09 | Real-font, lifetime, search and client-usage proofs. | FC-06 for the first release; extend after FC-07/FC-08. |
 
 FC-03 is the first loading-only milestone. FC-06 plus the applicable FC-09 proofs
@@ -533,8 +534,8 @@ public `NoFit`, `SpanComplete` and transactional candidate publication too.
 **Remaining decisions:** reducing the deliberately loose `2H` ceiling, widening
 the content family, real-font reuse/quality and any pruning need separate evidence.
 Production budget integration and shared final-choice assembly are in FC-06. The
-two-main chain is verified in FC-07. Further chains and transitive secondary
-ownership still require separate proofs.
+two-main chain is verified in FC-07; FC-08 supplies cross-channel and transitive
+ownership proofs. Further receiver chains require separate evidence.
 
 ### FC-06: integrate the main/notes PageAttempt — complete
 
@@ -582,12 +583,12 @@ All 64 independent reference cases and their 459 accepted arrangements still
 match, including component loss and deterministic work counts. Fixed-page
 regressions retain their results and ties.
 
-**Scope limits:** one span is deliberate. Tests reject `AdvanceSpan` before notes
-drain and after terminal exhaustion; documents with multiple spans are rejected
-before dynamic fitting. No broader transition family is implied. Beyond FC-07's
-two-main extension, further receiver chains, transitive owners, atomics, nested
-groups, empty source paragraphs, non-ASCII text
-and wider content edges need separate evidence before admission. FC-09 still owns
+**Scope limits:** the FC-06 fixtures use one span. Tests reject `AdvanceSpan` before
+notes drain and after terminal exhaustion. FC-08 admits multiple spans separated
+by forced breaks between plain main paragraphs; arbitrary block structures remain
+unsupported. Beyond the bounded FC-07/FC-08 extensions, further receiver chains,
+atomics, nested groups, empty source paragraphs, non-ASCII text and wider content
+edges need separate evidence before admission. FC-09 still owns
 real-font reuse, quality and extended lifetime proofs. The CLI has no Go constraint
 loader; its viewer remains a default template snapshot. Scoring and numeric caps
 remain working hypotheses, unchanged by this integration.
@@ -608,7 +609,8 @@ channels `main`/`notes`, directly main-owned notes, one nonempty flat ASCII
 paragraph per branch, static auto-width roots and zero horizontal content-root
 edges. Main has zero vertical content-root edges; notes admit nonnegative absolute
 vertical margins, padding and borders. Atomics, nested block groups, transitive
-owners and broader content profiles remain outside this extension. Unsupported
+owners and broader content profiles are outside this FC-07 subfamily; FC-08 below
+extends ownership and admits plain main paragraphs with span breaks. Unsupported
 dynamic shapes are rejected before fitting or changing input state.
 
 Each receiver's width is fixed across attempts; widths may differ between
@@ -634,9 +636,10 @@ nonoverlap checks still apply; the equations must produce a valid arrangement.
 initial family happens to be marked content-height. That does not require every
 non-main receiver in the design to be marked. Unmarked secondary frames are
 fitted at their resolved geometry and supply no content-height requirement;
-their geometry can still change through authored relationships. Mixed marked and
-unmarked secondary receivers are consistent with the design but require their
-own exploration evidence before admission to dynamic pagination.
+their geometry can still change through authored relationships. FC-08 below admits
+mixed marked and unmarked receivers for distinct secondary channels with independent
+evidence. Mixed receivers within a secondary channel
+remain outside the supported family.
 
 #### Exact choices and conservative coverage
 
@@ -801,8 +804,9 @@ preparation, then delivers only selected output: main heights 30/30 and notes 10
 with paragraph attachment at each actual frame origin, while defaults remain
 20/20/20. Scoring, beam policy and ordinary fixed enumeration are unchanged.
 
-**Further families remain open:** more than two main receivers, secondary receiver
-chains and mixed marked/unmarked secondary arrangements need separate evidence.
+**Further chains remain open:** more than two main receivers and secondary
+receiver chains need separate evidence. FC-08 supplies evidence for mixed marked
+and unmarked receivers serving distinct secondary channels.
 For multiple notes receivers, enumerate per-receiver FIFO allocations with exact
 continuations and actual fixed widths. Compose each selection separately and
 resolve the complete vector of requirements for marked frames together, preserving
@@ -811,19 +815,142 @@ distribution. Do not enable these families implicitly with the first extension.
 
 ### FC-08: multiple secondary channels and transitive activation
 
-Add independent secondary channels first, then ownership paths where selected
-secondary content activates more secondary material. Retain possible activation
-as an overestimate and validate the actual closure only from selected fragments.
-Do not let channel visitation order exclude a valid owner/target arrangement.
+**Bounded milestone complete.** The shared [enumerator](../page_constraints.go)
+supports independent secondary channels and main-rooted transitive ownership.
+The [reference](../frame_channels_reference_test.go),
+[candidate comparisons](../page_cross_channels_test.go) and
+[protocol checks](../frame_channels_protocol_test.go) exercise the public inputs
+and preserve fixed-pagination behavior and the pinned FC-05/FC-07 observations.
+No sibling production changes or additional public API are required.
 
-Preserve authored FIFO, future-span obstruction, pending-target carry charges,
-main span stops and transitive draining. The solver receives only selected frame
-height requirements; it neither chooses activation nor sorts targets.
+#### Admitted family and sizing
 
-**Learning checkpoint:** compare the supported small cross-channel family with
-independent exhaustive results and record its work growth. Numerical caps remain
-explicit. Any proposed pruning or reuse needs its own completeness/equivalence
-argument; no hidden heuristic pruning is introduced to make these cases finish.
+- One or two unmarked main receivers, with fixed, possibly unequal widths.
+- One receiver for each document secondary channel, with one or two secondary
+  channels. Channel names are ordinary flow names, not special `notes`/`figures`
+  keywords. A receiver must exist even when its channel is empty in this span.
+- At least one secondary receiver opts in with
+  `data-frame-sizing="content-height"`. Marked and unmarked receivers can coexist
+  across channels. An unmarked receiver follows the authored equations, may change
+  geometry through them, and contributes **no** selected-height requirement.
+- Each secondary branch contains one nonempty, root-owned ASCII paragraph.
+  Main is either one root paragraph or a flat sequence of direct `<p>` children,
+  each with nonempty ASCII text. All content blocks are static and auto-width with
+  zero horizontal edges. Main roots and paragraphs have zero vertical edges;
+  secondary roots retain nonnegative absolute vertical margins, padding and borders.
+- Main paragraph boundaries may carry forced `break-before` events. The source
+  plan supplies exact span stops and transitive target membership. A span closes
+  only after main reaches its stop and all its targets drain.
+
+Atomics, empty paragraphs, arbitrary nested blocks, more secondary channels and
+secondary receiver chains remain unsupported. The plain main-paragraph extension
+is deliberately narrow: it exposes source span boundaries without admitting
+unproved nested geometry or margin behavior. Use `margin:0` for authored main P
+paragraphs; root-owned text remains supported unchanged.
+
+#### Enumeration and activation contract
+
+1. Explore the complete main chain at its conservative per-frame ceilings, using
+   the current span stop and exact continuations. Union the actual main owning
+   events with entry activation, as in FC-07.
+2. Close that **possible** set over secondary ownership edges in the current span.
+   This is a graph overestimate: it does not assert that a secondary owner fits,
+   renders its link, or can pass its channel's FIFO head. The existing source plan
+   guarantees acyclic, main-rooted ownership. Do not use receiver visitation order
+   to exclude a possible target.
+3. Enumerate the Cartesian product of secondary FIFO prefixes in receiver HTML
+   source order. Within each receiver retain fitter order, complete heads before
+   offering shorter prefixes, and offer empty placement last. Fit each eligible
+   head at that receiver's fixed width and conservative ceiling. Continue a
+   carried head with its exact checkpoint; stop at an unactivated or future-span
+   head, without sorting or bypassing it.
+4. Compose each selected secondary prefix independently, preserving branch spacing
+   and fragment edges. Submit one vector containing only the marked receivers'
+   occupied heights, in receiver source order, and resolve geometry once. Empty
+   marked selections still supply zero and use the established positive-size
+   fallback. Unmarked receivers contribute no target, even when they hold material.
+5. Require final composition to fit **every** secondary rectangle, including
+   unmarked receivers. Refit the entire main chain from the original page input at
+   the resolved dimensions. Geometry rejection discards this vector; execution or
+   numeric failures abort enumeration with their original causes.
+6. Reuse shared final assessment: compute transitive activation solely from entry
+   facts and rendered events in selected fragments, reject placed targets without
+   factual owners, advance exact FIFO cursors, and calculate loss. An additional
+   reached owner may leave a pending target with carry loss. The solver neither
+   chooses activation nor rearranges material, and there is no resize loop.
+
+The local loss/progress/enumeration ranking is unchanged. Secondary progress uses
+**authored branch order**, not receiver visitation or ownership order. Distinct
+alternatives at equal endpoints remain distinct, including alternatives with
+different rendered event coverage. Only selected geometry reaches frozen pages.
+
+#### Coverage and work
+
+For every admissible final page, FC-07's ceiling argument covers its main paths.
+Every newly activated secondary target has a finite ownership path from a reached
+main event or entry activation; induction along this path places it in the possible
+set, independently of channel order. This set may include mutually incompatible
+placements; final closure rejects them rather than narrowing the upper bound.
+
+At each fixed secondary width, the height-ceiling contract preserves every legal
+paragraph prefix and continuation. Nonnegative root edges and sibling margins
+ensure a constituent paragraph of a fitting composition is bounded by the same
+finite ceiling. Enumerating all FIFO prefixes and their Cartesian product therefore
+includes every final secondary allocation. Selected occupied heights determine the
+same requirement vector; unmarked geometry is determined by the equations. Final
+composition and main refitting complete the coverage argument. Plain main P
+paragraphs add only zero-edge sequencing and exact structural stops to the same
+core fitter. No checkpoint is reconstructed from a logical position.
+
+One `LocalSteps` budget covers everything. `Explore` additionally charges each
+secondary ownership-edge visit during possible closure and each recursive
+secondary-prefix visit. The unchanged single-secondary direct-ownership cases do
+no extra closure work and retain their pinned counts. Fit/backend alternatives,
+compositions and vector resolutions keep their existing units. There is no state
+merge, fit cache, heuristic pruning, hidden widening or automatic retry. Exhausted
+budgets and cancellation discard the provisional best; `NoFit` requires exhaustion.
+Numerical caps and loss coefficients remain working hypotheses.
+
+The independent Cartesian reference checks all **137 accepted arrangements in
+11 fixtures**, plus **1,196 arrangements in 96 grid cases**. It uses authored byte
+cuts, scalar FIFO/edge arithmetic, ID-based ownership closure and exact rational
+loss, without production fitting, composition, geometry, activation or ranking
+helpers. Comparisons cover per-frame geometry/extents, source slices, first/last
+edges, FIFO remainders, activation/pending sets, component loss and stable winners.
+The fixtures' cut vectors list main receiver counts, then branch counts in authored
+source order. Reviewed observations in [channels.json](../testdata/frame-constraints/channels.json):
+
+| Case | Best cuts | Choices | Fits | Compositions | Resolutions | Total work |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Independent channels | 3/2/0 | 18 | 14 | 75 | 9 | 228 |
+| Target before owner | 2/2/3 | 20 | 17 | 103 | 12 | 278 |
+| Two main widths | 3/4/0/0 | 25 | 51 | 236 | 9 | 663 |
+| Three ownership links | 2/2/2/1 | 14 | 19 | 84 | 12 | 223 |
+| Reversed FIFO | 1/0/0/0 | 1 | 10 | 28 | 6 | 91 |
+| Lost secondary owner | 4/0/0 | 12 | 19 | 109 | 15 | 328 |
+| Mixed sizing | 4/0/0 | 18 | 13 | 72 | 12 | 211 |
+| Edges and FIFO | 3/2/1/0 | 14 | 18 | 78 | 10 | 220 |
+| Zero-height owner | 1/2/2 | 9 | 14 | 60 | 9 | 160 |
+| Complete non-fit | — | 0 | 8 | 20 | 4 | 71 |
+| Same-channel activation | 2/1/1 | 6 | 6 | 15 | 3 | 55 |
+
+These counts expose Cartesian work growth; they are reviewed evidence, not tuned
+limits. For example, the two-main-width fixture makes nine vector resolutions and
+51 fits. Ordinary tests never regenerate expectations or work counts.
+
+Public protocol checks cover split owners, fully drained owners with carried
+children, exact retry, secondary-only draining, delivery after session close,
+plain main paragraph continuations, main stops and transitive drain-before-advance.
+A future-span FIFO head yields a factual obstruction while current-span material
+behind it remains pending; no backend call touches future material. Equal endpoints
+with silent versus rendered owner events retain different activation outcomes.
+Limits, cancellation and backend failure after a provisional candidate publish
+nothing and preserve the input. Mixed sizing checks include a nonempty unmarked
+receiver with spare space, proving it is not implicitly shrunk to content.
+
+**Remaining extensions:** more than two secondary channels, secondary receiver
+chains, broader content and more efficient exploration need separate evidence.
+FC-09 retains real-font quality/reuse, extended lifetime and search-quality proofs.
 
 ### FC-09: integration proofs, examples and documentation
 
@@ -905,8 +1032,8 @@ stack for every local change. Add evidence with the change, not at the end.
   plan, module guidance and relevant vet/race checks.
 
 No git commands are part of this plan; commits and pushes remain with the user.
-The two-main/one-notes FC-07 milestone is complete. Any further FC-07 receiver
-family or FC-08 cross-channel extension needs its own bounded exploration evidence.
+The bounded FC-07/FC-08 milestones are complete. Further receiver or cross-channel
+families need their own bounded exploration evidence.
 FC-09 proofs can also be developed for the supported main/notes family. Loading
 and fixed-pagination checks use `go test ./template ./pgtmpl .`; loading and
 runtime regressions use
@@ -916,6 +1043,6 @@ FC-00 numeric and fixed-pagination subset remains
 `go test ./template . -run '^TestFC00' -count=1`.
 
 Exploration and public integration evidence runs with
-`go test . ./paint -run '^TestFC0[567]' -count=1` and
-`go test -race . ./paint -run '^TestFC0[567]' -count=1`. Ordinary tests never rewrite the
+`go test . ./paint -run '^TestFC0[5678]' -count=1` and
+`go test -race . ./paint -run '^TestFC0[5678]' -count=1`. Ordinary tests never rewrite the
 independent expectations or pinned work counts.

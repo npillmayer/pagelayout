@@ -72,8 +72,8 @@ go test -race . -run '^TestFC05' -count=1
 through `PageAttempt`, search, exact retry and selected-only delivery. The
 [paint check](../../paint/constraints_test.go) reads selected geometry after closing
 preparation. Run both with `go test . ./paint -run '^TestFC06' -count=1`.
-Dynamic pagination also supports the two-main/one-notes family below; broader
-cases remain unsupported.
+Dynamic pagination also supports the two-main chain and bounded cross-channel
+families below; broader cases remain unsupported.
 The `split-margin-composition` entry in `expected.json` is exercised by
 `TestFC05SplitContinuationAndDraining`; FC-06 outcomes are also covered by the
 public checks. Other later-stage protocol entries remain expectations for their
@@ -113,3 +113,38 @@ go test -race . ./paint -run '^TestFC07' -count=1
 
 These checks exercise the `frame-chain-prefixes` expectation in `expected.json`
 for the two-main/one-notes family. Further main/secondary chains remain open.
+
+## Multiple secondary channels and transitive ownership
+
+[channels.json](channels.json) describes independent and transitive ownership with
+one or two main receivers and one receiver for each of up to two secondary channels.
+`Branches` is authored source order. `Owner` names `main` or another branch ID;
+`Anchor` is the one-based owning character in that owner's text. Receiver order
+specifies the visual stack below main. `ReverseReceivers` and `SecondaryFirst`
+change HTML receiver order without changing geometry or authored branch order.
+
+A receiver with `Unmarked:true` follows an explicit equation equating its border
+height to the marked receiver's border height. It supplies no selected-height
+requirement. Every marked receiver contributes its own composed occupied height;
+the vector resolves together. Width-dependent line cuts use the same synthetic
+10px-line model as the chain fixtures. Zero-height paragraphs keep source progress
+and owner events. Edges and heights use CSS pixels.
+
+`Best` lists counts in each main receiver followed by counts for each authored
+branch; empty means exhaustive non-fit. `Choices` and `Work` are reviewed, pinned
+observations. The [independent reference](../../frame_channels_reference_test.go)
+and [comparisons](../../page_cross_channels_test.go) check 137 accepted arrangements
+in these 11 fixtures and 1,196 in 96 grid cases, including exact rational component
+loss, source conservation, FIFO remainders, activation, geometry and stable winners.
+
+[Protocol checks](../../frame_channels_protocol_test.go) exercise exact continuations,
+transitive draining across pages, forced span stops between plain main paragraphs,
+future-span obstruction, retry, interruption and frozen delivery. Target-first
+receiver order and equal-endpoint alternatives with different owner events cannot
+exclude valid paths or invent activation. Secondary receiver chains and more than
+two secondary channels remain unsupported.
+
+```sh
+go test . -run '^TestFC08' -count=1
+go test -race . -run '^TestFC08' -count=1
+```

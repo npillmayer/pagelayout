@@ -86,12 +86,15 @@ func (p *Page) Frames() []PageFrame {
 // validates placement-dependent activation, and selects one by current-page
 // loss, logical progress and stable enumeration order. Failures publish nothing.
 // Content-height fitting supports one or two unmarked main receivers and one
-// marked notes receiver, one span, direct main-owned notes and nonempty flat ASCII
-// paragraphs. Main receivers follow source order at their fixed, possibly different
-// widths. Roots have auto width, static positioning and zero horizontal edges;
-// main has zero vertical edges, while notes admit nonnegative absolute vertical
-// edges. Other dynamic families return Unsupported before fitting. Selected pages
-// retain resolved geometry, never the catalog's inspection defaults.
+// receiver per secondary channel, for up to two secondary channels. At least one
+// secondary receiver must opt in to content-height sizing. Ownership may be
+// transitive. Receivers keep fixed widths and main follows source order.
+// Secondary branches are nonempty flat ASCII paragraphs; main may also be a
+// sequence of direct P paragraphs with forced span breaks. Content blocks are
+// static and auto-width with zero horizontal edges; main has zero vertical edges,
+// while secondary roots admit nonnegative absolute vertical edges. Other dynamic
+// families return Unsupported before fitting. Selected pages retain resolved
+// geometry, never the catalog's inspection defaults.
 func (r *Pagination) PageAttempt(ctx context.Context, input State, templateID string) (PageAttemptResult, error) {
 	where := DiagnosticLocation{Template: templateID}
 	fail := func(kind ErrorKind, cause error) (PageAttemptResult, error) {

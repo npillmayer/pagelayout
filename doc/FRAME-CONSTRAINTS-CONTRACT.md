@@ -1,10 +1,12 @@
 # Frame constraints: FC-00 contract
 
 Status: loading, source access, sizing inspection, validated defaults and explicit
-runtime height resolution are implemented. The bounded main/notes exploration
-family, with one or two main receivers and one content-height notes receiver, is
-integrated with `PageAttempt`, search and delivery, using one local
-work budget and independent exhaustive checks. Broader families remain unsupported.
+runtime height resolution are implemented. Bounded pagination supports one or two
+main receivers and one receiver per secondary channel, for up to two secondary
+channels, with transitive ownership and span draining. Content-height sizing is
+opt-in; marked and unmarked secondary receivers may coexist. `PageAttempt`, search
+and delivery use one local work budget and independent exhaustive checks. Broader
+families remain unsupported.
 The [implementation plan](FRAME-CONSTRAINTS-PLAN.md) identifies the publication
 stages. The [review](FRAME-CONSTRAINTS-REVIEW.md), including the author's remarks,
 remains the rationale for the scope.
@@ -318,6 +320,8 @@ records the supported main/notes family, finite ceiling, deterministic order,
 exact continuation checks and independent exhaustive comparison. FC-06 integrates
 it for one main receiver; FC-07 adds a second main receiver with exact width-aware
 continuations and independent chain evidence. Content-height sizing is opt-in per
-secondary frame; mixed marked/unmarked secondary families still require their own
-exploration proof. Broader content/receivers, pruning and real-font
+secondary frame. FC-08 supplies independent cross-channel evidence for two
+secondary channels, mixed marked/unmarked receivers, transitive activation and
+forced span stops between plain main paragraphs. Secondary receiver chains,
+broader content/receivers, pruning and real-font
 reuse/quality still need evidence; see its explicit scope and work-budget limits.

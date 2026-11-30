@@ -1,0 +1,595 @@
+{
+  "Units": "css-px",
+  "Cases": [
+    {
+      "ID": "independent",
+      "Main": "ABCDEF",
+      "Height": 60,
+      "Widths": [
+        50
+      ],
+      "Receivers": [
+        {
+          "Channel": "notes",
+          "Width": 50,
+          "Preferred": 10,
+          "Minimum": 10
+        },
+        {
+          "Channel": "figures",
+          "Width": 50,
+          "Preferred": 10,
+          "Minimum": 10
+        }
+      ],
+      "Branches": [
+        {
+          "ID": "n",
+          "Channel": "notes",
+          "Owner": "main",
+          "Anchor": 1,
+          "Text": "ab"
+        },
+        {
+          "ID": "f",
+          "Channel": "figures",
+          "Owner": "main",
+          "Anchor": 3,
+          "Text": "cd"
+        }
+      ],
+      "Carry": 10,
+      "Split": 3,
+      "Best": "3/2/0",
+      "Choices": 18,
+      "Work": {
+        "Explore": 48,
+        "Fit": 14,
+        "Measure": 0,
+        "Paragraph": 14,
+        "Alternatives": 68,
+        "Compose": 75,
+        "Geometry": 9
+      }
+    },
+    {
+      "ID": "target-before-owner",
+      "Main": "ABCD",
+      "Height": 70,
+      "Widths": [
+        50
+      ],
+      "Receivers": [
+        {
+          "Channel": "notes",
+          "Width": 50,
+          "Preferred": 10,
+          "Minimum": 10
+        },
+        {
+          "Channel": "figures",
+          "Width": 50,
+          "Preferred": 10,
+          "Minimum": 10
+        }
+      ],
+      "Branches": [
+        {
+          "ID": "f",
+          "Channel": "figures",
+          "Owner": "n",
+          "Anchor": 2,
+          "Text": "xy"
+        },
+        {
+          "ID": "n",
+          "Channel": "notes",
+          "Owner": "main",
+          "Anchor": 2,
+          "Text": "abc"
+        }
+      ],
+      "Carry": 10,
+      "Split": 3,
+      "ReverseReceivers": true,
+      "SecondaryFirst": true,
+      "Best": "2/2/3",
+      "Choices": 20,
+      "Work": {
+        "Explore": 66,
+        "Fit": 17,
+        "Measure": 0,
+        "Paragraph": 17,
+        "Alternatives": 63,
+        "Compose": 103,
+        "Geometry": 12
+      }
+    },
+    {
+      "ID": "two-main-widths",
+      "Main": "ABCDEFG",
+      "Height": 50,
+      "Widths": [
+        50,
+        100
+      ],
+      "Receivers": [
+        {
+          "Channel": "notes",
+          "Width": 50,
+          "Preferred": 10,
+          "Minimum": 10
+        },
+        {
+          "Channel": "figures",
+          "Width": 50,
+          "Preferred": 10,
+          "Minimum": 10
+        }
+      ],
+      "Branches": [
+        {
+          "ID": "n",
+          "Channel": "notes",
+          "Owner": "main",
+          "Anchor": 5,
+          "Text": "ab"
+        },
+        {
+          "ID": "f",
+          "Channel": "figures",
+          "Owner": "n",
+          "Anchor": 2,
+          "Text": "cd"
+        }
+      ],
+      "Carry": 10,
+      "Split": 3,
+      "Best": "3/4/0/0",
+      "Choices": 25,
+      "Work": {
+        "Explore": 127,
+        "Fit": 51,
+        "Measure": 0,
+        "Paragraph": 51,
+        "Alternatives": 189,
+        "Compose": 236,
+        "Geometry": 9
+      }
+    },
+    {
+      "ID": "three-links",
+      "Main": "AB",
+      "Height": 70,
+      "Widths": [
+        50
+      ],
+      "Receivers": [
+        {
+          "Channel": "notes",
+          "Width": 50,
+          "Preferred": 10,
+          "Minimum": 10
+        },
+        {
+          "Channel": "figures",
+          "Width": 50,
+          "Preferred": 10,
+          "Minimum": 10
+        }
+      ],
+      "Branches": [
+        {
+          "ID": "a",
+          "Channel": "notes",
+          "Owner": "main",
+          "Anchor": 1,
+          "Text": "ab"
+        },
+        {
+          "ID": "b",
+          "Channel": "figures",
+          "Owner": "a",
+          "Anchor": 2,
+          "Text": "cd"
+        },
+        {
+          "ID": "c",
+          "Channel": "notes",
+          "Owner": "b",
+          "Anchor": 1,
+          "Text": "e"
+        }
+      ],
+      "Carry": 10,
+      "Split": 3,
+      "Best": "2/2/2/1",
+      "Choices": 14,
+      "Work": {
+        "Explore": 52,
+        "Fit": 19,
+        "Measure": 0,
+        "Paragraph": 19,
+        "Alternatives": 37,
+        "Compose": 84,
+        "Geometry": 12
+      }
+    },
+    {
+      "ID": "reversed-fifo",
+      "Main": "AB",
+      "Height": 30,
+      "Widths": [
+        50
+      ],
+      "Receivers": [
+        {
+          "Channel": "notes",
+          "Width": 50,
+          "Preferred": 10,
+          "Minimum": 10
+        },
+        {
+          "Channel": "figures",
+          "Width": 50,
+          "Preferred": 10,
+          "Minimum": 10
+        }
+      ],
+      "Branches": [
+        {
+          "ID": "c",
+          "Channel": "notes",
+          "Owner": "b",
+          "Anchor": 1,
+          "Text": "c"
+        },
+        {
+          "ID": "a",
+          "Channel": "notes",
+          "Owner": "main",
+          "Anchor": 1,
+          "Text": "a"
+        },
+        {
+          "ID": "b",
+          "Channel": "figures",
+          "Owner": "a",
+          "Anchor": 1,
+          "Text": "b"
+        }
+      ],
+      "Carry": 10,
+      "Split": 3,
+      "Best": "1/0/0/0",
+      "Choices": 1,
+      "Work": {
+        "Explore": 22,
+        "Fit": 10,
+        "Measure": 0,
+        "Paragraph": 10,
+        "Alternatives": 15,
+        "Compose": 28,
+        "Geometry": 6
+      }
+    },
+    {
+      "ID": "lost-secondary-owner",
+      "Main": "ABCDEF",
+      "Height": 60,
+      "Widths": [
+        50
+      ],
+      "Receivers": [
+        {
+          "Channel": "notes",
+          "Width": 50,
+          "Preferred": 10,
+          "Minimum": 10
+        },
+        {
+          "Channel": "figures",
+          "Width": 50,
+          "Preferred": 10,
+          "Minimum": 10
+        }
+      ],
+      "Branches": [
+        {
+          "ID": "n",
+          "Channel": "notes",
+          "Owner": "main",
+          "Anchor": 2,
+          "Text": "ab"
+        },
+        {
+          "ID": "f",
+          "Channel": "figures",
+          "Owner": "n",
+          "Anchor": 2,
+          "Text": "cdef"
+        }
+      ],
+      "Carry": 10,
+      "Split": 3,
+      "Best": "4/0/0",
+      "Choices": 12,
+      "Work": {
+        "Explore": 62,
+        "Fit": 19,
+        "Measure": 0,
+        "Paragraph": 19,
+        "Alternatives": 104,
+        "Compose": 109,
+        "Geometry": 15
+      }
+    },
+    {
+      "ID": "mixed-sizing",
+      "Main": "ABCDEF",
+      "Height": 60,
+      "Widths": [
+        50
+      ],
+      "Receivers": [
+        {
+          "Channel": "notes",
+          "Width": 50,
+          "Preferred": 10,
+          "Minimum": 10
+        },
+        {
+          "Channel": "figures",
+          "Width": 50,
+          "Preferred": 10,
+          "Minimum": 10,
+          "Unmarked": true
+        }
+      ],
+      "Branches": [
+        {
+          "ID": "n",
+          "Channel": "notes",
+          "Owner": "main",
+          "Anchor": 1,
+          "Text": "ab"
+        },
+        {
+          "ID": "f",
+          "Channel": "figures",
+          "Owner": "n",
+          "Anchor": 1,
+          "Text": "cde"
+        }
+      ],
+      "Carry": 10,
+      "Split": 3,
+      "ReverseReceivers": true,
+      "Best": "4/0/0",
+      "Choices": 18,
+      "Work": {
+        "Explore": 42,
+        "Fit": 13,
+        "Measure": 0,
+        "Paragraph": 13,
+        "Alternatives": 59,
+        "Compose": 72,
+        "Geometry": 12
+      }
+    },
+    {
+      "ID": "edges-and-fifo",
+      "Main": "ABC",
+      "Height": 90,
+      "Widths": [
+        50
+      ],
+      "Receivers": [
+        {
+          "Channel": "notes",
+          "Width": 50,
+          "Preferred": 10,
+          "Minimum": 10,
+          "Edges": 2
+        },
+        {
+          "Channel": "figures",
+          "Width": 50,
+          "Preferred": 10,
+          "Minimum": 10,
+          "Edges": 3
+        }
+      ],
+      "Branches": [
+        {
+          "ID": "a",
+          "Channel": "notes",
+          "Owner": "main",
+          "Anchor": 1,
+          "Text": "ab",
+          "margin_bottom": 4,
+          "padding_top": 2,
+          "border_bottom": 1
+        },
+        {
+          "ID": "b",
+          "Channel": "figures",
+          "Owner": "a",
+          "Anchor": 2,
+          "Text": "c",
+          "padding_bottom": 3
+        },
+        {
+          "ID": "c",
+          "Channel": "notes",
+          "Owner": "main",
+          "Anchor": 3,
+          "Text": "de",
+          "margin_top": 6,
+          "padding_bottom": 2
+        }
+      ],
+      "Carry": 10,
+      "Split": 3,
+      "Best": "3/2/1/0",
+      "Choices": 14,
+      "Work": {
+        "Explore": 54,
+        "Fit": 18,
+        "Measure": 0,
+        "Paragraph": 18,
+        "Alternatives": 42,
+        "Compose": 78,
+        "Geometry": 10
+      }
+    },
+    {
+      "ID": "zero-height-owner",
+      "Main": "AB",
+      "Height": 40,
+      "Widths": [
+        50
+      ],
+      "Receivers": [
+        {
+          "Channel": "notes",
+          "Width": 50,
+          "Preferred": 10,
+          "Minimum": 10
+        },
+        {
+          "Channel": "figures",
+          "Width": 50,
+          "Preferred": 10,
+          "Minimum": 10
+        }
+      ],
+      "Branches": [
+        {
+          "ID": "n",
+          "Channel": "notes",
+          "Owner": "main",
+          "Anchor": 1,
+          "Text": "ab",
+          "Zero": true
+        },
+        {
+          "ID": "f",
+          "Channel": "figures",
+          "Owner": "n",
+          "Anchor": 2,
+          "Text": "cd"
+        }
+      ],
+      "Carry": 10,
+      "Split": 3,
+      "Best": "1/2/2",
+      "Choices": 9,
+      "Work": {
+        "Explore": 35,
+        "Fit": 14,
+        "Measure": 0,
+        "Paragraph": 14,
+        "Alternatives": 28,
+        "Compose": 60,
+        "Geometry": 9
+      }
+    },
+    {
+      "ID": "complete-no-fit",
+      "Main": "ABC",
+      "Height": 25,
+      "Widths": [
+        50
+      ],
+      "Receivers": [
+        {
+          "Channel": "notes",
+          "Width": 50,
+          "Preferred": 10,
+          "Minimum": 10
+        },
+        {
+          "Channel": "figures",
+          "Width": 50,
+          "Preferred": 10,
+          "Minimum": 10
+        }
+      ],
+      "Branches": [
+        {
+          "ID": "n",
+          "Channel": "notes",
+          "Owner": "main",
+          "Anchor": 1,
+          "Text": "a"
+        },
+        {
+          "ID": "f",
+          "Channel": "figures",
+          "Owner": "n",
+          "Anchor": 1,
+          "Text": "b"
+        }
+      ],
+      "Carry": 10,
+      "Split": 3,
+      "Best": "",
+      "Choices": 0,
+      "Work": {
+        "Explore": 13,
+        "Fit": 8,
+        "Measure": 0,
+        "Paragraph": 8,
+        "Alternatives": 18,
+        "Compose": 20,
+        "Geometry": 4
+      }
+    },
+    {
+      "ID": "same-channel-activation",
+      "Main": "AB",
+      "Height": 50,
+      "Widths": [
+        50
+      ],
+      "Receivers": [
+        {
+          "Channel": "notes",
+          "Width": 50,
+          "Preferred": 10,
+          "Minimum": 10
+        }
+      ],
+      "Branches": [
+        {
+          "ID": "a",
+          "Channel": "notes",
+          "Owner": "main",
+          "Anchor": 1,
+          "Text": "a"
+        },
+        {
+          "ID": "b",
+          "Channel": "notes",
+          "Owner": "a",
+          "Anchor": 1,
+          "Text": "b"
+        }
+      ],
+      "Carry": 10,
+      "Split": 3,
+      "Best": "2/1/1",
+      "Choices": 6,
+      "Work": {
+        "Explore": 15,
+        "Fit": 6,
+        "Measure": 0,
+        "Paragraph": 6,
+        "Alternatives": 10,
+        "Compose": 15,
+        "Geometry": 3
+      }
+    }
+  ]
+}

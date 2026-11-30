@@ -174,7 +174,7 @@ check the resolved **content** dimensions without resizing or clamping them.
 explicit zero maximum. All inspection values are independent copies.
 
 Content-height catalogs support loading, inspection and explicit height resolution.
-The root package also paginates a bounded main/notes family; see its
+The root package also paginates a bounded family with main and secondary receivers; see its
 [usage and content restrictions](../README.md). Broader collections can still use
 this package's geometry APIs independently of pagination. The `pgtmpl` command
 does not supply a Go constraint loader; use the Go API for collections requiring one.

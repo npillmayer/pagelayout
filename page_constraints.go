@@ -1,8 +1,8 @@
 package pagelayout
 
-// Constrained enumeration fits each FIFO notes prefix at a proven finite ceiling,
-// resolves its geometry once, and refits main at the resolved height. Reachability
-// is provisional; only final fragments establish activation and advancement.
+// Constrained enumeration fits FIFO secondary prefixes at proven finite ceilings,
+// resolves their height vector once, and refits main at the resolved geometry.
+// Reachability is provisional; only final fragments establish activation.
 
 import (
 	"context"
@@ -14,6 +14,7 @@ import (
 	"github.com/npillmayer/css-box-layout/layout"
 	"github.com/npillmayer/pagelayout/content"
 	"github.com/npillmayer/pagelayout/template"
+	"golang.org/x/net/html"
 )
 
 type constrainedWork struct {
@@ -30,19 +31,20 @@ type constrainedPart struct {
 }
 
 type constrainedEnumeration struct {
-	ctx      context.Context
-	r        *Pagination
-	input    State
-	t        *template.Template
-	work     constrainedWork
-	budget   workBudget
-	frames   []template.FrameInfo
-	main     []int // source-ordered main receiver indexes
-	notes    int
-	ceilings []float32
-	queue    map[string][]content.Box
-	possible map[BranchID]bool
-	best     *Candidate
+	ctx       context.Context
+	r         *Pagination
+	input     State
+	t         *template.Template
+	work      constrainedWork
+	budget    workBudget
+	frames    []template.FrameInfo
+	main      []int // source-ordered main receiver indexes
+	secondary []int // source-ordered receivers, one per secondary channel
+	sizing    []template.FrameSizing
+	ceilings  []float32
+	queue     map[string][]content.Box
+	possible  map[BranchID]bool
+	best      *Candidate
 	// visit is an optional internal observer of provisional, fully assessed choices.
 	// Callers must discard observations if enumeration fails. It never runs delivery.
 	visit    func(*Candidate)
@@ -86,7 +88,10 @@ func newConstrainedEnumeration(ctx context.Context, r *Pagination, input State, 
 func (m *constrainedEnumeration) enumerate() error {
 	err := m.reachMain()
 	if err == nil {
-		err = m.notesPrefixes(0, nil)
+		err = m.reachSecondary()
+	}
+	if err == nil {
+		err = m.secondaryPrefixes(0, 0, nil, make([][]constrainedPart, len(m.secondary)))
 	}
 	if err == nil {
 		err = m.budget.after(m.ctx)
@@ -112,11 +117,12 @@ func (m *constrainedEnumeration) validate() error {
 		return err
 	}
 	m.frames = m.t.Frames()
-	sizing := m.t.Sizing()
-	if (len(m.frames) < 2 || len(m.frames) > 3) || len(sizing) != len(m.frames) || len(m.r.context.plan.spans) != 1 || !slices.Equal(m.r.context.channels, []string{"main", "notes"}) {
-		return unsupported("requires one or two main receivers, one notes receiver, one span and exactly main/notes channels")
+	m.sizing = m.t.Sizing()
+	if len(m.frames) < 2 || len(m.frames) > 4 || len(m.sizing) != len(m.frames) || len(m.r.context.channels) < 2 || len(m.r.context.channels) > 3 {
+		return unsupported("requires one or two main receivers and one receiver for each of one or two secondary channels")
 	}
-	m.notes = -1
+	seen := map[string]bool{}
+	marked := false
 	m.ceilings = make([]float32, len(m.frames))
 	for i, f := range m.frames {
 		if err := m.ctx.Err(); err != nil {
@@ -124,67 +130,34 @@ func (m *constrainedEnumeration) validate() error {
 		}
 		switch f.Flow {
 		case "main":
-			if len(m.main) == 2 || sizing[i].ContentHeight {
+			if len(m.main) == 2 || m.sizing[i].ContentHeight {
 				return unsupported("requires one or two unmarked main receivers")
 			}
 			m.main = append(m.main, i)
-		case "notes":
-			if m.notes >= 0 || !sizing[i].ContentHeight {
-				return unsupported("requires one content-height notes receiver")
-			}
-			m.notes = i
 		default:
-			return unsupported("only supports main/notes receivers")
+			if seen[f.Flow] || !slices.Contains(m.r.context.channels, f.Flow) {
+				return unsupported("requires one receiver per document secondary channel")
+			}
+			seen[f.Flow] = true
+			marked = marked || m.sizing[i].ContentHeight
+			m.secondary = append(m.secondary, i)
 		}
 		var err error
-		m.ceilings[i], err = receivingCeiling(m.t.Page(), f, sizing[i])
+		m.ceilings[i], err = receivingCeiling(m.t.Page(), f, m.sizing[i])
 		if err != nil {
 			return err
 		}
 	}
-	if len(m.main) == 0 || m.notes < 0 {
-		return unsupported("requires both a main and a notes receiver")
-	}
-	for _, a := range m.r.context.plan.anchors {
-		if m.r.context.plan.branches[int(a.OwnerBranch)-1].Channel != "main" || m.r.context.plan.branches[int(a.Target)-1].Channel != "notes" {
-			return unsupported("requires directly main-owned notes")
-		}
+	if len(m.main) == 0 || len(m.secondary) != len(m.r.context.channels)-1 || !marked {
+		return unsupported("requires main and every secondary receiver, with at least one content-height secondary")
 	}
 	doc := m.r.prepared.Document()
 	for _, b := range m.r.context.plan.branches {
 		if err := m.ctx.Err(); err != nil {
 			return err
 		}
-		groups := doc.Groups(b.Material.Tree)
-		if len(groups) != 1 || groups[0].Owner != b.Material.Root || len(groups[0].Atomics) != 0 {
-			return unsupported("requires one root-owned paragraph per branch without atomics or nested block groups")
-		}
-		input, ok := m.r.prepared.Input(groups[0].Group)
-		if !ok {
-			return content.ErrPreparationProtocol
-		}
-		if input.Text == "" {
-			return unsupported("does not support empty source paragraphs")
-		}
-		for _, ch := range input.Text {
-			if ch > 127 {
-				return unsupported("currently requires ASCII paragraph text")
-			}
-		}
-		info, _ := b.Material.Root.Info()
-		style := info.Constraints
-		if style.Fixed != nil || style.Position != layout.PositionStatic || style.Width.Kind != layout.LenAuto {
-			return unsupported("requires static, auto-width content roots")
-		}
-		for _, e := range []layout.EdgeLengths{style.Margin, style.Padding, style.Border} {
-			for _, l := range []layout.Length{e.Top, e.Right, e.Bottom, e.Left} {
-				if l.Kind != layout.LenPx || l.Value < 0 || !finiteNumber(float64(l.Value)) {
-					return unsupported("requires nonnegative absolute content-root edges")
-				}
-			}
-			if e.Left.Value != 0 || e.Right.Value != 0 || b.Channel == "main" && (e.Top.Value != 0 || e.Bottom.Value != 0) {
-				return unsupported("requires zero horizontal content-root edges and zero main vertical edges")
-			}
+		if err := m.validateMaterial(doc, b); err != nil {
+			return err
 		}
 	}
 	x := newPageEnumeration(m.ctx, m.r, m.input, m.t)
@@ -201,6 +174,108 @@ func (m *constrainedEnumeration) tick(counter *uint64) error {
 		return err
 	}
 	(*counter)++
+	return nil
+}
+
+// Secondary branches have one root paragraph. Main may instead contain a flat
+// sequence of direct P children, enabling source span stops without admitting
+// arbitrary nested block geometry. Source records identify those authored owners;
+// groups and their styles still come from the normalized projection.
+func (m *constrainedEnumeration) validateMaterial(doc *content.Document, b PlanBranch) error {
+	unsupported := func(reason string) error { return fmt.Errorf("%w: content-height fitting %s", ErrUnsupported, reason) }
+	checkStyle := func(box content.Box) error {
+		info, _ := box.Info()
+		s := info.Constraints
+		if s.Fixed != nil || s.Position != layout.PositionStatic || s.Width.Kind != layout.LenAuto {
+			return unsupported("requires static, auto-width content blocks")
+		}
+		for _, e := range []layout.EdgeLengths{s.Margin, s.Padding, s.Border} {
+			for _, l := range []layout.Length{e.Top, e.Right, e.Bottom, e.Left} {
+				if l.Kind != layout.LenPx || l.Value < 0 || !finiteNumber(float64(l.Value)) {
+					return unsupported("requires nonnegative absolute content edges")
+				}
+			}
+			if e.Left.Value != 0 || e.Right.Value != 0 || b.Channel == "main" && (e.Top.Value != 0 || e.Bottom.Value != 0) {
+				return unsupported("requires zero horizontal content edges and zero main vertical edges")
+			}
+		}
+		return nil
+	}
+	if err := checkStyle(b.Material.Root); err != nil {
+		return err
+	}
+	groups := doc.Groups(b.Material.Tree)
+	flat := len(groups) == 1 && groups[0].Owner == b.Material.Root
+	if len(groups) == 0 || !flat && b.Channel != "main" {
+		return unsupported("requires one root paragraph per secondary branch")
+	}
+	owners := map[layout.NodeID]bool{}
+	for _, g := range groups {
+		if err := m.ctx.Err(); err != nil {
+			return err
+		}
+		if len(g.Atomics) != 0 {
+			return unsupported("does not support atomics")
+		}
+		if !flat {
+			info, _ := g.Owner.Info()
+			source, ok := doc.NodeSource(info.Source.NodeID)
+			if !ok || source.Name != "p" || source.Parent != b.Material.Source.NodeID || owners[source.Source.NodeID] {
+				return unsupported("requires a root paragraph or direct, non-nested main P paragraphs")
+			}
+			owners[source.Source.NodeID] = true
+			if err := checkStyle(g.Owner); err != nil {
+				return err
+			}
+		}
+		input, ok := m.r.prepared.Input(g.Group)
+		if !ok {
+			return content.ErrPreparationProtocol
+		}
+		if input.Text == "" {
+			return unsupported("does not support empty source paragraphs")
+		}
+		for _, ch := range input.Text {
+			if ch > 127 {
+				return unsupported("currently requires ASCII paragraph text")
+			}
+		}
+	}
+	if !flat {
+		root, _ := doc.NodeSource(b.Material.Source.NodeID)
+		for _, id := range root.Children {
+			s, _ := doc.NodeSource(id)
+			// A retained element outside the paragraph owners would introduce an
+			// unexamined block (including an empty one). Text whitespace can vanish
+			// during normalization; any nonempty root group was rejected above.
+			if s.Tree == b.Material.Tree && s.Kind == html.ElementNode && !owners[id] {
+				return unsupported("requires only direct main P paragraphs")
+			}
+		}
+	}
+	return nil
+}
+
+// Secondary ownership extends the ceiling event union conservatively. It does
+// not assert that an owner can fit or bypass a FIFO head. Final assessment uses
+// actual fragment events and rejects every placed target without a reached owner.
+func (m *constrainedEnumeration) reachSecondary() error {
+	for changed := true; changed; {
+		changed = false
+		for _, a := range m.r.context.plan.anchors {
+			owner := m.r.context.plan.branches[int(a.OwnerBranch)-1]
+			if owner.Channel == "main" {
+				continue
+			}
+			if err := m.tick(&m.work.Explore); err != nil {
+				return err
+			}
+			if a.Span == m.input.data.span && m.possible[owner.ID] && !m.possible[a.Target] {
+				m.possible[a.Target] = true
+				changed = true
+			}
+		}
+	}
 	return nil
 }
 
@@ -290,20 +365,30 @@ func (m *constrainedEnumeration) reachMainFrame(chainIndex int, cursor fitCursor
 	return nil
 }
 
-func (m *constrainedEnumeration) notesPrefixes(index int, parts []constrainedPart) error {
+func (m *constrainedEnumeration) secondaryPrefixes(receiver, index int, parts []constrainedPart, selected [][]constrainedPart) error {
 	if err := m.tick(&m.work.Explore); err != nil {
 		return err
 	}
-	queue := m.queue["notes"]
+	frame := m.secondary[receiver]
+	channel := m.frames[frame].Flow
+	queue := m.queue[channel]
+	choose := func(parts []constrainedPart) error {
+		selected[receiver] = parts
+		defer func() { selected[receiver] = nil }()
+		if receiver+1 == len(m.secondary) {
+			return m.resolve(selected)
+		}
+		return m.secondaryPrefixes(receiver+1, 0, nil, selected)
+	}
 	if index < len(queue) {
 		head := queue[index]
 		branch := m.r.context.branches[head]
 		if branch.Span == m.input.data.span && m.possible[branch.ID] {
 			var cursor fitCursor
 			if index == 0 {
-				cursor = m.input.data.fits["notes"]
+				cursor = m.input.data.fits[channel]
 			}
-			choices, err := m.fit(head, m.notes, cursor, m.ceilings[m.notes])
+			choices, err := m.fit(head, frame, cursor, m.ceilings[frame])
 			if err != nil {
 				return err
 			}
@@ -313,9 +398,9 @@ func (m *constrainedEnumeration) notesPrefixes(index int, parts []constrainedPar
 				}
 				next := append(slices.Clone(parts), constrainedPart{head, a})
 				if a.Complete() {
-					err = m.notesPrefixes(index+1, next)
+					err = m.secondaryPrefixes(receiver, index+1, next, selected)
 				} else {
-					err = m.resolve(next)
+					err = choose(next)
 				}
 				if err != nil {
 					return err
@@ -325,7 +410,7 @@ func (m *constrainedEnumeration) notesPrefixes(index int, parts []constrainedPar
 	}
 	// Do not bypass an unactivated head. Extend complete items before offering
 	// the shorter FIFO prefix; the empty selection is offered last.
-	return m.resolve(parts)
+	return choose(parts)
 }
 
 func (m *constrainedEnumeration) compose(frame template.FrameInfo, parts []constrainedPart, height float32) (out content.FrameComposition, err error) {
@@ -348,20 +433,31 @@ func (m *constrainedEnumeration) compose(frame template.FrameInfo, parts []const
 	return c, m.budget.after(m.ctx)
 }
 
-func (m *constrainedEnumeration) resolve(notes []constrainedPart) (err error) {
+func (m *constrainedEnumeration) resolve(secondary [][]constrainedPart) (err error) {
+	where := DiagnosticLocation{Template: m.t.ID()}
+	if len(m.secondary) == 1 {
+		f := m.frames[m.secondary[0]]
+		where.Frame, where.Channel = f.ID, f.Flow
+	}
 	defer func() {
 		if err != nil {
-			err = pageExecutionError(DiagnosticLocation{Template: m.t.ID(), Frame: m.frames[m.notes].ID, Channel: "notes"}, err)
+			err = pageExecutionError(where, err)
 		}
 	}()
-	measured, err := m.compose(m.frames[m.notes], notes, m.ceilings[m.notes])
-	if err != nil || !measured.Fits {
-		return err
+	var requirements []template.HeightRequirement
+	for si, index := range m.secondary {
+		measured, err := m.compose(m.frames[index], secondary[si], m.ceilings[index])
+		if err != nil || !measured.Fits {
+			return err
+		}
+		if m.sizing[index].ContentHeight {
+			requirements = append(requirements, template.HeightRequirement{Frame: m.frames[index].ID, Occupied: measured.Extent.H})
+		}
 	}
 	if err := m.tick(&m.work.Geometry); err != nil {
 		return err
 	}
-	g, err := m.t.ResolveHeights(m.ctx, []template.HeightRequirement{{Frame: m.frames[m.notes].ID, Occupied: measured.Extent.H}})
+	g, err := m.t.ResolveHeights(m.ctx, requirements)
 	if err != nil {
 		return err
 	}
@@ -372,17 +468,20 @@ func (m *constrainedEnumeration) resolve(notes []constrainedPart) (err error) {
 		return nil
 	}
 	frames := g.Frames()
-	finalNotes, err := m.compose(frames[m.notes], notes, frames[m.notes].ContentBox.H)
-	if err != nil || !finalNotes.Fits {
-		return err
+	composed := make([]content.FrameComposition, len(m.secondary))
+	for si, index := range m.secondary {
+		composed[si], err = m.compose(frames[index], secondary[si], frames[index].ContentBox.H)
+		if err != nil || !composed[si].Fits {
+			return err
+		}
 	}
-	return m.mainPrefixes(frames, 0, m.input.data.fits["main"], !m.input.mainRemaining(), make([][]constrainedPart, len(m.main)), notes, finalNotes)
+	return m.mainPrefixes(frames, 0, m.input.data.fits["main"], !m.input.mainRemaining(), make([][]constrainedPart, len(m.main)), secondary, composed)
 }
 
 // Enumerate at the final dimensions from the original input cursor. Each partial
 // prefix carries its own checkpoint into the next receiver at that receiver's
 // width. Empty placement keeps the cursor; completion leaves later frames empty.
-func (m *constrainedEnumeration) mainPrefixes(frames []template.FrameInfo, chainIndex int, cursor fitCursor, done bool, parts [][]constrainedPart, notes []constrainedPart, finalNotes content.FrameComposition) error {
+func (m *constrainedEnumeration) mainPrefixes(frames []template.FrameInfo, chainIndex int, cursor fitCursor, done bool, parts, secondary [][]constrainedPart, composed []content.FrameComposition) error {
 	// Leaf assessments already count final-pair visits. Charge interior chain
 	// visits separately, preserving the single-receiver accounting contract.
 	if chainIndex+1 < len(m.main) {
@@ -391,7 +490,7 @@ func (m *constrainedEnumeration) mainPrefixes(frames []template.FrameInfo, chain
 		}
 	}
 	if chainIndex == len(m.main) || done {
-		return m.assess(frames, parts, notes, finalNotes)
+		return m.assess(frames, parts, secondary, composed)
 	}
 	index := m.main[chainIndex]
 	head := m.queue["main"][0]
@@ -404,16 +503,16 @@ func (m *constrainedEnumeration) mainPrefixes(frames []template.FrameInfo, chain
 			continue
 		}
 		parts[chainIndex] = []constrainedPart{{head, a}}
-		err := m.mainPrefixes(frames, chainIndex+1, fitCursor{a.Continuation(), a.End()}, a.Complete() || a.StopReached(), parts, notes, finalNotes)
+		err := m.mainPrefixes(frames, chainIndex+1, fitCursor{a.Continuation(), a.End()}, a.Complete() || a.StopReached(), parts, secondary, composed)
 		parts[chainIndex] = nil
 		if err != nil {
 			return err
 		}
 	}
-	return m.mainPrefixes(frames, chainIndex+1, cursor, false, parts, notes, finalNotes)
+	return m.mainPrefixes(frames, chainIndex+1, cursor, false, parts, secondary, composed)
 }
 
-func (m *constrainedEnumeration) assess(frames []template.FrameInfo, main [][]constrainedPart, notes []constrainedPart, finalNotes content.FrameComposition) error {
+func (m *constrainedEnumeration) assess(frames []template.FrameInfo, main, secondary [][]constrainedPart, secondaryComposed []content.FrameComposition) error {
 	if err := m.tick(&m.work.Explore); err != nil {
 		return err
 	}
@@ -422,7 +521,7 @@ func (m *constrainedEnumeration) assess(frames []template.FrameInfo, main [][]co
 		parts    []constrainedPart
 		composed content.FrameComposition
 	}
-	selected := make([]selection, 0, len(m.main)+1)
+	selected := make([]selection, 0, len(frames))
 	for ci, index := range m.main {
 		composed, err := m.compose(frames[index], main[ci], frames[index].ContentBox.H)
 		if err != nil || !composed.Fits {
@@ -430,7 +529,9 @@ func (m *constrainedEnumeration) assess(frames []template.FrameInfo, main [][]co
 		}
 		selected = append(selected, selection{index, main[ci], composed})
 	}
-	selected = append(selected, selection{m.notes, notes, finalNotes})
+	for si, index := range m.secondary {
+		selected = append(selected, selection{index, secondary[si], secondaryComposed[si]})
+	}
 	x := newPageEnumeration(m.ctx, m.r, m.input, m.t)
 	x.enumeration = m.ordinal
 	m.ordinal++

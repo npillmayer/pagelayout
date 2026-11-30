@@ -573,7 +573,7 @@ func TestFC05LimitsCancellationAndUnsupported(t *testing.T) {
 		t.Fatal("backend error exposed a provisional result", failed, err)
 	}
 	b.before = nil
-	for _, kind := range []string{"frame-chain", "negative-margin", "transitive", "multiple-groups", "atomic"} {
+	for _, kind := range []string{"frame-chain", "negative-margin", "nested-secondary", "multiple-groups", "atomic"} {
 		t.Run(kind, func(t *testing.T) {
 			r, p, b := fc05Run(t, s)
 			switch kind {
@@ -584,8 +584,8 @@ func TestFC05LimitsCancellationAndUnsupported(t *testing.T) {
 				switch kind {
 				case "negative-margin":
 					html = strings.Replace(html, "margin-top:0px", "margin-top:-1px", 1)
-				case "transitive":
-					html = `<body style="hyphens:none"><a href="#a" data-flow-anchor>A</a><aside id="a" style="flow-into:notes"><a href="#b" data-flow-anchor>B</a></aside><aside id="b" style="flow-into:notes">C</aside></body>`
+				case "nested-secondary":
+					html = `<body style="hyphens:none"><a href="#a" data-flow-anchor>A</a><aside id="a" style="flow-into:notes"><p><a href="#b" data-flow-anchor>B</a></p></aside><aside id="b" style="flow-into:notes">C</aside></body>`
 				case "multiple-groups":
 					html = strings.Replace(html, "ABCDEFGHI", "<p>A</p><p>B</p>", 1)
 					html = strings.Replace(html, "ABCDEF", "<p>ABC</p><p>DEF</p>", 1)

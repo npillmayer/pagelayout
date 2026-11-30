@@ -52,14 +52,16 @@ manual-marker hyphenator.
 
 The template API also accepts Go-authored frame constraints and exposes validated
 default geometry plus sizing metadata. `Template.ResolveHeights` resolves explicit
-occupied heights independently. Pagination supports a bounded main/notes family
-with one or two unmarked main receivers and one notes receiver marked
-`data-frame-sizing="content-height"`. See the
+occupied heights independently. Dynamic pagination supports one or two unmarked
+main receivers and up to two secondary channels, with one receiver per secondary
+channel. Mark each receiver that should size to its selected material with
+`data-frame-sizing="content-height"`; at least one must be marked. See the
 [template guide](template/README.md#supply-frame-relationships) for a Go constraint
 loader that pins the outer edges and places main above notes.
 
-For dynamic pagination, supply one span with directly main-owned notes and one
-nonempty flat ASCII paragraph per branch. For example:
+Secondary branches contain one nonempty flat ASCII paragraph each. Owning links
+may appear in main or in another secondary branch, allowing transitive ownership.
+For example:
 
 ```html
 <body style="hyphens:none">
@@ -68,17 +70,24 @@ nonempty flat ASCII paragraph per branch. For example:
 </body>
 ```
 
-Content roots must be static, with auto width and zero horizontal margins, padding and
-borders. Main has zero vertical edges; notes may use nonnegative absolute vertical
-edges. Atomics, nested block groups, empty paragraphs, other channels, multiple
-spans, more than two main receivers and secondary receiver chains return
-`Unsupported` before fitting. These restrictions
-apply to dynamic templates; fixed-template pagination retains its broader profile.
+Content blocks must be static, with auto width and zero horizontal margins, padding
+and borders. Main has zero vertical edges; secondary roots may use nonnegative
+absolute vertical edges. Main may contain one root paragraph or a sequence of
+direct `<p>` children; use `margin:0` on those paragraphs. Forced `break-before`
+boundaries between them start pagespans. All transitive targets must drain before
+the next span begins.
 
-Use the same `NewPagination`, `PageAttempt` and `Paginate` calls below. Each notes
-prefix supplies its composed occupied height, main is refitted in the remaining
-resolved geometry, and final source placement determines activation. Notes stay
-in author order and may continue on later pages. A rejected arrangement consumes
+Supply a receiver for every secondary channel, including channels used only in
+later spans. More than two secondary channels, more than two main receivers,
+secondary receiver chains, atomics, empty paragraphs and other nested block
+structures return `Unsupported` before fitting. These restrictions apply to dynamic
+templates; fixed-template pagination retains its broader profile.
+
+Use the same `NewPagination`, `PageAttempt` and `Paginate` calls below. Each marked
+secondary receiver supplies its selected prefix's composed occupied height. All
+requirements resolve together, main is refitted in the resulting geometry, and
+final source placement determines activation. Secondary material stays in author
+order and may continue on later pages. A rejected arrangement consumes
 nothing. `Page.Frames()` contains the selected geometry; `Template.Frames()` keeps
 the collection's default. Paint selected pages using their own frame rectangles.
 
@@ -96,9 +105,10 @@ relationships in the constraint loader. Their widths stay fixed but may differ.
 Frames receive material in HTML source order, even if their visual positions
 change. The paginator explores shorter and empty placements as well as full ones,
 and resumes each choice in the next receiver using its exact continuation.
-Content-height sizing remains opt-in per secondary frame; an unmarked frame does
-not supply a selected-content height requirement. Dynamic mixtures of marked and
-unmarked secondary receivers remain outside the supported family.
+Content-height sizing is opt-in per secondary frame. An unmarked secondary frame
+follows the authored equations and supplies no selected-content height requirement.
+Marked and unmarked receivers may coexist when they serve different channels.
+The equations must determine every receiver's geometry without extra defaults.
 
 ## Paginate and deliver a document
 

@@ -297,7 +297,7 @@ func TestFC06UnsupportedBeforeBackend(t *testing.T) {
 		{"main-edge", strings.Replace(base, "hyphens:none", "hyphens:none;padding-top:1px", 1)},
 		{"fixed-root-width", strings.Replace(base, "flow-into:notes", "flow-into:notes;width:10px", 1)},
 		{"atomic", strings.Replace(base, ">ab<", `><span style="display:inline-block">ab</span><`, 1)},
-		{"transitive", `<body style="hyphens:none"><a href="#a" data-flow-anchor>A</a><aside id="a" style="flow-into:notes"><a href="#b" data-flow-anchor>B</a></aside><aside id="b" style="flow-into:notes">C</aside></body>`},
+		{"nested-secondary", `<body style="hyphens:none"><a href="#a" data-flow-anchor>A</a><aside id="a" style="flow-into:notes"><p><a href="#b" data-flow-anchor>B</a></p></aside><aside id="b" style="flow-into:notes">C</aside></body>`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			b := &pageBackend{}
