@@ -1,6 +1,7 @@
 package template
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"math"
@@ -37,11 +38,11 @@ func validateSizeBounds(f arrangedFrame) []diagnostic {
 	}{{"width", f.contentBox.w, f.sizing.minWidth, f.sizing.maxWidth},
 		{"height", f.contentBox.h, f.sizing.minHeight, f.sizing.maxHeight}} {
 		if axis.min.present && axis.size < float64(axis.min.value) {
-			ds = append(ds, geometryDiagnostic(f.source, codeGeometrySizeBounds,
+			ds = append(ds, frameGeometryDiagnostic(f, codeGeometrySizeBounds,
 				fmt.Sprintf("content %s %g is below minimum %g", axis.name, axis.size, axis.min.value), nil))
 		}
 		if axis.max.present && axis.size > float64(axis.max.value) {
-			ds = append(ds, geometryDiagnostic(f.source, codeGeometrySizeBounds,
+			ds = append(ds, frameGeometryDiagnostic(f, codeGeometrySizeBounds,
 				fmt.Sprintf("content %s %g exceeds maximum %g", axis.name, axis.size, axis.max.value), nil))
 		}
 	}
@@ -78,7 +79,7 @@ func resolveDefaultGeometry(preferred templateGeometry, base *constraintBase) ([
 	if len(ds) != 0 {
 		return nil, ds
 	}
-	trial, err := base.clone()
+	trial, err := base.clone(context.Background())
 	if err != nil {
 		return nil, []diagnostic{constraintQueryFailure(preferred.page.source, "cannot clone default constraints", err)}
 	}
@@ -108,15 +109,51 @@ func resolveDefaultGeometry(preferred templateGeometry, base *constraintBase) ([
 			return nil, []diagnostic{constraintDiagnostic(f.source, code, "cannot supply preferred height", err)}
 		}
 	}
-	raw := make([]arrangedFrame, len(preferred.frames))
-	corners := make([]boxeq.SolvedBox, len(preferred.frames))
-	for i, f := range preferred.frames {
-		g, err := trial.Boxes[FrameID(f.id)].Geometry()
+	resolved, failures, err := checkSolvedGeometry(context.Background(), viewport, preferred.frames, trial, widths, targets)
+	if err != nil {
+		return nil, []diagnostic{constraintQueryFailure(preferred.page.source, "cannot validate default geometry", err)}
+	}
+	for _, d := range failures {
+		code := codeConstraintsDefault
+		switch d.code {
+		case codeGeometryNumeric:
+			code = codeConstraintsNumeric
+		case codeGeometryIncomplete:
+			code = codeConstraintsIncomplete
+		case codeGeometrySystem:
+			code = codeConstraintsSystem
+		}
+		ds = append(ds, constraintDiagnostic(d.source, code, "invalid constrained default: "+d.message, d))
+	}
+	return resolved, ds
+}
+
+// checkSolvedGeometry is shared by loading and explicit height resolution.
+// Genuine arrangement violations retain their geometry codes. Extraction and
+// publication failures have execution-error codes. Context cancellation publishes
+// nothing, including when it occurs after the last solver operation.
+func checkSolvedGeometry(ctx context.Context, viewport Rect, frames []frameGeometry, system *ConstraintSystem, widths []float32, targets map[frameID]float64) ([]frameGeometry, []diagnostic, error) {
+	raw := make([]arrangedFrame, len(frames))
+	corners := make([]boxeq.SolvedBox, len(frames))
+	var ds []diagnostic
+	for i, f := range frames {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
+		}
+		g, err := system.Boxes[FrameID(f.id)].Geometry()
+		if cancelled := ctx.Err(); cancelled != nil {
+			return nil, nil, cancelled
+		}
 		if err != nil {
-			d := constraintQueryFailure(f.source, "cannot extract default geometry", err)
+			code := codeGeometrySystem
 			if errors.Is(err, boxeq.ErrIncompleteBox) {
-				d.code = codeConstraintsIncomplete
+				code = codeGeometryIncomplete
 			}
+			if errors.Is(err, polyn.ErrNonFinite) {
+				code = codeGeometryNumeric
+			}
+			d := geometryDiagnostic(f.source, code, "cannot extract solved geometry", err)
+			d.frames = []frameID{f.id}
 			ds = append(ds, d)
 			continue
 		}
@@ -127,19 +164,25 @@ func resolveDefaultGeometry(preferred templateGeometry, base *constraintBase) ([
 		content := rect64{border.x + left, border.y + top, border.w - left - right, border.h - top - bottom}
 		raw[i] = arrangedFrame{id: f.id, source: f.source, sizing: f.sizing, borderBox: border, contentBox: content}
 		if !border.finite() || !content.finite() {
-			ds = append(ds, constraintDiagnostic(f.source, codeConstraintsNumeric, "nonfinite default rectangle arithmetic", nil))
+			ds = append(ds, frameGeometryDiagnostic(raw[i], codeGeometryNumeric, "nonfinite rectangle arithmetic", nil))
 		} else if target := targets[f.id]; target > 0 && content.h <= 0 {
-			ds = append(ds, constraintDiagnostic(f.source, codeConstraintsNumeric, "solver rounding lost a positive default requirement", nil))
+			ds = append(ds, frameGeometryDiagnostic(raw[i], codeGeometryNumeric, "solver rounding lost a positive height requirement", nil))
 		}
 	}
 	if len(ds) != 0 {
-		return nil, ds
+		return nil, ds, nil
 	}
 	if failures := validateArrangement64(viewport, raw); len(failures) != 0 {
-		return nil, constrainedArrangementFailures(failures, codeConstraintsDefault)
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
+		}
+		return nil, failures, nil
 	}
-	resolved := slices.Clone(preferred.frames)
+	resolved := slices.Clone(frames)
 	for i, f := range raw {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
+		}
 		resolved[i].borderBox, resolved[i].contentBox = f.borderBox.published(), f.contentBox.published()
 		published := resolved[i]
 		var message string
@@ -149,22 +192,30 @@ func resolveDefaultGeometry(preferred templateGeometry, base *constraintBase) ([
 		case published.contentBox.W != widths[i]:
 			message = "publication changes the fixed receiving width"
 		case targets[f.id] > 0 && float64(published.contentBox.H) < targets[f.id]:
-			message = "published receiving height is below its default requirement"
+			message = "published receiving height is below its requirement"
 		case !certifyCorners(published.borderBox, corners[i], geometryTolerance(viewport)):
 			message = "published border corners exceed the conversion tolerance"
 		}
 		if message != "" {
-			ds = append(ds, constraintDiagnostic(f.source, codeConstraintsNumeric, message, nil))
+			ds = append(ds, frameGeometryDiagnostic(f, codeGeometryNumeric, message, nil))
 		}
 	}
 	if len(ds) != 0 {
-		return nil, ds
+		return nil, ds, nil
 	}
-	// Raw geometry already passed; a failure after narrowing is numerical.
-	if failures := validateArrangement(viewport, resolved); len(failures) != 0 {
-		return nil, constrainedArrangementFailures(failures, codeConstraintsNumeric)
+	// Raw geometry passed; a failure after narrowing is numerical.
+	for _, d := range validateArrangement(viewport, resolved) {
+		failure := d
+		failure.code, failure.cause = codeGeometryNumeric, d
+		ds = append(ds, failure)
 	}
-	return resolved, nil
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
+	if len(ds) != 0 {
+		return nil, ds, nil
+	}
+	return resolved, nil, nil
 }
 
 // All X coordinates must be known before any temporary height is introduced.
@@ -210,12 +261,4 @@ func certifyCorners(published Rect, solved boxeq.SolvedBox, tolerance float64) b
 		}
 	}
 	return true
-}
-
-func constrainedArrangementFailures(failures []diagnostic, code diagnosticCode) []diagnostic {
-	ds := make([]diagnostic, len(failures))
-	for i, d := range failures {
-		ds[i] = constraintDiagnostic(d.source, code, "invalid constrained default: "+d.message, d)
-	}
-	return ds
 }

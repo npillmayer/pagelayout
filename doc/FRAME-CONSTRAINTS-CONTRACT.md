@@ -1,8 +1,8 @@
 # Frame constraints: FC-00 contract
 
-Status: loading, source access, sizing inspection and validated constrained default
-catalogs are implemented. Runtime requirement resolution and dynamic pagination
-remain planned. Sections describing attempts below specify that future contract.
+Status: loading, source access, sizing inspection, validated defaults and explicit
+runtime height resolution are implemented. Dynamic pagination and its local work
+budget integration remain planned.
 The [implementation plan](FRAME-CONSTRAINTS-PLAN.md) identifies the publication
 stages. The [review](FRAME-CONSTRAINTS-REVIEW.md), including the author's remarks,
 remains the rationale for the scope.
@@ -145,8 +145,7 @@ used to infer freedom. No speculative preference clones or preference backtracki
 are involved. The horizontal coordinate check uses the same query on the untouched
 base before completion; a known width with unknown position fails loading.
 
-The following requirement-resolution rules are adopted for FC-04 and are not yet
-available as public operations.
+`Template.ResolveHeights` applies the following requirement-resolution rules.
 
 For an attempt, let `occupied` be the final selected secondary composition's
 height, including effective spacing and fragment edges. At its fixed width:
@@ -164,9 +163,9 @@ the default-resolution preference-skipping rule to it. Both border/content sizes
 remain strictly positive. Zero occupied extent can carry real material and
 activation; the geometry operation does not classify logical progress.
 
-## Numeric resolver API — planned
+## Numeric resolver API
 
-Adopt a content-independent operation on the immutable template handle:
+The immutable template handle provides a content-independent operation:
 
 ```go
 type HeightRequirement struct {
@@ -180,14 +179,18 @@ func (t *Template) ResolveHeights(context.Context, []HeightRequirement) (Geometr
 `GeometryResult` is opaque. `Outcome()` distinguishes `GeometryResolved` and
 `GeometryRejected`; zero is not a successful outcome. `Frames()` returns copied
 source-ordered `FrameInfo` values only for a resolved result. `Rejection()` returns
-copied structured rejection details with code, affected frame IDs/source context
-and an optional wrapped cause. An error returns the zero result, without partial
+an independent `*GeometryDiagnostic`, or nil. Its `Code` and `Message` identify the
+first source-ordered violation; parallel `Frames` and `Sources` slices identify
+the affected boxes. Overlap names the later then earlier frame. Frame zero denotes
+template-wide context; unknown IDs have no fabricated HTML node/path. `Unwrap`
+retains an original cause when available. An error returns the zero result, without partial
 geometry. A rejection contains no publishable frames. Nil contexts/handles,
 nonfinite/negative heights and missing/extra/duplicate frame requirements are
 invalid requests.
 
-Fixed templates accept an empty requirement list and return copied compiled
-geometry without solver work. They reject nonempty requirements. Inspection
+Templates without declared content-height receivers accept an empty requirement
+list and return copied compiled geometry without solver work, including static
+constrained templates. Nonempty requirements are `geometry.request` errors. Inspection
 remains side-effect free and never invokes this operation implicitly.
 
 Available sizing inspection supplies copied numeric metadata: `Template.Sizing()`
@@ -198,9 +201,9 @@ is not absence. `FrameSizing` contains `ID`, `ContentHeight`,
 `PreferredBorderBox`, `PreferredContentBox`, `MinWidth`, `MaxWidth`, `MinHeight`
 and `MaxHeight`. These copied values expose no solver or source handle.
 
-Root pagination counts geometry resolutions in its local work budget, checks
-cancellation around them, and retains existing publication semantics. The
-operation checks context cancellation between solver operations; it does not
+Planned root integration counts geometry resolutions in its local work budget
+and checks cancellation around them. The implemented operation checks context
+cancellation between solver operations; it does not
 promise to interrupt a single solver primitive midway. It accepts no fonts,
 content objects, preparation sessions or root pagination state.
 
@@ -265,15 +268,24 @@ geometry rejects violated content bounds with `geometry.size-bounds`. Dynamic
 content-height templates return root `Unsupported` before fitting; their default
 rectangles remain available for inspection and preview.
 
-The planned runtime codes are `geometry.request` for malformed requests,
-`geometry.unsupported` for unsupported shapes, `geometry.incomplete` for an
-invalid unresolved program, and `geometry.numeric` for numerical failure.
+Runtime errors are `*GeometryDiagnostic` values with the following codes:
+
+| Code | Meaning |
+| --- | --- |
+| `geometry.request` | Nil context/handle, nonfinite/negative occupied height, unknown or undeclared receiver, or duplicate/missing requirement. |
+| `geometry.system` | Invalid private system or clone/rebind/submission failure, with the original cause. |
+| `geometry.incomplete` | A program still has unresolved coordinates. |
+| `geometry.numeric` | Nonfinite arithmetic or failed numerical publication certificate. |
+| `geometry.cancelled` | Cancellation; the context cause is preserved. |
+
 Rejections use `geometry.constraints`, `geometry.size-bounds`, and existing
-receiving-size, page-bounds and overlap codes. Expose original causes through
-`errors.Is`/`errors.As`; do not classify failures by their messages. Cancellation
-preserves the context error. Root maps errors to its existing request/execution/
-limit categories; only actual rejected alternatives contribute to exhaustive
-`NoFit` enumeration.
+receiving-size, page-bounds and overlap codes. Only genuine rejected alternatives
+can contribute to a later exhaustive `NoFit` result. Errors return zero geometry
+and are not proofs of infeasibility. `errors.Is/As` inspect causes and diagnostics;
+classification never parses messages. Malformed entries are checked in request
+order, missing entries in source order; valid equations are submitted in source
+order regardless of input order. No further shape restrictions are imposed by
+this numeric operation. Unsupported pagination families remain root errors.
 
 ## Fixtures and evidence
 
@@ -290,7 +302,10 @@ limit categories; only actual rejected alternatives contribute to exhaustive
 - [Content and pagination tables](../testdata/frame-constraints/README.md) check
   ownership/FIFO, allocation facts, scoring and the fixed two-page baseline with
   exact continuation offsets. Dynamic pagination is guarded as unsupported.
-- Runtime and exploration outcomes remain explicit expectations with their
-  implementing stages; reference checks do not claim to test those operations.
+- [Runtime resolution tests](../template/geometry_test.go) execute the FC-04
+  protocol and numeric/geometry fixtures, with cancellation, exact widths/edges,
+  successive trials, concurrent clones and detached result/rejection lifetime.
+- Exploration outcomes remain explicit expectations with their implementing
+  stages; reference checks do not claim to test those operations.
 
 Exploration bounds/order/pruning/reuse remain incremental work in FC-05 onward.

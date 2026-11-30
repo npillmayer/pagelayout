@@ -142,18 +142,20 @@ func validateArrangement64(viewport Rect, frames []arrangedFrame) []diagnostic {
 	receiving := make([]int, 0, len(frames))
 	for i, frame := range frames {
 		if !frame.borderBox.positive() || !frame.contentBox.positive() {
-			ds = append(ds, geometryDiagnostic(frame.source, codeGeometryReceiving, "frame border and receiving content rectangles must be finite and positive", nil))
+			ds = append(ds, frameGeometryDiagnostic(frame, codeGeometryReceiving, "frame border and receiving content rectangles must be finite and positive", nil))
 			continue
 		}
 		ds = append(ds, validateSizeBounds(frame)...)
 		if !containsRect(rectangle64(viewport), frame.borderBox, tolerance) {
-			ds = append(ds, geometryDiagnostic(frame.source, codeGeometryBounds, "frame border box extends outside the page", nil))
+			ds = append(ds, frameGeometryDiagnostic(frame, codeGeometryBounds, "frame border box extends outside the page", nil))
 		}
 		for _, j := range receiving {
 			earlier := frames[j]
 			if overlaps(earlier.borderBox, frame.borderBox, tolerance) {
-				ds = append(ds, geometryDiagnostic(frame.source, codeGeometryOverlap,
-					fmt.Sprintf("frame %d overlaps frame %d at %s", frame.id, earlier.id, earlier.source.path), nil))
+				d := frameGeometryDiagnostic(frame, codeGeometryOverlap,
+					fmt.Sprintf("frame %d overlaps frame %d at %s", frame.id, earlier.id, earlier.source.path), nil)
+				d.frames = append(d.frames, earlier.id)
+				ds = append(ds, d)
 			}
 		}
 		// Out-of-page frames still participate in later overlap checks; frames
@@ -161,6 +163,12 @@ func validateArrangement64(viewport Rect, frames []arrangedFrame) []diagnostic {
 		receiving = append(receiving, i)
 	}
 	return ds
+}
+
+func frameGeometryDiagnostic(f arrangedFrame, code diagnosticCode, message string, cause error) diagnostic {
+	d := geometryDiagnostic(f.source, code, message, cause)
+	d.frames = []frameID{f.id}
+	return d
 }
 
 // buildCatalog copies fully validated arrangements into independent catalog

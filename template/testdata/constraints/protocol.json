@@ -1,5 +1,5 @@
 {
-  "status":"FC-02 lifecycle and FC-03 public loading checked; FC-04 runtime assertions pending",
+  "status":"FC-02 lifecycle, FC-03 public loading and FC-04 runtime assertions checked",
   "cases":[
     {"id":"nil-loader", "file":"fixed.html", "gate":"FC-03", "action":"nil loader", "calls":[], "outcome":"fixed"},
     {"id":"nil-session", "file":"fixed.html", "gate":"FC-03", "action":"BeginTemplate returns nil, nil", "calls":["begin"], "outcome":"fixed"},

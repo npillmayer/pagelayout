@@ -1,7 +1,9 @@
 package template_test
 
 import (
+	"context"
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/npillmayer/arithm/boxeq"
@@ -18,6 +20,35 @@ type stackedSession struct {
 	system *template.ConstraintSystem
 	main   template.FrameID
 	notes  template.FrameID
+}
+
+func ExampleTemplate_ResolveHeights() {
+	catalog, err := template.LoadFSWithOptions(os.DirFS("testdata/constraints"), "stacked.html",
+		template.LoadOptions{Constraints: stackedLoader{}})
+	if err != nil {
+		panic(err)
+	}
+	page, _ := catalog.Lookup("stacked")
+	for _, occupied := range []float32{55, 0, 100} {
+		result, err := page.ResolveHeights(context.Background(), []template.HeightRequirement{
+			{Frame: 2, Occupied: occupied},
+		})
+		if err != nil {
+			panic(err) // Input/execution failures are distinct from rejected choices.
+		}
+		if result.Outcome() == template.GeometryRejected {
+			fmt.Println("rejected:", result.Rejection().Code)
+			continue
+		}
+		frames := result.Frames()
+		fmt.Printf("occupied %g: main %g, notes %g\n", occupied, frames[0].ContentBox.H, frames[1].ContentBox.H)
+	}
+	fmt.Println("default main:", page.Frames()[0].ContentBox.H)
+	// Output:
+	// occupied 55: main 45, notes 55
+	// occupied 0: main 60, notes 40
+	// rejected: geometry.receiving-size
+	// default main: 60
 }
 
 func (stackedLoader) BeginTemplate(in template.ConstraintInput) (template.ConstraintSession, error) {

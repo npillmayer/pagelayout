@@ -64,6 +64,12 @@ const (
 	codeConstraintsIncomplete diagnosticCode = "constraints.incomplete"
 	codeConstraintsDefault    diagnosticCode = "constraints.default"
 	codeConstraintsNumeric    diagnosticCode = "constraints.numeric"
+	codeGeometryRequest       diagnosticCode = "geometry.request"
+	codeGeometrySystem        diagnosticCode = "geometry.system"
+	codeGeometryIncomplete    diagnosticCode = "geometry.incomplete"
+	codeGeometryNumeric       diagnosticCode = "geometry.numeric"
+	codeGeometryCancelled     diagnosticCode = "geometry.cancelled"
+	codeGeometryConstraints   diagnosticCode = "geometry.constraints"
 	codeGeometryInvalid       diagnosticCode = "geometry.invalid"
 	codeGeometryResolve       diagnosticCode = "geometry.resolve"
 	codeGeometryContent       diagnosticCode = "geometry.content-dependent"
@@ -83,6 +89,7 @@ type cssLocation struct {
 }
 
 type diagnostic struct {
+	frames  []frameID // Structured geometry context; never inferred from messages.
 	stage   loadStage
 	code    diagnosticCode
 	source  sourceRef

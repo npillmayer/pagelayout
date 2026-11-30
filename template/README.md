@@ -173,9 +173,56 @@ check the resolved **content** dimensions without resizing or clamping them.
 `FrameSizing` exposes `SizeBound{Value, Present}` for each bound, including an
 explicit zero maximum. All inspection values are independent copies.
 
-Content-height catalogs support loading and inspection. Pagination returns
+Content-height catalogs support loading, inspection and explicit height resolution.
+Pagination returns
 `Unsupported` before fitting these templates. The `pgtmpl` command does not supply
 a Go constraint loader; use the Go API for collections requiring one.
+
+## Resolve selected heights
+
+Use `ResolveHeights` to obtain numeric geometry for a selection without fonts,
+content objects or a preparation session. Supply exactly one `HeightRequirement`
+for every frame whose `Sizing().ContentHeight` is true. IDs are template-local;
+requirements may arrive in any order.
+
+```go
+result, err := page.ResolveHeights(ctx, []template.HeightRequirement{
+    {Frame: 2, Occupied: 55}, // Receiving-content height in CSS pixels.
+})
+if err != nil {
+    return err // Invalid request, cancellation or an execution/numeric failure.
+}
+if result.Outcome() == template.GeometryRejected {
+    fmt.Println(result.Rejection().Code, result.Rejection().Sources)
+    return nil // This height choice is infeasible; no frames are published.
+}
+for _, frame := range result.Frames() {
+    fmt.Println(frame.Flow, frame.ContentBox)
+}
+```
+
+The [complete example](constraints_example_test.go) resolves main/notes heights
+of 45/55 in a 100px page, while `page.Frames()` continues to return its 60/40
+default. Positive occupied heights are raised to their content minimum; zero
+uses a positive minimum, otherwise the preferred height. Include effective
+fragment spacing in `Occupied`, but do not add frame padding or borders: the
+resolver adds those once. Maxima reject excess instead of clipping it. A
+conflicting implied height also rejects the choice.
+
+`GeometryResult` retains only detached values. `Frames()` and `Rejection()` return
+independent copies, safe to retain after discarding the catalog. Independent
+calls may run concurrently. Fixed templates, including statically constrained
+ones without content-height receivers, accept an empty list and return their
+compiled geometry without solving.
+
+Use `errors.As(err, &diagnostic)` with `var diagnostic *template.GeometryDiagnostic`
+to inspect execution errors. `Code` distinguishes `geometry.request`,
+`geometry.system`, `geometry.incomplete`, `geometry.numeric` and
+`geometry.cancelled`. Rejections use `geometry.constraints`, `geometry.size-bounds`,
+`geometry.receiving-size`, `geometry.bounds` or `geometry.overlap`. The diagnostic's
+parallel `Frames` and `Sources` slices locate the first failure; `errors.Is/As`
+reach its original cause. Cancellation returns no geometry and preserves
+`context.Canceled` or `context.DeadlineExceeded`.
 
 ## Author a collection
 

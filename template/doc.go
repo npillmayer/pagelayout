@@ -42,8 +42,10 @@
 // other vertical geometry. Min/max dimensions are checked content bounds, not
 // resizing instructions. Missing, incomplete or invalid systems fail loading.
 // [Template.Frames] describes validated defaults; [Template.Sizing] describes
-// independent CSS preferences and bounds. Dynamic content-height fitting is not
-// supported by pagination; such catalogs can be loaded and inspected.
+// independent CSS preferences and bounds. [Template.ResolveHeights] resolves
+// explicit occupied heights on independent clones, with detached numeric results,
+// structured rejections and errors. Dynamic content-height fitting is not yet
+// supported by pagination.
 //
 // # Catalog lifetime and coordinates
 //

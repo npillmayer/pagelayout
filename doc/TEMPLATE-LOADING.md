@@ -146,9 +146,13 @@ publication failures use `constraints.numeric`. See the
 Catalogs retain an immutable base independent of the completed default, with no
 source, loader or construction-state ownership. `Template.Sizing()` returns
 source-ordered copied preferences and optional bounds; `Frames()` exposes the
-validated default. Per-attempt requirement resolution remains planned. Root
-pagination rejects declared content-height templates before fitting, so the
-inspection geometry cannot silently substitute for dynamic placement.
+validated default. `Template.ResolveHeights` accepts one occupied-content height
+per declared receiver and returns detached resolved geometry or a structured
+rejection. Input, cancellation, system and numeric errors publish no geometry.
+It uses independent clones, enforces every target and preserves defaults. See
+the [usage guide](../template/README.md#resolve-selected-heights). Root pagination
+still rejects declared content-height templates before fitting; dynamic content
+placement is a separate integration.
 
 ## Publication and diagnostics
 

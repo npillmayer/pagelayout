@@ -195,7 +195,7 @@ func TestFC03ProtocolFixtures(t *testing.T) {
 				if !reflect.DeepEqual(before, page.Frames()) {
 					t.Fatal("loader mutation affected defaults")
 				}
-				trial, err := page.data.base.clone()
+				trial, err := page.data.base.clone(t.Context())
 				if err != nil {
 					t.Fatal(err)
 				}

@@ -311,7 +311,7 @@ func TestFC02ForwardReferencesAndCloneIsolation(t *testing.T) {
 	original.Solver = nil
 	callbackCount := resolver.calls
 	for _, height := range []float64{85, 145} {
-		trial, err := base.clone()
+		trial, err := base.clone(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -336,7 +336,7 @@ func TestFC02ForwardReferencesAndCloneIsolation(t *testing.T) {
 	errs := make(chan error, 8)
 	for i := range 8 {
 		go func(height float64) {
-			trial, err := base.clone()
+			trial, err := base.clone(t.Context())
 			if err == nil {
 				err = trial.Boxes[2].Constrain().Height(height).Err()
 			}
@@ -397,7 +397,7 @@ func TestFC02BaseReleasesLoadingState(t *testing.T) {
 			t.Errorf("base retains %s", name)
 		}
 	}
-	trial, err := base.clone()
+	trial, err := base.clone(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,6 +1,7 @@
 package template
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"slices"
@@ -143,18 +144,27 @@ func snapshotConstraints(system *ConstraintSystem, frames []frameGeometry, ref s
 // clone returns mutable scratch with a new association map and box handles bound
 // to the immediate solver clone. Concurrent calls may read an unchanged base;
 // each returned system is used sequentially and may be discarded after failure.
-func (base *constraintBase) clone() (*ConstraintSystem, error) {
+func (base *constraintBase) clone(ctx context.Context) (*ConstraintSystem, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	solver, err := base.solver.Clone()
 	if err != nil {
 		return nil, err
 	}
 	result := &ConstraintSystem{Solver: solver, Boxes: make(map[FrameID]*boxeq.Box, len(base.boxes))}
 	for _, id := range base.order {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		box, err := base.boxes[id].Rebind(solver)
 		if err != nil {
 			return nil, err
 		}
 		result.Boxes[id] = box
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	return result, nil
 }

@@ -1,9 +1,10 @@
 # Implementation plan: constrained page frames
 
-Status: FC-00 through FC-03 are complete. ARITHM-FC-01 is supplied by
+Status: FC-00 through FC-04 are complete. ARITHM-FC-01 is supplied by
 `polyn.Expr.Evaluate`. Constrained default catalogs are publicly loadable and
-inspectable. Per-attempt geometry resolution and dynamic pagination remain planned;
-pagination explicitly rejects content-height templates before fitting.
+inspectable, and explicit per-attempt height requirements resolve independently.
+Dynamic pagination remains planned; pagination explicitly rejects content-height
+templates before fitting.
 
 This plan implements the agreed scope in
 [FRAME-CONSTRAINTS-REVIEW.md](FRAME-CONSTRAINTS-REVIEW.md). The author's remarks
@@ -127,8 +128,8 @@ anchor validity; the composer performs those checks on the resolved rectangles.
 
 ## 4. Work packages and dependencies
 
-FC-00 through FC-03 are complete, and ARITHM-FC-01 is supplied by `arithm`.
-FC-04 through FC-09 remain planned. Each package has a reviewable result and
+FC-00 through FC-04 are complete, and ARITHM-FC-01 is supplied by `arithm`.
+FC-05 through FC-09 remain planned. Each package has a reviewable result and
 relevant tests; code is not exposed as supported until its publication boundary
 is complete.
 
@@ -139,7 +140,7 @@ is complete.
 | FC-02 (complete) | Private sizing metadata, loader lifecycle and isolated base systems. | FC-01. |
 | ARITHM-FC-01 (supplied) | Checked, read-only dependency-aware scalar query through `Expr.Evaluate`. | Implemented and verified in `arithm/polyn` and `arithm/boxeq`. |
 | FC-03 (complete) | Public constrained defaults, checked queries, sizing inspection and immutable catalogs. | FC-02 and the supplied ARITHM-FC-01 query. |
-| FC-04 | Content-independent per-attempt geometry resolution. | FC-03. |
+| FC-04 (complete) | Content-independent height resolution, detached outcomes and checked numerical publication. | FC-03. |
 | FC-05 | Small main/notes exploration model and exhaustive reference. | FC-04. |
 | FC-06 | Supported main/notes `PageAttempt` with frozen resolved geometry. | FC-05. |
 | FC-07 | Multiple receiving frames within the supported channels. | FC-06 and a bounded exploration contract for this extension. |
@@ -326,7 +327,7 @@ For every contributed system, the loader:
 `Page`, `Frames` and `FramesForFlow` expose the validated default.
 `Template.Sizing()` returns copied `FrameSizing` values with optional `SizeBound`
 values. Inspection never invokes callbacks or resolves geometry again. The base
-remains available for independent future requirement clones without hardened CSS
+supplies independent requirement clones without hardened CSS
 preferences. The ordinary fixed path and its pagination baseline remain intact.
 
 **Exit satisfied:** [public loading fixtures](../template/constraint_loading_test.go),
@@ -339,28 +340,49 @@ independence. [Pagination checks](../frame_constraints_loading_test.go) cover
 return `Unsupported` before fitting, with unchanged input; static constrained
 catalogs can use their compiled geometry. Dynamic fitting remains FC-06 work.
 
-### FC-04: resolve one set of selected-content requirements
+### FC-04: resolve one set of selected-content requirements — complete
 
-Implement the numeric template operation selected in FC-00. It accepts one target
-for every content-sized receiver, including zero occupied extent, without knowing
-which content produced it. Validate the complete input before mutating a clone.
+`Template.ResolveHeights(ctx, []HeightRequirement)` accepts exactly one finite,
+nonnegative occupied height for each declared content-height receiver, including
+zero. It validates the entire request before creating mutable scratch. Request
+order does not change the source-ordered submission order. Unknown/undeclared,
+missing and duplicate frame IDs are `geometry.request` errors with available
+source context. No additional shape restriction applies to admitted catalogs;
+requests for unmarked frames are invalid requests, not inferred resizing modes.
 
-Apply minimum/preferred fallback rules, convert receiving targets to border
-requirements, clone/rebind the base, submit the equations and extract complete
-geometry. Reject excessive requirements rather than clipping them. Validate
-positive sizes, content bounds, page containment, nonoverlap, effective offsets
-and unchanged widths. Return detached frames and structured outcomes only.
-Always enforce the selected-content height requirements, including when the base
-already implies a height. The default rule for preserving implied heights must
-not silently discard a conflicting runtime requirement.
+Positive selections are raised to their content minimum. Zero uses a positive
+minimum, otherwise the CSS preference. Effective vertical edges translate those
+content targets to border heights exactly once. Every target is submitted on a
+fresh clone/rebind of the base, including when a height is already implied.
+Conflicting hard heights produce a rejection with the original equation cause;
+no preference-skipping or clipping rule applies at runtime.
 
-Test independent successive heights, failed alternatives followed by successful
-ones, immutability of defaults, nonfinite/overflow input, exact-fit rounding,
-empty and zero-extent selections, and bounds consumed by edges. A public operation
-must also define how invalid IDs and unsupported requests are diagnosed.
+Default and runtime resolutions share extraction, arrangement validation and
+numeric certification. Solved and published rectangles must satisfy positive
+sizes, content bounds, containment and nonoverlap. Published widths must match
+loading-time widths; receiving heights may not undershoot requirements. Conversion
+failures are execution errors, not rejected alternatives. Templates without
+content-height receivers return copied compiled geometry for an empty request,
+without solver work, including statically constrained templates.
 
-**Exit:** geometry can be exercised without preparation, fonts, a session or
-pagination state. Failed resolutions leave the base and previous results intact.
+`GeometryResult` publishes copied frames for `GeometryResolved`, or one copied
+`GeometryDiagnostic` for `GeometryRejected`. Errors return a zero result. The
+first source-ordered geometry violation identifies affected frame IDs and source
+locations (both frames for overlap). `geometry.system`, `geometry.incomplete`,
+`geometry.numeric` and `geometry.cancelled` distinguish execution failures;
+`errors.Is/As` preserve original causes. Cancellation is checked around cloning,
+rebinding, submission and extraction, and before publishing. A single solver
+primitive is not interruptible.
+
+**Exit satisfied:** [runtime tests](../template/geometry_test.go) execute the
+independent geometry, numeric and FC-04 protocol fixtures. They cover successive
+and failed-then-successful heights, all request errors, fixed templates, source
+order, coupled targets, edges/minima, zero selections, exact fit, overflow-sized
+input, overlaps, width certification and deterministic cancellation. Lifetime and
+concurrency proofs establish detached results/rejections and unchanged defaults
+and bases. The [executable example](../template/constraints_example_test.go) needs
+no preparation, fonts, session or pagination state. Dynamic page construction
+remains guarded until FC-06; no sibling-module change is required.
 
 ### FC-05: establish a small exploration family
 
@@ -529,10 +551,10 @@ stack for every local change. Add evidence with the change, not at the end.
   plan, module guidance and relevant vet/race checks.
 
 No git commands are part of this plan; commits and pushes remain with the user.
-The next task is FC-04: resolve explicit per-attempt receiving-height requirements
-on independent clones of the retained base. Loading and fixed-pagination checks
-use `go test ./template ./pgtmpl .`; public loading regressions use
-`go test ./template . -run '^TestFC03' -count=1`. Lifecycle and concurrent-clone
-proofs use `go test -race ./template -run '^TestFC0[23]' -count=1`. The independent
+The next task is FC-05: establish the bounded main/notes exploration family and
+compare it with an independent exhaustive reference. Loading and fixed-pagination checks
+use `go test ./template ./pgtmpl .`; loading and runtime regressions use
+`go test ./template . -run '^TestFC0[34]' -count=1`. Lifecycle and concurrent-clone
+proofs use `go test -race ./template -run '^TestFC0[234]' -count=1`. The independent
 FC-00 numeric and fixed-pagination subset remains
 `go test ./template . -run '^TestFC00' -count=1`.

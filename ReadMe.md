@@ -51,8 +51,9 @@ source above uses `hyphens:none`; the default `manual` policy also requires a
 manual-marker hyphenator.
 
 The template API also accepts Go-authored frame constraints and exposes validated
-default geometry plus sizing metadata. Templates declaring
-`data-frame-sizing="content-height"` support inspection; pagination returns
+default geometry plus sizing metadata. `Template.ResolveHeights` resolves explicit
+occupied heights independently. Templates declaring
+`data-frame-sizing="content-height"` support these geometry operations; pagination returns
 `Unsupported` before fitting them. See the [template guide](template/README.md#supply-frame-relationships).
 
 To inspect a collection before pagination, run from the module directory:
