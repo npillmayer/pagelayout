@@ -12,6 +12,11 @@ import (
 )
 
 // WorkLimits are provisional configurable work-unit caps, never deadlines.
+// LocalSteps spans a whole page attempt. Bounded content-height enumeration
+// counts exploration visits, fits, backend calls/alternatives, compositions and
+// geometry resolutions. Each core fit also caps structural work by the remaining
+// budget. Loading, preparation and input inspection are outside these caps;
+// synchronous solver primitives are not preempted or counted individually.
 type WorkLimits struct{ LocalSteps, SpanAttempts, DepthRounds uint64 }
 
 // DefaultWorkLimits returns working caps of 100,000 local steps, 1,000,000 page

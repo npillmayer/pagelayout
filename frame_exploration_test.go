@@ -43,7 +43,7 @@ type fc05Scenario struct {
 	Best                                     string
 	BestNotesHeight                          *float32 `json:"best_notes_height"`
 	Choices                                  int
-	Work                                     fc05Work
+	Work                                     constrainedWork
 }
 
 func fc05Scenarios(t *testing.T) []fc05Scenario {
@@ -85,10 +85,16 @@ func (l fc05Loader) BeginTemplate(in template.ConstraintInput) (template.Constra
 	if len(frames) != 2 {
 		return nil, ErrUnsupported
 	}
+	var notes template.FrameID
+	for _, f := range frames {
+		if f.Flow == "notes" {
+			notes = f.ID
+		}
+	}
 	for _, f := range frames {
 		c := s.Boxes[f.ID].Constrain().Left(boxeq.Const(float64(f.BorderBox.X))).Width(float64(f.BorderBox.W))
 		if f.Flow == "main" {
-			c.Top(boxeq.Const(l.top)).Bottom(s.Boxes[2].Top().Minus(l.gap))
+			c.Top(boxeq.Const(l.top)).Bottom(s.Boxes[notes].Top().Minus(l.gap))
 		} else {
 			c.Bottom(boxeq.Const(l.bottom))
 		}
@@ -490,22 +496,22 @@ func TestFC05CeilingsCoverPublishedGeometry(t *testing.T) {
 		t.Fatal("fixture no longer exercises tolerance")
 	}
 	for i, f := range result.Frames() {
-		bound, err := fc05Ceiling(p.Page(), f, p.Sizing()[i])
+		bound, err := receivingCeiling(p.Page(), f, p.Sizing()[i])
 		if err != nil || f.ContentBox.H > bound {
 			t.Fatal("bound excludes published geometry", f, bound, err)
 		}
 	}
 	// Rounding the edge subtraction down would make the bound unsound.
 	f := template.FrameInfo{Padding: template.Edges{Top: .1}}
-	bound, err := fc05Ceiling(template.PageInfo{Height: 100}, f, template.FrameSizing{})
+	bound, err := receivingCeiling(template.PageInfo{Height: 100}, f, template.FrameSizing{})
 	if err != nil || float64(bound) < 200-float64(f.Padding.Top) {
 		t.Fatal("ceiling rounded down")
 	}
-	bounded, err := fc05Ceiling(template.PageInfo{Height: 100}, f, template.FrameSizing{MaxHeight: template.SizeBound{Value: 17, Present: true}})
+	bounded, err := receivingCeiling(template.PageInfo{Height: 100}, f, template.FrameSizing{MaxHeight: template.SizeBound{Value: 17, Present: true}})
 	if err != nil || bounded != 17 {
 		t.Fatal("content maximum not applied")
 	}
-	if _, err := fc05Ceiling(template.PageInfo{Height: math.MaxFloat32}, template.FrameInfo{}, template.FrameSizing{}); !errors.Is(err, ErrUnsupported) {
+	if _, err := receivingCeiling(template.PageInfo{Height: math.MaxFloat32}, template.FrameInfo{}, template.FrameSizing{}); !errors.Is(err, ErrUnsupported) {
 		t.Fatal("infinite exploration accepted", err)
 	}
 }
@@ -608,7 +614,7 @@ func TestFC05StableTiesKeepDistinctAlternatives(t *testing.T) {
 	s := fc05Scenario{Height: 30, Preferred: 10, Minimum: 10, Main: "A", Notes: []fc05Note{{Text: "a", Anchor: 1}}}
 	r, p, _ := fc05Run(t, s)
 	r.backend = fc05DuplicateBackend{r.backend.(fc05TextBackend)}
-	var previous fc05Work
+	var previous constrainedWork
 	for pass := range 2 {
 		out, err := fc05Explore(t.Context(), r, r.InitialState(), p, 100000)
 		if err != nil {

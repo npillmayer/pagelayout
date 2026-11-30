@@ -146,39 +146,16 @@ func (x *pageEnumeration) fill(ci, fi, hi int, cursor fitCursor, parts []*conten
 				continue
 			}
 			fragment := choice.Fragment()
-			hits, err := x.r.fragmentAnchors(x.input, head, fragment)
-			if err != nil {
+			oldHits, oldPlaced := x.hits, x.placed
+			x.hits, x.placed = maps.Clone(x.hits), maps.Clone(x.placed)
+			oldSteps, oldFacts := len(x.steps), len(x.facts.Fragments)
+			oldCursor, hadCursor := x.cursors[channel]
+			if err := x.recordChoice(frameIndex, head, choice); err != nil {
 				return pageExecutionError(where, err)
 			}
-			oldHits, oldPlaced := x.hits, x.placed
-			x.hits = maps.Clone(x.hits)
-			for _, src := range hits {
-				x.hits[src] = true
-			}
-			x.placed = maps.Clone(x.placed)
-			x.placed[x.r.context.branches[head].ID] = true
-			oldSteps, oldFacts := len(x.steps), len(x.facts.Fragments)
-			for _, p := range fragment.Paragraphs() {
-				output, ok := p.Output.(content.ParagraphOutput)
-				if !ok {
-					return pageExecutionError(where, fmt.Errorf("%w: paragraph line counts required", content.ErrPreparationProtocol))
-				}
-				x.facts.Fragments = append(x.facts.Fragments, ParagraphFragment{p.Group, frameIndex, output.LineCount(), !p.Complete || p.From != (layout.ParagraphPosition{})})
-			}
-			x.steps = append(x.steps, headAdvance{channel, head, choice.Complete(), choice.End().Logical()})
-			oldCursor, hadCursor := x.cursors[channel]
 			nextCursor := fitCursor{choice.Continuation(), choice.End()}
-			if choice.Complete() {
-				delete(x.cursors, channel)
-			} else {
-				x.cursors[channel] = nextCursor
-			}
 			nextParts := append(slices.Clone(parts), fragment)
 			finished := channel == "main" && (choice.Complete() || choice.StopReached())
-			if finished {
-				x.facts.MainFinishes = true
-				x.facts.MainFinishingFrame = frameIndex
-			}
 			if choice.Complete() && channel != "main" {
 				// Extend within this receiver before offering the shorter prefix.
 				err = x.fill(ci, fi, hi+1, fitCursor{}, nextParts)
@@ -249,6 +226,39 @@ func (x *pageEnumeration) endFrame(ci, fi, hi int, cursor fitCursor, done bool, 
 	x.frames[index].extent = layout.InlineExtent{}
 	x.facts.Frames[index].Occupied = 0
 	return err
+}
+
+// recordChoice records only factual placement from a final selected fragment.
+// Both fixed and constrained enumeration use these same source, cursor and loss
+// facts. The caller owns rollback when enumerating another arrangement.
+func (x *pageEnumeration) recordChoice(frameIndex int, head content.Box, choice content.FitAlternative) error {
+	channel := x.frames[frameIndex].Frame.Flow
+	fragment := choice.Fragment()
+	hits, err := x.r.fragmentAnchors(x.input, head, fragment)
+	if err != nil {
+		return err
+	}
+	for _, src := range hits {
+		x.hits[src] = true
+	}
+	x.placed[x.r.context.branches[head].ID] = true
+	for _, p := range fragment.Paragraphs() {
+		output, ok := p.Output.(content.ParagraphOutput)
+		if !ok {
+			return fmt.Errorf("%w: paragraph line counts required", content.ErrPreparationProtocol)
+		}
+		x.facts.Fragments = append(x.facts.Fragments, ParagraphFragment{p.Group, frameIndex, output.LineCount(), !p.Complete || p.From != (layout.ParagraphPosition{})})
+	}
+	x.steps = append(x.steps, headAdvance{channel, head, choice.Complete(), choice.End().Logical()})
+	if choice.Complete() {
+		delete(x.cursors, channel)
+	} else {
+		x.cursors[channel] = fitCursor{choice.Continuation(), choice.End()}
+	}
+	if channel == "main" && (choice.Complete() || choice.StopReached()) {
+		x.facts.MainFinishes, x.facts.MainFinishingFrame = true, frameIndex
+	}
+	return nil
 }
 
 func (x *pageEnumeration) assess() error {

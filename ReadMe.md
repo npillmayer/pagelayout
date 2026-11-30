@@ -52,9 +52,34 @@ manual-marker hyphenator.
 
 The template API also accepts Go-authored frame constraints and exposes validated
 default geometry plus sizing metadata. `Template.ResolveHeights` resolves explicit
-occupied heights independently. Templates declaring
-`data-frame-sizing="content-height"` support these geometry operations; pagination returns
-`Unsupported` before fitting them. See the [template guide](template/README.md#supply-frame-relationships).
+occupied heights independently. Pagination supports a bounded main/notes family
+with one main receiver and one notes receiver marked
+`data-frame-sizing="content-height"`. See the
+[template guide](template/README.md#supply-frame-relationships) for a Go constraint
+loader that pins the outer edges and places main above notes.
+
+For dynamic pagination, supply one span with directly main-owned notes and one
+nonempty flat ASCII paragraph per branch. For example:
+
+```html
+<body style="hyphens:none">
+  A passage introducing <a href="#note" data-flow-anchor>this note</a>.
+  <aside id="note" style="flow-into:notes">The note text.</aside>
+</body>
+```
+
+Content roots must be static, with auto width and zero horizontal margins, padding and
+borders. Main has zero vertical edges; notes may use nonnegative absolute vertical
+edges. Atomics, nested block groups, empty paragraphs, other channels, multiple
+spans and receiver chains return `Unsupported` before fitting. These restrictions
+apply to dynamic templates; fixed-template pagination retains its broader profile.
+
+Use the same `NewPagination`, `PageAttempt` and `Paginate` calls below. Each notes
+prefix supplies its composed occupied height, main is refitted in the remaining
+resolved geometry, and final source placement determines activation. Notes stay
+in author order and may continue on later pages. A rejected arrangement consumes
+nothing. `Page.Frames()` contains the selected geometry; `Template.Frames()` keeps
+the collection's default. Paint selected pages using their own frame rectangles.
 
 To inspect a collection before pagination, run from the module directory:
 

@@ -1,11 +1,11 @@
 # Implementation plan: constrained page frames
 
-Status: FC-00 through FC-05 are complete. ARITHM-FC-01 is supplied by
+Status: FC-00 through FC-06 are complete. ARITHM-FC-01 is supplied by
 `polyn.Expr.Evaluate`. Constrained default catalogs are publicly loadable and
 inspectable, and explicit per-attempt height requirements resolve independently.
-The bounded exploration model and its exhaustive comparison run in tests. Dynamic
-pagination remains planned; public pagination explicitly rejects content-height
-templates before fitting.
+Bounded main/notes pagination is integrated with `PageAttempt`, search and delivery.
+Its independent exhaustive comparison remains executable. Broader content and
+receiver families remain unsupported; real-font quality/lifetime proofs remain FC-09.
 
 This plan implements the agreed scope in
 [FRAME-CONSTRAINTS-REVIEW.md](FRAME-CONSTRAINTS-REVIEW.md). The author's remarks
@@ -84,8 +84,8 @@ Relevant existing seams are [loading](../template/load.go),
 The starting points below are adopted. The
 [FC-00 contract](FRAME-CONSTRAINTS-CONTRACT.md) fixes the loader/source API,
 sizing spelling, bounds, numeric resolver boundary, conversion policy and
-diagnostic codes. Loader and numeric-resolution APIs are available; exploration remains a test
-model until its explicit production integration.
+diagnostic codes. Loader and numeric-resolution APIs are available; the bounded
+main/notes family uses these APIs during production page construction.
 
 | Decision | Adopted starting point |
 | --- | --- |
@@ -129,8 +129,8 @@ anchor validity; the composer performs those checks on the resolved rectangles.
 
 ## 4. Work packages and dependencies
 
-FC-00 through FC-05 are complete, and ARITHM-FC-01 is supplied by `arithm`.
-FC-06 through FC-09 remain planned. Each package has a reviewable result and
+FC-00 through FC-06 are complete, and ARITHM-FC-01 is supplied by `arithm`.
+FC-07 through FC-09 remain planned. Each package has a reviewable result and
 relevant tests; code is not exposed as supported until its publication boundary
 is complete.
 
@@ -143,7 +143,7 @@ is complete.
 | FC-03 (complete) | Public constrained defaults, checked queries, sizing inspection and immutable catalogs. | FC-02 and the supplied ARITHM-FC-01 query. |
 | FC-04 (complete) | Content-independent height resolution, detached outcomes and checked numerical publication. | FC-03. |
 | FC-05 (complete) | Bounded main/notes test model, independent exhaustive reference and learning checkpoint. | FC-04. |
-| FC-06 | Supported main/notes `PageAttempt` with frozen resolved geometry. | FC-05. |
+| FC-06 (complete) | Supported main/notes `PageAttempt` with frozen resolved geometry. | FC-05. |
 | FC-07 | Multiple receiving frames within the supported channels. | FC-06 and a bounded exploration contract for this extension. |
 | FC-08 | Multiple secondary channels and transitive activation. | FC-07 and separate exploration evidence. |
 | FC-09 | Real-font, lifetime, search and client-usage proofs. | FC-06 for the first release; extend after FC-07/FC-08. |
@@ -337,9 +337,9 @@ preferences. The ordinary fixed path and its pagination baseline remain intact.
 geometry, source-order implied heights, additional sheets, diagnostics and
 whole-collection failure. Alias/lifetime/concurrent-clone checks prove catalog
 independence. [Pagination checks](../frame_constraints_loading_test.go) cover
-`PageAttempt`, search and document pagination: declared content-height templates
-return `Unsupported` before fitting, with unchanged input; static constrained
-catalogs can use their compiled geometry. Dynamic fitting remains FC-06 work.
+`PageAttempt`, search and document pagination: content-height templates outside
+the bounded family return `Unsupported` before fitting, with unchanged input;
+static constrained catalogs use their compiled geometry.
 
 ### FC-04: resolve one set of selected-content requirements — complete
 
@@ -382,16 +382,16 @@ order, coupled targets, edges/minima, zero selections, exact fit, overflow-sized
 input, overlaps, width certification and deterministic cancellation. Lifetime and
 concurrency proofs establish detached results/rejections and unchanged defaults
 and bases. The [executable example](../template/constraints_example_test.go) needs
-no preparation, fonts, session or pagination state. Dynamic page construction
-remains guarded until FC-06; no sibling-module change is required.
+no preparation, fonts, session or pagination state. Page construction consumes
+this operation through the bounded FC-06 family; no sibling-module change is required.
 
 ### FC-05: establish a small exploration family — complete
 
-The [exploration model](../frame_exploration_model_test.go) is test-only. It calls
-real `content.Fit`, `ComposeFragments`, `Template.ResolveHeights` and factual source
-activation. Final advancement, scoring and local comparison reuse the existing
-page machinery. It does not replace production enumeration or bypass the public
-`Unsupported` guard. [Tests and the independent reference](../frame_exploration_test.go)
+The [exploration harness](../frame_exploration_model_test.go) observes the
+[production enumerator](../page_constraints.go). It calls real `content.Fit`,
+`ComposeFragments`, `Template.ResolveHeights` and factual source activation. Final
+advancement, scoring and local comparison reuse the fixed-page machinery. There
+is one bounded enumerator, with no parallel test implementation. [Tests and the independent reference](../frame_exploration_test.go)
 check complete candidate sets, geometry, pending targets, component losses and
 winners, not just a selected result.
 
@@ -517,42 +517,67 @@ unchanged.
 **Exit satisfied:** complete enumeration is distinct from interruption. Limits,
 backend errors and cancellation return no choices or provisional best. The
 cancellation proof interrupts after a valid candidate is found; the exhaustive
-non-fit case completes with no candidate. These are test-model outcomes, not a
-new public pagination API. FC-06 must preserve these distinctions when wiring
-`NoFit`, `SpanComplete` and candidate publication into `PageAttempt`.
+non-fit case completes with no candidate. FC-06 checks these distinctions through
+public `NoFit`, `SpanComplete` and transactional candidate publication too.
 
 **Remaining decisions:** reducing the deliberately loose `2H` ceiling, widening
-the content family, full budget integration, real-font reuse/quality and any
-pruning need separate evidence. FC-06 should factor shared candidate assembly
-while keeping ordinary fixed enumeration unchanged. Frame chains and transitive
-secondary ownership still require FC-07/FC-08 proofs.
+the content family, real-font reuse/quality and any pruning need separate evidence.
+Production budget integration and shared final-choice assembly are in FC-06. Frame
+chains and transitive secondary ownership still require FC-07/FC-08 proofs.
 
-### FC-06: integrate the main/notes PageAttempt
+### FC-06: integrate the main/notes PageAttempt — complete
 
-Add an explicit constrained branch at the [page-attempt boundary](../page.go).
-Use the FC-05 family; leave ordinary fixed-template enumeration unchanged. Reject
-unsupported constrained shapes before consuming backend work or changing state.
+[PageAttempt](../page.go) dispatches templates with content-height receivers to
+[bounded enumeration](../page_constraints.go). Templates without those receivers,
+including statically constrained templates, retain the fixed enumeration and do
+no runtime solver work. Dynamic inputs are checked before fitting: exactly one
+main and one content-height notes receiver, channels `main`/`notes`, one span,
+direct main-owned notes, and the flat nonempty ASCII paragraph/edge profile above.
+The conservative ceiling applies to every accepted final rectangle; equations
+remain caller-authored and are never inferred from preferred geometry.
 
-Retain existing factual activation, FIFO, span-stop, state advancement, scoring
-and local ranking behavior. Extend work accounting to the new operations, with
-cancellation checks at meaningful boundaries. A limit cannot return a provisional
-best candidate as a completed attempt.
+The FC-05 enumeration, provider order and pinned work counts are unchanged. One
+`LocalSteps` budget spans reachability, prefix exploration, fitting, backend calls
+and emitted alternatives, compositions and resolutions. Core fits also receive
+the remaining structural cap. Input/profile inspection, loading and preparation
+are outside this budget; solver primitives are checked before and after their
+synchronous calls, not preempted or individually counted. Cancellation checks
+surround significant work. Errors and limits discard the provisional best and
+return a zero `PageAttemptResult`, with template/frame/channel and original
+causes preserved. Genuine geometry rejections skip only their arrangement;
+`NoFit` requires completed enumeration.
 
-All physical acceptance uses the final resolved rectangles and final composed
-fragments. Do not retain main exploration's provisional anchor hits. Freeze those
-same frame descriptions into `PageFrame`; use their dimensions in assessment.
-Paint reads selected-page geometry and never falls back to catalog defaults.
-Reuse common final checks where possible without duplicating source/ownership
-logic or forcing the fixed path through the solver.
+Both paths use `pageEnumeration.recordChoice` and `assess` for final source hits,
+activation closure, exact checkpoints, FIFO advancement, loss and local ranking.
+Provisional main hits never enter these facts. Both final compositions require
+`Fits`; the resolved frames supply assessment dimensions and the same frozen
+`PageFrame` descriptions. Only the best candidate is retained by normal execution.
+An internal observer lets the exhaustive tests compare all accepted choices;
+it does not perform delivery and its provisional observations are discarded on
+failure. The independent Cartesian reference remains separate from all production
+fitting, composition, activation and ranking operations.
 
-Test different notes heights from the same input, new and disappearing anchors,
-shorter main choices, splits, empty main while draining carried notes, and mixed
-fixed/constrained template selection. Rejected candidates retain no state changes.
-Exercise search, exact retry state, span transition and selected-only delivery.
+**Exit satisfied:** [public integration tests](../page_constraints_test.go) cover
+the fixture winners and geometry, exhaustive non-fit, source/profile rejection
+before backend work, cancellation/error/limit after a provisional best, reentry,
+exact retry from a split note, carried-note draining, terminal `SpanComplete`,
+mixed fixed/dynamic search and catalog-order ties. An actual solver rounding
+failure remains `ExecutionFailure` with its `GeometryDiagnostic`, not `NoFit`.
+Selected-only delivery rejects interrupted-search incumbents. The
+[paint regression](../paint/constraints_test.go) closes preparation and then
+paints the selected 90/10 arrangement while the catalog retains its 40/60 default.
+All 64 independent reference cases and their 459 accepted arrangements still
+match, including component loss and deterministic work counts. Fixed-page
+regressions retain their results and ties.
 
-**Exit:** the narrow dynamic arrangement is usable end to end. Fixed-page results,
-loss components and tie behavior remain unchanged; both loading and pagination
-limits are documented honestly.
+**Scope limits:** one span is deliberate. Tests reject `AdvanceSpan` before notes
+drain and after terminal exhaustion; documents with multiple spans are rejected
+before dynamic fitting. No broader transition family is implied. Receiver chains,
+transitive owners, atomics, nested groups, empty source paragraphs, non-ASCII text
+and wider content edges need separate evidence before admission. FC-09 still owns
+real-font reuse, quality and extended lifetime proofs. The CLI has no Go constraint
+loader; its viewer remains a default template snapshot. Scoring and numeric caps
+remain working hypotheses, unchanged by this integration.
 
 ### FC-07: receiving-frame chains
 
@@ -666,14 +691,15 @@ stack for every local change. Add evidence with the change, not at the end.
   plan, module guidance and relevant vet/race checks.
 
 No git commands are part of this plan; commits and pushes remain with the user.
-The next task is FC-06: integrate the established main/notes exploration family
-with production `PageAttempt`, preserving final checks, exact state and outcomes. Loading and fixed-pagination checks
+The next extension is FC-07: establish and integrate a bounded receiver-chain
+family. FC-09 proofs can also be developed for the supported main/notes family. Loading and fixed-pagination checks
 use `go test ./template ./pgtmpl .`; loading and runtime regressions use
 `go test ./template . -run '^TestFC0[34]' -count=1`. Lifecycle and concurrent-clone
 proofs use `go test -race ./template -run '^TestFC0[234]' -count=1`. The independent
 FC-00 numeric and fixed-pagination subset remains
 `go test ./template . -run '^TestFC00' -count=1`.
 
-FC-05 evidence runs with `go test . -run '^TestFC05' -count=1` and
-`go test -race . -run '^TestFC05' -count=1`. Ordinary tests never rewrite the
+Exploration and public integration evidence runs with
+`go test . ./paint -run '^TestFC0[56]' -count=1` and
+`go test -race . ./paint -run '^TestFC0[56]' -count=1`. Ordinary tests never rewrite the
 independent expectations or pinned work counts.

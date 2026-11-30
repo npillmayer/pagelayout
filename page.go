@@ -13,7 +13,8 @@ import (
 )
 
 // Page is frozen rendering data, independent of execution and continuation
-// lifetimes. Frame rectangles and paint are copied from the compiled catalog.
+// lifetimes. Frame rectangles contain the selected arrangement's used geometry;
+// paint is copied from the compiled catalog.
 // Fragment coordinates are relative to the frame's ContentBox origin.
 type Page struct {
 	number   uint64
@@ -22,7 +23,7 @@ type Page struct {
 	frames   []PageFrame
 }
 
-// PageFrame contains the compiled receiver and its ordered branch fragments.
+// PageFrame contains the selected receiver geometry and ordered branch fragments.
 // An unused receiver has no fragments and a zero occupied extent.
 type PageFrame struct {
 	Frame     template.FrameInfo
@@ -84,8 +85,12 @@ func (p *Page) Frames() []PageFrame {
 // PageAttempt enumerates complete arrangements across ordered flow chains,
 // validates placement-dependent activation, and selects one by current-page
 // loss, logical progress and stable enumeration order. Failures publish nothing.
-// Templates with content-height receivers return Unsupported before fitting;
-// their compiled default is only for inspection, not dynamic content placement.
+// Content-height fitting supports one main and one notes receiver, one span,
+// direct main-owned notes and nonempty flat ASCII paragraphs. Roots have auto
+// width, static positioning and zero horizontal edges; main has zero vertical edges, while notes
+// admit nonnegative absolute vertical edges. Other dynamic families return
+// Unsupported before fitting. Selected pages retain resolved geometry, never
+// the catalog's inspection defaults.
 func (r *Pagination) PageAttempt(ctx context.Context, input State, templateID string) (PageAttemptResult, error) {
 	where := DiagnosticLocation{Template: templateID}
 	fail := func(kind ErrorKind, cause error) (PageAttemptResult, error) {
@@ -122,10 +127,16 @@ func (r *Pagination) pageAttempt(ctx context.Context, input State, templateID st
 	if err := ctx.Err(); err != nil {
 		return fail(Cancelled, err)
 	}
+	var constrained *constrainedEnumeration
 	for _, sizing := range t.Sizing() {
 		if sizing.ContentHeight {
 			where.Frame = sizing.ID
-			return fail(Unsupported, fmt.Errorf("content-height template geometry requires dynamic page fitting"))
+			var err error
+			constrained, err = newConstrainedEnumeration(ctx, r, input, t)
+			if err != nil {
+				return PageAttemptResult{}, pageExecutionError(where, err)
+			}
+			break
 		}
 	}
 	if input.SpanComplete() {
@@ -138,6 +149,16 @@ func (r *Pagination) pageAttempt(ctx context.Context, input State, templateID st
 		if !r.fitters[cursor.head].Owns(input.data.fits[channel].continuation) {
 			return fail(InvalidRequest, fmt.Errorf("logical position without fitting checkpoint"))
 		}
+	}
+	if constrained != nil {
+		if err := constrained.enumerate(); err != nil {
+			return PageAttemptResult{}, pageExecutionError(where, err)
+		}
+		result, err := finishAttempt(input, true, constrained.best, nil)
+		if err == nil && result.Outcome() == NoFit {
+			result.obstructions = newPageEnumeration(ctx, r, input, t).obstructions()
+		}
+		return result, err
 	}
 	run := newPageEnumeration(ctx, r, input, t)
 	err := run.channels(0)
@@ -180,7 +201,7 @@ func pageExecutionError(where DiagnosticLocation, err error) error {
 		kind = Cancelled
 	case errors.Is(err, layout.ErrFitLimit), errors.Is(err, ErrLimit):
 		kind = LimitReached
-	case errors.Is(err, layout.ErrUnsupportedFit):
+	case errors.Is(err, layout.ErrUnsupportedFit), errors.Is(err, ErrUnsupported):
 		kind = Unsupported
 	}
 	return paginationError(kind, where, err)
@@ -192,11 +213,15 @@ type pageFitter struct {
 	backend content.GroupFitter
 	budget  *workBudget
 	ctx     context.Context
+	work    *constrainedWork // optional operation counts for bounded enumeration
 }
 
 func (b *pageFitter) MeasureGroup(h content.GroupHandle, r content.InlineMeasureRequest) (layout.IntrinsicWidths, error) {
 	if err := b.budget.before(b.ctx); err != nil {
 		return layout.IntrinsicWidths{}, err
+	}
+	if b.work != nil {
+		b.work.Measure++
 	}
 	w, err := b.backend.MeasureGroup(h, r)
 	if err != nil {
@@ -208,6 +233,9 @@ func (b *pageFitter) FitGroup(ctx context.Context, h content.GroupHandle, r cont
 	if err := b.budget.before(ctx); err != nil {
 		return layout.FitFailed, err
 	}
+	if b.work != nil {
+		b.work.Paragraph++
+	}
 	var stopped error
 	status, err := b.backend.FitGroup(ctx, h, r, func(a layout.ParagraphAlternative) bool {
 		if stopped != nil {
@@ -216,6 +244,9 @@ func (b *pageFitter) FitGroup(ctx context.Context, h content.GroupHandle, r cont
 		stopped = b.budget.before(ctx)
 		if stopped != nil {
 			return false
+		}
+		if b.work != nil {
+			b.work.Alternatives++
 		}
 		return yield(a)
 	})

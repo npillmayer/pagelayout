@@ -2,8 +2,8 @@
 
 Status: loading, source access, sizing inspection, validated defaults and explicit
 runtime height resolution are implemented. The bounded main/notes exploration
-model is verified in tests; dynamic pagination and its production work-budget
-integration remain planned.
+family is integrated with `PageAttempt`, search and delivery, using one local
+work budget and independent exhaustive checks. Broader families remain unsupported.
 The [implementation plan](FRAME-CONSTRAINTS-PLAN.md) identifies the publication
 stages. The [review](FRAME-CONSTRAINTS-REVIEW.md), including the author's remarks,
 remains the rationale for the scope.
@@ -266,8 +266,9 @@ Use existing `profile.value` for unsupported bounds syntax, plus
 `profile.frame-sizing` and `profile.size-bounds` for directive/bounds semantics.
 Sheet errors retain sheet/CSS locations without fabricated HTML positions. Fixed
 geometry rejects violated content bounds with `geometry.size-bounds`. Dynamic
-content-height templates return root `Unsupported` before fitting; their default
-rectangles remain available for inspection and preview.
+templates outside the supported main/notes family return root `Unsupported` before
+fitting. All catalogs retain their default rectangles for inspection and preview;
+selected pages retain the actual resolved arrangement.
 
 Runtime errors are `*GeometryDiagnostic` values with the following codes:
 
@@ -302,14 +303,17 @@ this numeric operation. Unsupported pagination families remain root errors.
   caller-supplied loader.
 - [Content and pagination tables](../testdata/frame-constraints/README.md) check
   ownership/FIFO, allocation facts, scoring and the fixed two-page baseline with
-  exact continuation offsets. Dynamic pagination is guarded as unsupported.
+  exact continuation offsets. Unsupported dynamic families are rejected before fitting.
 - [Runtime resolution tests](../template/geometry_test.go) execute the FC-04
   protocol and numeric/geometry fixtures, with cancellation, exact widths/edges,
   successive trials, concurrent clones and detached result/rejection lifetime.
-- Later production outcomes remain explicit expectations with their implementing
-  stages; the test-only exploration evidence does not claim production integration.
+- [Bounded pagination tests](../page_constraints_test.go) check public outcomes,
+  exact retry/draining, mixed search and selected-only delivery;
+  [paint tests](../paint/constraints_test.go) check selected numeric geometry.
+  Later families remain expectations for their named work packages.
 
 The FC-05 [learning checkpoint](FRAME-CONSTRAINTS-PLAN.md#fc-05-establish-a-small-exploration-family--complete)
-records the supported main/notes test family, finite ceiling, deterministic order,
-exact continuation checks and independent exhaustive comparison. Production
-integration is FC-06; broader families, pruning and reuse still need evidence.
+records the supported main/notes family, finite ceiling, deterministic order,
+exact continuation checks and independent exhaustive comparison. FC-06 integrates
+it without widening that family. Broader content/receivers, pruning and real-font
+reuse/quality still need evidence; see its explicit scope and work-budget limits.
