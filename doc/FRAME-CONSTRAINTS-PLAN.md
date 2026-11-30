@@ -1,7 +1,8 @@
 # Implementation plan: constrained page frames
 
-Status: FC-00 through FC-07's two-main/one-notes milestone are complete. ARITHM-FC-01 is supplied by
-`polyn.Expr.Evaluate`. Constrained default catalogs are publicly loadable and
+Status: FC-00 through FC-06 and FC-07's two-main/one-notes milestone are complete.
+ARITHM-FC-01 is supplied by `polyn.Expr.Evaluate`. Constrained default catalogs are
+publicly loadable and
 inspectable, and explicit per-attempt height requirements resolve independently.
 Bounded main/notes pagination is integrated with `PageAttempt`, search and delivery.
 Its independent exhaustive comparison remains executable. Broader content and
@@ -138,7 +139,8 @@ anchor validity; the composer performs those checks on the resolved rectangles.
 ## 4. Work packages and dependencies
 
 FC-00 through FC-07's initial milestone are complete, and ARITHM-FC-01 is supplied
-by `arithm`. Further FC-07 families and FC-08/FC-09 remain planned. Each package has a reviewable result and
+by `arithm`. Further FC-07 families and FC-08/FC-09 remain planned. Each package
+has a reviewable result and
 relevant tests; code is not exposed as supported until its publication boundary
 is complete.
 
@@ -530,8 +532,8 @@ public `NoFit`, `SpanComplete` and transactional candidate publication too.
 
 **Remaining decisions:** reducing the deliberately loose `2H` ceiling, widening
 the content family, real-font reuse/quality and any pruning need separate evidence.
-Production budget integration and shared final-choice assembly are in FC-06. Frame
-the two-main chain is verified in FC-07. Further chains and transitive secondary
+Production budget integration and shared final-choice assembly are in FC-06. The
+two-main chain is verified in FC-07. Further chains and transitive secondary
 ownership still require separate proofs.
 
 ### FC-06: integrate the main/notes PageAttempt — complete
@@ -539,9 +541,10 @@ ownership still require separate proofs.
 [PageAttempt](../page.go) dispatches templates with content-height receivers to
 [bounded enumeration](../page_constraints.go). Templates without those receivers,
 including statically constrained templates, retain the fixed enumeration and do
-no runtime solver work. Dynamic inputs are checked before fitting: exactly one
-main and one content-height notes receiver, channels `main`/`notes`, one span,
-direct main-owned notes, and the flat nonempty ASCII paragraph/edge profile above.
+no runtime solver work. The FC-06 family has one main and one content-height
+notes receiver, channels `main`/`notes`, one span, direct main-owned notes, and the
+flat nonempty ASCII paragraph/edge profile above. FC-07 extends the same enumerator
+to two main receivers; unsupported inputs are rejected before fitting.
 The conservative ceiling applies to every accepted final rectangle; equations
 remain caller-authored and are never inferred from preferred geometry.
 
@@ -581,8 +584,9 @@ regressions retain their results and ties.
 
 **Scope limits:** one span is deliberate. Tests reject `AdvanceSpan` before notes
 drain and after terminal exhaustion; documents with multiple spans are rejected
-before dynamic fitting. No broader transition family is implied. Receiver chains,
-transitive owners, atomics, nested groups, empty source paragraphs, non-ASCII text
+before dynamic fitting. No broader transition family is implied. Beyond FC-07's
+two-main extension, further receiver chains, transitive owners, atomics, nested
+groups, empty source paragraphs, non-ASCII text
 and wider content edges need separate evidence before admission. FC-09 still owns
 real-font reuse, quality and extended lifetime proofs. The CLI has no Go constraint
 loader; its viewer remains a default template snapshot. Scoring and numeric caps
@@ -902,9 +906,10 @@ stack for every local change. Add evidence with the change, not at the end.
 
 No git commands are part of this plan; commits and pushes remain with the user.
 The two-main/one-notes FC-07 milestone is complete. Any further FC-07 receiver
-family or FC-08 cross-channel extension needs its own bounded exploration evidence. FC-09 proofs can also be developed for the supported
-main/notes family. Loading and fixed-pagination checks
-use `go test ./template ./pgtmpl .`; loading and runtime regressions use
+family or FC-08 cross-channel extension needs its own bounded exploration evidence.
+FC-09 proofs can also be developed for the supported main/notes family. Loading
+and fixed-pagination checks use `go test ./template ./pgtmpl .`; loading and
+runtime regressions use
 `go test ./template . -run '^TestFC0[34]' -count=1`. Lifecycle and concurrent-clone
 proofs use `go test -race ./template -run '^TestFC0[234]' -count=1`. The independent
 FC-00 numeric and fixed-pagination subset remains

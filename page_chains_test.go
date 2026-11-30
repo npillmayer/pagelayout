@@ -71,6 +71,11 @@ func fc07Compare(t *testing.T, s fc07Scenario, start fc05Start, r *Pagination, r
 				}
 				text := ""
 				for _, p := range f.Fragments() {
+					for _, box := range p.Containers() {
+						if box.Box == p.SelectedRoot().Box() && (box.First != (offset == 0) || box.Last != (offset+e.cuts[ci] == len(s.Main))) {
+							t.Fatal(s.ID, key, "main split edges", box)
+						}
+					}
 					for _, g := range p.Paragraphs() {
 						if g.From.Offset != uint64(offset) || g.To.Offset != uint64(offset+e.cuts[ci]) {
 							t.Fatal(s.ID, key, "source positions", g)
@@ -89,6 +94,37 @@ func fc07Compare(t *testing.T, s fc07Scenario, start fc05Start, r *Pagination, r
 				wantContent.H = e.notesHeight
 				if f.Frame.BorderBox != wantBorder || f.Frame.ContentBox != wantContent || f.Extent().H != e.notesOccupied {
 					t.Fatal(s.ID, key, "notes geometry", f, e)
+				}
+				parts := f.Fragments()
+				remaining, partIndex := e.cuts[2], 0
+				branches := r.context.plan.document.Branches("notes")
+				for ni, note := range s.Notes {
+					from := 0
+					if start.notes != nil {
+						from = start.notes[ni]
+					}
+					count := min(remaining, len(note.Text)-from)
+					remaining -= count
+					if count == 0 {
+						continue
+					}
+					if partIndex >= len(parts) || parts[partIndex].SelectedRoot().Box() != branches[ni].Root {
+						t.Fatal(s.ID, key, "note source order")
+					}
+					part := parts[partIndex]
+					partIndex++
+					paragraphs := part.Paragraphs()
+					if len(paragraphs) != 1 || paragraphs[0].From.Offset != uint64(from) || paragraphs[0].To.Offset != uint64(from+count) || paragraphs[0].Output.(pagePayload).text != note.Text[from:from+count] {
+						t.Fatal(s.ID, key, "notes source conservation")
+					}
+					for _, box := range part.Containers() {
+						if box.Box == part.SelectedRoot().Box() && (box.First != (from == 0) || box.Last != (from+count == len(note.Text))) {
+							t.Fatal(s.ID, key, "notes split edges", box)
+						}
+					}
+				}
+				if remaining != 0 || partIndex != len(parts) {
+					t.Fatal(s.ID, key, "notes fragment coverage")
 				}
 			}
 		}

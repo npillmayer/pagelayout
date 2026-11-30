@@ -72,8 +72,44 @@ go test -race . -run '^TestFC05' -count=1
 through `PageAttempt`, search, exact retry and selected-only delivery. The
 [paint check](../../paint/constraints_test.go) reads selected geometry after closing
 preparation. Run both with `go test . ./paint -run '^TestFC06' -count=1`.
-Dynamic pagination is limited to this family; broader cases remain unsupported.
+Dynamic pagination also supports the two-main/one-notes family below; broader
+cases remain unsupported.
 The `split-margin-composition` entry in `expected.json` is exercised by
 `TestFC05SplitContinuationAndDraining`; FC-06 outcomes are also covered by the
 public checks. Other later-stage protocol entries remain expectations for their
 named work packages.
+
+## Two main receivers and one notes receiver
+
+[chains.json](chains.json) supplies the chain cases. `Best` is a triple of byte
+counts on this page: first main receiver / second main receiver / notes. Empty
+means exhaustive non-fit. Receiver widths are fixed but may differ; synthetic
+lines hold `max(1, floor(width / 50))` bytes and occupy 10 CSS pixels. Only a
+paragraph's final line may be shorter. Notes use a 50px-wide receiver. All height,
+edge and gap values use CSS pixels. `Reverse` reverses visual column positions;
+`NotesFirst` places notes before main in HTML, without changing main chain order.
+
+The [independent reference](../../frame_chain_reference_test.go) enumerates byte-cut
+triples and computes final rectangles, FIFO note spacing, activation and exact
+rational losses with nearest-even rounding. It does not call production fitting,
+composition, geometry resolution or scoring. The
+[comparisons](../../page_chains_test.go) check all 164 accepted distributions from
+ten fixtures and 2,772 distributions from 144 further cases, including source
+conservation, fragment edges, loss components and stable winners. `Choices` and
+`Work` pin reviewed observations; ordinary tests never regenerate them.
+
+The [protocol proofs](../../frame_chain_protocol_test.go) cover conservative
+ceiling coverage at changing widths, exact checkpoints with distinct behavior at
+equal endpoints, continued main/notes, retry, draining, interruption and unsupported
+secondary chains. The [paint proof](../../paint/constraints_test.go) delivers the
+selected 30/30/10 geometry after preparation closes, preserving the 20/20/20 default.
+Content-height sizing is opt-in per secondary frame; this family has one marked
+notes receiver and two unmarked main receivers.
+
+```sh
+go test . ./paint -run '^TestFC07' -count=1
+go test -race . ./paint -run '^TestFC07' -count=1
+```
+
+These checks exercise the `frame-chain-prefixes` expectation in `expected.json`
+for the two-main/one-notes family. Further main/secondary chains remain open.

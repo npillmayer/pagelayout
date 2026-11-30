@@ -352,3 +352,38 @@ func TestFC07OptInDoesNotAdmitSecondaryChains(t *testing.T) {
 		}
 	}
 }
+
+// An indivisible wide word fits only in the later receiver. Empty first-frame
+// placement must preserve the starting cursor and still discover its owner event.
+type fc07WideBackend struct {
+	fc05TextBackend
+	main content.TreeID
+}
+
+func (b fc07WideBackend) FitGroup(ctx context.Context, h content.GroupHandle, r content.GroupFitRequest, yield func(layout.ParagraphAlternative) bool) (layout.FitEnumeration, error) {
+	return b.fc05TextBackend.FitGroup(ctx, h, r, func(a layout.ParagraphAlternative) bool {
+		info, _ := r.Group.Info()
+		if info.Tree == b.main {
+			a.Extent.W = 75
+		}
+		return yield(a)
+	})
+}
+func TestFC07EmptyFirstForWiderReceiver(t *testing.T) {
+	s := fc07Scenario{Height: 30, Preferred: 10, Minimum: 10, Widths: [2]float32{50, 100}, Main: "AB", Notes: []fc05Note{{Text: "a", Anchor: 2}}, Carry: 10}
+	r, p, b := fc07Run(t, s)
+	b.whole = true
+	r.backend = fc07WideBackend{r.backend.(fc05TextBackend), r.context.plan.document.Branches("main")[0].Tree}
+	out, err := r.PageAttempt(t.Context(), r.InitialState(), p.ID())
+	if err != nil || out.Outcome() != Constructed {
+		t.Fatal(out, err)
+	}
+	c := out.Candidate()
+	if fc07Cuts(c) != ([3]int{0, 2, 1}) || !c.Successor().DocumentComplete() {
+		t.Fatal("lost material/owner behind empty receiver", fc07Cuts(c))
+	}
+	second := c.Page().Frames()[1].Fragments()[0].Paragraphs()[0]
+	if second.From.Offset != 0 || second.Extent.W != 75 {
+		t.Fatal("changed source/width", second)
+	}
+}

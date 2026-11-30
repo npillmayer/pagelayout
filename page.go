@@ -90,9 +90,8 @@ func (p *Page) Frames() []PageFrame {
 // paragraphs. Main receivers follow source order at their fixed, possibly different
 // widths. Roots have auto width, static positioning and zero horizontal edges;
 // main has zero vertical edges, while notes admit nonnegative absolute vertical
-// edges. Other dynamic families return
-// Unsupported before fitting. Selected pages retain resolved geometry, never
-// the catalog's inspection defaults.
+// edges. Other dynamic families return Unsupported before fitting. Selected pages
+// retain resolved geometry, never the catalog's inspection defaults.
 func (r *Pagination) PageAttempt(ctx context.Context, input State, templateID string) (PageAttemptResult, error) {
 	where := DiagnosticLocation{Template: templateID}
 	fail := func(kind ErrorKind, cause error) (PageAttemptResult, error) {
