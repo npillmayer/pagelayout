@@ -31,6 +31,7 @@ Run the current fixture checks from the module root:
 
 ```sh
 go test ./template -run '^TestFC00' -count=1
+go test ./template -run '^TestFC02' -count=1
 ```
 
 The test-only Go builder in
@@ -45,3 +46,9 @@ Preferred geometry is checked through styling and fixed geometry resolution
 without the current template profile gate. This test-only step verifies the
 source/manifest agreement; it does not make the new declarations supported by
 `Load`. Protocol reference checks likewise do not prove future API behavior.
+
+The FC-02 checks exercise the private sizing profile and loading lifecycle with
+these same inputs. They verify callback order and causes, source access, bounds
+inspection, solver ownership, independent clones and release of borrowed loading
+state. The FC-03/FC-04 gates still describe public loading and runtime outcomes
+that are not yet enabled.

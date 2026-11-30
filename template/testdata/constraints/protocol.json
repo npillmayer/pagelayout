@@ -1,5 +1,5 @@
 {
-  "status":"adopted-contract; adapter assertions attach in FC-02 through FC-04",
+  "status":"FC-02 private lifecycle checked; FC-03 public loading and FC-04 runtime assertions pending",
   "cases":[
     {"id":"nil-loader", "file":"fixed.html", "gate":"FC-03", "action":"nil loader", "calls":[], "outcome":"fixed"},
     {"id":"nil-session", "file":"fixed.html", "gate":"FC-03", "action":"BeginTemplate returns nil, nil", "calls":["begin"], "outcome":"fixed"},

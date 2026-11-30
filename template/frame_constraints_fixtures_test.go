@@ -314,8 +314,8 @@ func TestFC00ProtocolFixtureReferences(t *testing.T) {
 				}
 			}
 		}
-		// These outcomes are specifications for later stages, not mocked tests of
-		// a loader API which does not yet exist.
+		// This checks the specification's references and shape. Execution
+		// assertions belong to the tests for each named gate.
 		if strings.HasSuffix(tc.Outcome, "error") && tc.Code == "" {
 			t.Fatal("missing diagnostic contract", tc.ID)
 		}

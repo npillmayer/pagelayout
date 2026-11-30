@@ -1,0 +1,151 @@
+package template
+
+import (
+	"fmt"
+	"maps"
+	"slices"
+
+	"github.com/npillmayer/arithm/boxeq"
+	"github.com/npillmayer/arithm/polyn"
+)
+
+// These loading contracts remain private until default geometry is resolved and
+// validated before catalog publication. BeginTemplate creates all frame boxes
+// before the source-ordered hooks, permitting forward references. Every callback
+// must propagate construction/submission errors, including Constraints.Err().
+type constraintLoader interface {
+	BeginTemplate(constraintInput) (constraintSession, error)
+}
+
+type constraintSession interface {
+	LoadFrame(FrameID) error
+	Finish() (*constraintSystem, error)
+}
+
+// constraintSystem is borrowed from the loader only until loading returns.
+// Each frame must have its own box in Solver; a non-nil system requests constraint
+// resolution even when it contains only the boxes' alignment equations.
+type constraintSystem struct {
+	Solver *polyn.LinEqSolver
+	Boxes  map[FrameID]*boxeq.Box
+}
+
+// constraintBase is an exclusively owned snapshot. Treat it as immutable: all
+// additional equations go into a fresh clone. It retains neither loading views
+// nor callbacks, and its solver does not retain the loader's variable resolver.
+type constraintBase struct {
+	solver *polyn.LinEqSolver
+	boxes  map[FrameID]*boxeq.Box
+	order  []FrameID
+}
+
+// loadConstraints executes one session sequentially. A callback failure stops
+// immediately; Finish is not cleanup. Errors take precedence over returned
+// values. A nil loader/session/result selects fixed geometry unless an explicit
+// content-height directive requires a system. It never resolves defaults.
+func loadConstraints(loader constraintLoader, in constraintInput) (*constraintBase, error) {
+	ref := in.data.source.sources[in.data.definition.element]
+	var system *constraintSystem
+	if loader != nil {
+		session, err := loader.BeginTemplate(in)
+		if err != nil {
+			return nil, constraintError(ref, codeConstraintsLoader, "cannot begin template constraints", err)
+		}
+		if session != nil {
+			for _, f := range in.data.geometry.frames {
+				if err := session.LoadFrame(FrameID(f.id)); err != nil {
+					return nil, constraintError(f.source, codeConstraintsLoader, "cannot load frame constraints", err)
+				}
+			}
+			system, err = session.Finish()
+			if err != nil {
+				return nil, constraintError(ref, codeConstraintsLoader, "cannot finish template constraints", err)
+			}
+		}
+	}
+	if system == nil {
+		var ds []diagnostic
+		for _, f := range in.data.geometry.frames {
+			if f.sizing.contentHeight {
+				ds = append(ds, diagnostic{stage: stageConstraints, code: codeConstraintsMissing, source: f.source,
+					message: "content-height sizing requires a constraint system"})
+			}
+		}
+		if len(ds) != 0 {
+			return nil, orderedStyleError(ds)
+		}
+		return nil, nil
+	}
+	return snapshotConstraints(system, in.data.geometry.frames, ref)
+}
+
+func snapshotConstraints(system *constraintSystem, frames []frameGeometry, ref sourceRef) (*constraintBase, error) {
+	solver, err := system.Solver.Clone()
+	if err != nil {
+		return nil, constraintError(ref, codeConstraintsSystem, "cannot snapshot constraint solver", err)
+	}
+	base := &constraintBase{solver: solver, boxes: make(map[FrameID]*boxeq.Box)}
+	known := make(map[FrameID]bool, len(frames))
+	seen := make(map[boxeq.Box]FrameID, len(frames))
+	var ds []diagnostic
+	for _, f := range frames {
+		id := FrameID(f.id)
+		known[id] = true
+		box, present := system.Boxes[id]
+		var rebound *boxeq.Box
+		if !present {
+			err = fmt.Errorf("missing box for frame %d", id)
+		} else {
+			// This fresh clone can only accept boxes owned by the returned
+			// solver. Ancestor, sibling and unrelated handles fail Rebind.
+			rebound, err = box.Rebind(solver)
+		}
+		if err == nil {
+			if earlier, duplicate := seen[*rebound]; duplicate {
+				err = fmt.Errorf("frames %d and %d share one box", earlier, id)
+			} else {
+				seen[*rebound] = id
+			}
+		}
+		if err != nil {
+			ds = append(ds, diagnostic{stage: stageConstraints, code: codeConstraintsSystem, source: f.source,
+				message: "invalid frame constraint association", cause: err})
+			continue
+		}
+		base.boxes[id] = rebound
+		base.order = append(base.order, id)
+	}
+	for _, id := range slices.Sorted(maps.Keys(system.Boxes)) {
+		if !known[id] {
+			ds = append(ds, diagnostic{stage: stageConstraints, code: codeConstraintsSystem, source: ref,
+				message: fmt.Sprintf("unexpected box association for frame %d", id)})
+		}
+	}
+	if len(ds) != 0 {
+		return nil, orderedStyleError(ds)
+	}
+	return base, nil
+}
+
+// clone returns mutable scratch with a new association map and box handles bound
+// to the immediate solver clone. Concurrent calls may read an unchanged base;
+// each returned system is used sequentially and may be discarded after failure.
+func (base *constraintBase) clone() (*constraintSystem, error) {
+	solver, err := base.solver.Clone()
+	if err != nil {
+		return nil, err
+	}
+	result := &constraintSystem{Solver: solver, Boxes: make(map[FrameID]*boxeq.Box, len(base.boxes))}
+	for _, id := range base.order {
+		box, err := base.boxes[id].Rebind(solver)
+		if err != nil {
+			return nil, err
+		}
+		result.Boxes[id] = box
+	}
+	return result, nil
+}
+
+func constraintError(source sourceRef, code diagnosticCode, message string, cause error) error {
+	return newLoadError([]diagnostic{{stage: stageConstraints, code: code, source: source, message: message, cause: cause}})
+}

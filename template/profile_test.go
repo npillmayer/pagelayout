@@ -22,7 +22,7 @@ func profileHTML(head, page, frame string) string {
 func validateHTML(t *testing.T, input string) (*validatedCollection, error) {
 	t.Helper()
 	s := styleCollectionOK(t, parseCollectionOK(t, input))
-	return validateTemplateCollection(s)
+	return validateTemplateCollection(s, fixedProfile)
 }
 
 func validatedHTML(t *testing.T, input string) *validatedCollection {
@@ -219,7 +219,7 @@ func TestProfileSourceDiagnosticsDeterministic(t *testing.T) {
 	s := styleCollectionOK(t, parseCollectionOK(t, input))
 	var want string
 	for i := 0; i < 20; i++ {
-		v, err := validateTemplateCollection(s)
+		v, err := validateTemplateCollection(s, fixedProfile)
 		if v != nil || err == nil {
 			t.Fatal("expected atomic failure")
 		}
@@ -250,11 +250,11 @@ func TestProfilePreservesCheckedParserCause(t *testing.T) {
 func TestValidatedSketchOwnershipAndOrder(t *testing.T) {
 	c := readCollectionFixture(t, "sketch.html")
 	s := styleCollectionOK(t, c)
-	v, err := validateTemplateCollection(s)
+	v, err := validateTemplateCollection(s, fixedProfile)
 	if err != nil {
 		t.Fatal(err)
 	}
-	again, err := validateTemplateCollection(s)
+	again, err := validateTemplateCollection(s, fixedProfile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -313,7 +313,7 @@ func TestValidationPipelineRejectsEarlierFailures(t *testing.T) {
 			var s *styledCollection
 			s, err = styleTemplateCollection(c)
 			if err == nil {
-				_, err = validateTemplateCollection(s)
+				_, err = validateTemplateCollection(s, fixedProfile)
 			}
 		}
 		if err == nil {

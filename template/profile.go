@@ -12,6 +12,15 @@ import (
 
 var physicalSides = []string{"top", "right", "bottom", "left"}
 
+// constrainedProfile is private until default constraint resolution can publish
+// a complete catalog. Public loading uses fixedProfile.
+type templateProfile uint8
+
+const (
+	fixedProfile templateProfile = iota
+	constrainedProfile
+)
+
 // profileProperties is the deliberately small authoring vocabulary. Reset-only
 // background/border-image properties produced by supported shorthands are not
 // additional authored effects. Unknown properties (including custom properties)
@@ -34,11 +43,11 @@ var paintResets = strings.Fields(`background-image background-position backgroun
 background-repeat background-attachment background-origin background-clip
 border-image-source border-image-slice border-image-width border-image-outset border-image-repeat`)
 
-func validateProfileSources(c *styledCollection) error {
+func validateProfileSources(c *styledCollection, profile templateProfile) error {
 	var ds []diagnostic
 	check := func(ref sourceRef, rule int, inline bool, declarations []cssom.SourceDeclaration) {
 		for _, d := range declarations {
-			code, err := checkProfileDeclaration(d.Property, d.Value)
+			code, err := checkProfileDeclaration(d.Property, d.Value, profile)
 			if err != nil {
 				ds = append(ds, diagnostic{stage: stageProfile, code: code, source: ref,
 					css:     cssLocation{rule: rule, declaration: d.Index, line: d.Line, column: d.Column, property: d.Property, inline: inline},
@@ -63,8 +72,8 @@ func validateProfileSources(c *styledCollection) error {
 	return nil
 }
 
-func checkProfileDeclaration(key string, value style.Property) (diagnosticCode, error) {
-	if !slices.Contains(profileProperties, key) {
+func checkProfileDeclaration(key string, value style.Property, profile templateProfile) (diagnosticCode, error) {
+	if !slices.Contains(profileProperties, key) && !(profile == constrainedProfile && isBoundProperty(key)) {
 		return codeProfileProperty, fmt.Errorf("unsupported property %q", key)
 	}
 	// Reuse upstream expansion and checked parsers. This checks every original
@@ -137,6 +146,12 @@ func checkProfileValue(key string, value style.Property) error {
 	v, err := style.ParseBoxLength(key, string(value))
 	if err != nil {
 		return err
+	}
+	if isBoundProperty(key) {
+		if v.Kind == style.AbsoluteLength && v.Absolute >= 0 || v.Kind == style.KeywordLength && v.Keyword == boundDefault(key) {
+			return nil
+		}
+		return bad()
 	}
 	if v.Kind == style.KeywordLength && v.Keyword == "auto" && (key == "width" || key == "height" || slices.Contains(physicalSides, key)) {
 		return nil

@@ -41,7 +41,7 @@ func Load(r io.Reader, opts LoadOptions) (*Catalog, error) {
 	if err != nil {
 		return nil, err
 	}
-	validated, err := validateTemplateCollection(styled)
+	validated, err := validateTemplateCollection(styled, fixedProfile)
 	if err != nil {
 		return nil, err
 	}

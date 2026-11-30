@@ -11,14 +11,15 @@ import (
 type loadStage string
 
 const (
-	stageIO        loadStage = "io"
-	stageParse     loadStage = "parse"
-	stageDiscovery loadStage = "discovery"
-	stageStructure loadStage = "structure"
-	stageCSS       loadStage = "css"
-	stageStyling   loadStage = "styling"
-	stageProfile   loadStage = "profile"
-	stageGeometry  loadStage = "geometry"
+	stageIO          loadStage = "io"
+	stageParse       loadStage = "parse"
+	stageDiscovery   loadStage = "discovery"
+	stageStructure   loadStage = "structure"
+	stageCSS         loadStage = "css"
+	stageStyling     loadStage = "styling"
+	stageProfile     loadStage = "profile"
+	stageGeometry    loadStage = "geometry"
+	stageConstraints loadStage = "constraints"
 )
 
 type diagnosticCode string
@@ -54,6 +55,11 @@ const (
 	codeProfileBox          diagnosticCode = "profile.box"
 	codeProfileSizing       diagnosticCode = "profile.sizing"
 	codeProfileFlow         diagnosticCode = "profile.flow"
+	codeProfileFrameSizing  diagnosticCode = "profile.frame-sizing"
+	codeProfileSizeBounds   diagnosticCode = "profile.size-bounds"
+	codeConstraintsLoader   diagnosticCode = "constraints.loader"
+	codeConstraintsSystem   diagnosticCode = "constraints.system"
+	codeConstraintsMissing  diagnosticCode = "constraints.missing"
 	codeGeometryInvalid     diagnosticCode = "geometry.invalid"
 	codeGeometryResolve     diagnosticCode = "geometry.resolve"
 	codeGeometryContent     diagnosticCode = "geometry.content-dependent"

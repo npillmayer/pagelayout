@@ -1,6 +1,6 @@
 # Implementation plan: constrained page frames
 
-Status: FC-00 and FC-01 are complete. FC-02 onward remains planned; constrained
+Status: FC-00 through FC-02 are complete. FC-03 onward remains planned; constrained
 loading and pagination are not enabled.
 
 This plan implements the agreed scope in
@@ -63,9 +63,11 @@ cases, not prescribed as a general algorithm in advance.
 | `typography`, `khipu` | Reuse current preparation/trial/checkpoint APIs. No production change currently required. | Accepted prefixes and discretionary carry remain exact. |
 | `tytui` | No work required. | Experimental app compatibility does not drive this integration. |
 
-The direct `arithm` dependency and local replacement support FC-00's test-only
-Go constraint builders. Production template code does not import the solver yet.
-Do not add solver imports to content or the CSS core. If evidence requires another sibling change, isolate
+The direct `arithm` dependency and local replacement support private template
+constraint loading, snapshots and clone/rebind operations, plus the independent
+fixture builders. Public loading does not invoke the constraint lifecycle yet.
+No sibling API changes are required for FC-02. Do not add solver imports to
+content or the CSS core. If evidence requires another sibling change, isolate
 it in a named work package at its owning boundary and run that sibling's relevant
 regressions; do not bury it in page enumeration.
 
@@ -123,7 +125,7 @@ anchor validity; the composer performs those checks on the resolved rectangles.
 
 ## 4. Work packages and dependencies
 
-FC-00 and FC-01 are complete; the remaining rows are planned. Each package has a
+FC-00 through FC-02 are complete; the remaining rows are planned. Each package has a
 reviewable result and relevant tests; code is not exposed as supported until its
 publication boundary is complete.
 
@@ -131,7 +133,7 @@ publication boundary is complete.
 | --- | --- | --- |
 | FC-00 (complete) | Adopted contract, fixture inputs, independent expected results and fixed baseline. | Agreed review. |
 | FC-01 (complete) | Preferred geometry and reusable validation with unchanged fixed behavior. | FC-00. |
-| FC-02 | Private sizing metadata, loader lifecycle and isolated base systems. | FC-01. |
+| FC-02 (complete) | Private sizing metadata, loader lifecycle and isolated base systems. | FC-01. |
 | ARITHM-FC-01 | Optional read-only dependency-aware scalar query. | A demonstrated need from FC-00/FC-02. |
 | FC-03 | Public loading of valid constrained default catalogs. | FC-02; ARITHM-FC-01 only if selected. |
 | FC-04 | Content-independent per-attempt geometry resolution. | FC-03. |
@@ -205,27 +207,49 @@ Existing catalog, preview and fixed-pagination fixtures remain unchanged.
 **Exit satisfied:** fixed catalogs, previews and page-selection regressions pass.
 No loader, constrained catalog or pagination behavior is publicly enabled.
 
-### FC-02: sizing metadata and isolated constraint loading
+### FC-02: sizing metadata and isolated constraint loading — complete
 
-Add private bounds/sizing representations and the internal loader lifecycle.
-Use [checked lengths](../../w3c-dom/style/values.go), existing CSS inspection and
-original source identities. Inspect losing/nonmatching declarations and additional
-sheets too. Keep sizing directives separate from the submitted equation system.
+[Sizing adaptation](../template/sizing.go) retains the content-height directive
+and four optional receiving-content bounds as copied values, including explicit
+zero maxima. A private constrained profile reuses checked lengths, the existing
+declaration inspection and the original source identities. It audits losing and
+nonmatching declarations and added sheets, applies the normal cascade, and checks
+contradictory bounds and page/context restrictions. The public `Load` path still
+selects the fixed profile; bounds do not resize preferred geometry here.
 
-Provide the borrowed source/input view only during loading. Validate template
-frame coverage and solver ownership, clone the returned system, and rebind all
-frame handles into the direct clone. Keep the association map private and copied.
-Callbacks run sequentially within a load; sharing loader state across concurrent
-loads remains the caller's responsibility.
+The [borrowed input/source view](../template/constraint_input.go) implements the
+adopted accessors privately. Geometry and child lists are copies. Source handles
+refer to the original repaired collection, including storage wrappers and inert
+text, with no mutable DOM or style pointer exposed. HTML-ID lookup is exact and
+template-local; attribute lookup is ASCII case-insensitive and unnamespaced.
 
-Test nil session/result, forward references, callback errors, invalid maps,
-uninitialized solvers and wrong-solver boxes. Errors stop the session; `Finish`
-is not a cleanup hook. Preserve original causes. Require the loader to propagate
-every construction/submission error; cloning cannot repair a discarded error.
+The [internal lifecycle](../template/constraints.go) runs `BeginTemplate`, each
+source-ordered `LoadFrame`, and `Finish` sequentially. Errors win over returned
+values and stop subsequent callbacks; `Finish` is not cleanup. Nil contributions
+select fixed geometry, except that content-height directives require a system.
+Non-nil alignment-only systems remain explicit contributions.
 
-**Exit:** internal tests establish snapshot isolation, no retained source/callbacks,
-and correct error context. Keep public loading unchanged until FC-03 can resolve
-and validate every default before publication.
+Snapshotting checks exact frame coverage, distinct box associations and solver
+ownership through rebinding into a fresh direct clone. It rejects nil or
+uninitialized solvers, missing/extra entries, invalid boxes, aliases and foreign
+or ancestor handles with source-ordered diagnostics and preserved causes. The
+private base retains its own solver, association map and frame order. Each use
+clones and rebinds again; no defaults are added to the base, and no source view,
+loader, session or construction resolver is retained.
+
+[Lifecycle tests](../template/constraints_test.go) execute the FC-02 protocol
+fixtures and cover nil contributions, forward references, submission failures,
+map errors, source mutation, failed-then-successful clones and concurrent clones.
+Weak-reference tests prove release of source, callback and construction state.
+[Sizing tests](../template/sizing_test.go) and
+[source-view tests](../template/constraint_input_test.go) cover the checked profile,
+diagnostic context, original ancestry and copied inspection values.
+
+**Exit satisfied:** private loading, isolation and source/lifetime checks pass.
+Public loading remains unchanged until FC-03 resolves and validates every default
+before publication. Callers must still propagate every construction/submission
+error; cloning cannot repair a discarded error. Sharing mutable loader state
+across concurrent loads remains the caller's responsibility.
 
 ### ARITHM-FC-01: dependency-aware query, only if needed
 
@@ -467,6 +491,8 @@ stack for every local change. Add evidence with the change, not at the end.
   require their own focused regression plan and module guidance.
 
 No git commands are part of this plan; commits and pushes remain with the user.
-The recommended next task is FC-02. Run the compilation, preview and fixed-page
-regressions with `go test ./template ./pgtmpl .`. The FC-00 fixture subset remains
-available with `go test ./template . -run '^TestFC00' -count=1`.
+The recommended next task is FC-03. Run the private lifecycle, profile and lifetime
+checks with `go test ./template -run '^TestFC02' -count=1`, and their concurrency
+proof with `go test -race ./template -run '^TestFC02' -count=1`. Compilation,
+preview and fixed-page regressions use `go test ./template ./pgtmpl .`. The FC-00
+fixture subset remains available with `go test ./template . -run '^TestFC00' -count=1`.

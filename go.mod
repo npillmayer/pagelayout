@@ -30,7 +30,7 @@ require (
 )
 
 // Local replacements connect the sibling typesetting modules.
-// Arithm currently supports the frame-constraint contract tests only.
+// Arithm supplies private template constraint snapshots and clone/rebind support.
 replace github.com/npillmayer/arithm => ../arithm
 
 replace github.com/npillmayer/w3c-dom => ../w3c-dom

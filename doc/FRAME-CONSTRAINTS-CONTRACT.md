@@ -1,7 +1,8 @@
 # Frame constraints: FC-00 contract
 
-Status: adopted design. The declarations below specify the APIs to implement;
-FC-00 does not add them to production or enable constrained template loading.
+Status: adopted design. The public declarations below remain planned. Private
+source access, sizing adaptation and constraint loading are implemented and tested;
+constrained catalog publication and runtime resolution are not yet enabled.
 The [implementation plan](FRAME-CONSTRAINTS-PLAN.md) identifies the publication
 stages. The [review](FRAME-CONSTRAINTS-REVIEW.md), including the author's remarks,
 remains the rationale for the scope.

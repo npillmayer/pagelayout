@@ -24,6 +24,7 @@ type frameGeometry struct {
 	borderBox, contentBox   Rect
 	margin, padding, border Edges
 	paint                   boxPaint
+	sizing                  frameSizing
 }
 
 // compileTemplates accepts only validated, detached geometry inputs. The fixed
@@ -75,7 +76,7 @@ func resolvePreferredFrames(input []frameInput, viewport Rect) ([]frameGeometry,
 			id: frame.id, source: frame.source, flow: frame.flow,
 			borderBox: g.Frame, contentBox: g.Content,
 			margin: absoluteEdges(frame.constraints.Margin), padding: absoluteEdges(frame.constraints.Padding), border: absoluteEdges(frame.constraints.Border),
-			paint: frame.paint})
+			paint: frame.paint, sizing: frame.sizing})
 	}
 	return frames, ds
 }
@@ -114,22 +115,28 @@ func validateArrangement(viewport Rect, frames []frameGeometry) []diagnostic {
 func buildCatalog(geometries []templateGeometry) *Catalog {
 	out := &Catalog{byID: make(map[string]*compiledTemplate)}
 	for _, geometry := range geometries {
-		page := geometry.page
 		t := &compiledTemplate{id: geometry.id,
-			page:  PageInfo{Width: page.width, Height: page.height, Paint: publicPaint(page.paint), Source: publicSource(page.source)},
+			page:  geometry.page.info(),
 			flows: make(map[string][]int)}
 		for _, frame := range geometry.frames {
 			position := len(t.frames)
-			t.frames = append(t.frames, FrameInfo{
-				ID: FrameID(frame.id), Flow: frame.flow, BorderBox: frame.borderBox, ContentBox: frame.contentBox,
-				Margin: frame.margin, Padding: frame.padding, Border: frame.border,
-				Paint: publicPaint(frame.paint), Source: publicSource(frame.source)})
+			t.frames = append(t.frames, frame.info())
 			t.flows[frame.flow] = append(t.flows[frame.flow], position)
 		}
 		out.ids = append(out.ids, t.id)
 		out.byID[t.id] = t
 	}
 	return out
+}
+
+func (p pageInput) info() PageInfo {
+	return PageInfo{Width: p.width, Height: p.height, Paint: publicPaint(p.paint), Source: publicSource(p.source)}
+}
+
+func (f frameGeometry) info() FrameInfo {
+	return FrameInfo{ID: FrameID(f.id), Flow: f.flow, BorderBox: f.borderBox, ContentBox: f.contentBox,
+		Margin: f.margin, Padding: f.padding, Border: f.border,
+		Paint: publicPaint(f.paint), Source: publicSource(f.source)}
 }
 
 func geometryDiagnostic(source sourceRef, code diagnosticCode, message string, cause error) diagnostic {
