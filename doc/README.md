@@ -21,6 +21,11 @@
 - [Preparation, measurement and fitting](PREPARATION.md).
 - [Pagination, loss, outcomes and delivery](SHIPOUT.md).
 
+## Design reviews
+
+- [Frame constraints](FRAME-CONSTRAINTS-REVIEW.md): integration risks and a proposed
+  limited scope for flexible page-template geometry.
+
 ## Examples and expected output
 
 - [Template collections](../examples/README.md): simple and multi-frame designs,
