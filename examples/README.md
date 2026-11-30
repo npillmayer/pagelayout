@@ -1,8 +1,8 @@
 # Template collections
 
 These files are template collections for `pgtmpl` and the `template` loaders.
-Receiving frames are empty: content documents and their `flow-into` rules belong
-elsewhere. All frames are direct page children with `position:fixed`; dimensions
+Receiving frames are empty: content documents and their `flow-into` rules are
+separate inputs. All frames are direct page children with `position:fixed`; dimensions
 and insets are resolved against their containing page.
 
 ## Valid examples, from simple to more involved
@@ -28,6 +28,14 @@ frames on the next. This illustrates template geometry; it does not paginate or
 flow article content. The notes frame also demonstrates the difference between
 its content rectangle and its larger border rectangle. Toggle **Show frame
 borders** to distinguish the viewer's diagnostic outlines from authored paint.
+
+## Size frames to selected content
+
+The [constrained-page example](constraints/README.md) pairs a main/notes collection
+with a separate content document and a Go constraint loader. Run its executable
+Go example to paginate and paint with explicit fonts. It demonstrates how selected
+page geometry can differ from the collection's defaults. These inputs require
+the programmatic loader; `pgtmpl` does not instantiate it.
 
 ## Override a collection without editing it
 

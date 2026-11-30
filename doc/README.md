@@ -26,7 +26,7 @@
 - [Frame constraints review](FRAME-CONSTRAINTS-REVIEW.md): integration risks,
   agreed scope and open exploration work.
 - [Frame constraints implementation plan](FRAME-CONSTRAINTS-PLAN.md): staged work
-  packages, sibling-module boundaries, fixtures and acceptance criteria.
+  packages, supported-family completion evidence, sibling boundaries and open extensions.
 - [Frame constraints FC-00 contract](FRAME-CONSTRAINTS-CONTRACT.md): adopted loader,
   sizing, numeric and failure contracts with independent fixture expectations.
 
@@ -34,6 +34,10 @@
 
 - [Template collections](../examples/README.md): simple and multi-frame designs,
   CSS overrides and invalid inputs.
+- [Content-sized notes](../examples/constraints/README.md): a Go constraint loader,
+  separate collection/content files, explicit fonts and selected-page painting.
+- [Constrained pagination proofs](../testdata/frame-constraints/README.md): independent
+  arrangement references, real-font/lifetime checks and search-quality observations.
 - [Content documents](../content/testdata/README.md): ownership, source styles,
   decoded text ranges and diagnostics.
 - [Preparation inputs](../content/testdata/preparation/README.md): processed text,

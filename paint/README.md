@@ -59,6 +59,11 @@ returns any output error. It does not walk descendants. Use an explicit no-op
 for a decoration you do not draw. `Box` receives the selected source paint and
 effective fragment edges, plus the resolved page-local border rectangle.
 
+For constrained templates these are the selected page's rectangles. Do not look
+up default geometry in the catalog while painting. The
+[content-sized notes example](../examples/constraints/README.md) shows the frame
+callbacks after pagination and preparation closure.
+
 ## Consume paragraphs and enter atomic interiors
 
 Use `p.Info.ID` to identify the selected occurrence within `p.Fragment`, then

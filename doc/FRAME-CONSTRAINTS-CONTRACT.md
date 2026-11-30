@@ -313,7 +313,18 @@ this numeric operation. Unsupported pagination families remain root errors.
 - [Bounded pagination tests](../page_constraints_test.go) check public outcomes,
   exact retry/draining, mixed search and selected-only delivery;
   [paint tests](../paint/constraints_test.go) check selected numeric geometry.
-  Later families remain expectations for their named work packages.
+- [Real-font integration](../frame_constraints_realfont_test.go) checks the admitted
+  one-/two-main and transitive families with exact source coverage, split edges,
+  fresh/reused output, actual paint rectangles and release of execution services.
+- [Resolved fitting proofs](../frame_constraints_fit_proof_test.go) check real
+  ceiling-prefix coverage and exact continuations at unequal widths. Manual
+  discretionary carry and atomic interiors use resolved geometry directly through
+  fitting; constrained pagination still rejects those broader content families.
+- [Search-quality observations](../testdata/frame-constraints/search-quality.json)
+  pin comparisons with an independent exhaustive sequence walk at beam widths
+  8, 32 and 128, including cuts, repeated vectors and exhaustive non-fit.
+- [Client inputs and example](../examples/constraints/README.md) connect the
+  programmatic loader, HTML collection/content, explicit fonts and selected paint.
 
 The FC-05 [learning checkpoint](FRAME-CONSTRAINTS-PLAN.md#fc-05-establish-a-small-exploration-family--complete)
 records the supported main/notes family, finite ceiling, deterministic order,
@@ -322,6 +333,8 @@ it for one main receiver; FC-07 adds a second main receiver with exact width-awa
 continuations and independent chain evidence. Content-height sizing is opt-in per
 secondary frame. FC-08 supplies independent cross-channel evidence for two
 secondary channels, mixed marked/unmarked receivers, transitive activation and
-forced span stops between plain main paragraphs. Secondary receiver chains,
-broader content/receivers, pruning and real-font
-reuse/quality still need evidence; see its explicit scope and work-budget limits.
+forced span stops between plain main paragraphs. FC-09 supplies real-font,
+lifetime, search-quality and usage evidence for these supported families.
+Secondary receiver chains, broader content/receivers and local pruning remain
+open; see the plan's explicit scope and work-budget limits. Scoring and numerical
+limits remain working hypotheses.

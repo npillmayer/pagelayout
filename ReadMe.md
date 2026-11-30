@@ -59,6 +59,11 @@ channel. Mark each receiver that should size to its selected material with
 [template guide](template/README.md#supply-frame-relationships) for a Go constraint
 loader that pins the outer edges and places main above notes.
 
+The [constrained-page example](examples/constraints/README.md) loads a collection
+and content with explicit fonts, paginates them, then paints the selected page
+after closing preparation. It shows a 54px preferred notes receiver shrinking to
+29.30px while main grows; the catalog's defaults stay unchanged.
+
 Secondary branches contain one nonempty flat ASCII paragraph each. Owning links
 may appear in main or in another secondary branch, allowing transitive ownership.
 For example:
@@ -70,7 +75,8 @@ For example:
 </body>
 ```
 
-Content blocks must be static, with auto width and zero horizontal margins, padding
+All paragraph text in this dynamic profile must be ASCII. Content blocks must be
+static, with auto width and zero horizontal margins, padding
 and borders. Main has zero vertical edges; secondary roots may use nonnegative
 absolute vertical edges. Main may contain one root paragraph or a sequence of
 direct `<p>` children; use `margin:0` on those paragraphs. Forced `break-before`

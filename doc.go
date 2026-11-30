@@ -19,7 +19,7 @@
 // selects one complete current span; [Pagination.AdvanceSpan] enters the next span
 // from its exact drained state. States and register banks are persistent values,
 // so rejected alternatives cannot consume material from another branch.
-// Templates with content-height receivers use bounded main/notes enumeration;
+// Templates with content-height receivers use bounded main/secondary enumeration;
 // see [Pagination.PageAttempt] for its narrower content and receiver profile.
 // Selected [PageFrame] rectangles contain resolved geometry, while template
 // inspection keeps the collection's compiled default arrangement.

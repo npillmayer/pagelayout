@@ -71,6 +71,8 @@ func (f PageFrame) Fragments() []*content.FitFragment {
 
 // Frames returns copied receivers in catalog order, including unused frames.
 // Each receiver exposes independent handles to its frozen branch fragments.
+// For content-height templates these are the selected resolved rectangles;
+// rendering must not substitute the catalog's default geometry.
 func (p *Page) Frames() []PageFrame {
 	if p == nil {
 		return nil
@@ -90,7 +92,7 @@ func (p *Page) Frames() []PageFrame {
 // secondary receiver must opt in to content-height sizing. Ownership may be
 // transitive. Receivers keep fixed widths and main follows source order.
 // Secondary branches are nonempty flat ASCII paragraphs; main may also be a
-// sequence of direct P paragraphs with forced span breaks. Content blocks are
+// sequence of direct ASCII P paragraphs with forced span breaks. Content blocks are
 // static and auto-width with zero horizontal edges; main has zero vertical edges,
 // while secondary roots admit nonnegative absolute vertical edges. Other dynamic
 // families return Unsupported before fitting. Selected pages retain resolved

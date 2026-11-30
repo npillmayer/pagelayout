@@ -36,6 +36,13 @@ codes when available. CSS line/column values refer to CSS text, not HTML file
 lines. The heading shows the input path; diagnostic source names are relative
 to its containing directory.
 
+Collections requiring a Go `ConstraintLoader` must be loaded through the
+[template API](../template/README.md#supply-frame-relationships). These commands
+cannot instantiate an application loader; a `data-frame-sizing="content-height"`
+directive without one reports `constraints.missing`. Use the
+[constrained-page example](../examples/constraints/README.md) to load and paginate
+such a collection programmatically.
+
 ## Preview frames in a browser
 
 ```sh

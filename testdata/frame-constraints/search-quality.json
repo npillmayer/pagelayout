@@ -1,0 +1,430 @@
+[
+  {
+    "Case": "repeated-main-notes",
+    "Width": 8,
+    "Attempts": 90,
+    "LocalAlternatives": 288,
+    "PeakFrontier": 8,
+    "PeakPending": 36,
+    "PeakRetained": 42,
+    "RepeatedVectors": 40,
+    "SafeCuts": 0,
+    "WidthCuts": 28,
+    "Complete": true,
+    "Loss": 3,
+    "Sequence": [
+      "t0",
+      "t0",
+      "t0"
+    ],
+    "Work": {
+      "Explore": 474,
+      "Fit": 192,
+      "Measure": 0,
+      "Paragraph": 192,
+      "Alternatives": 516,
+      "Compose": 480,
+      "Geometry": 96
+    }
+  },
+  {
+    "Case": "repeated-main-notes",
+    "Width": 32,
+    "Attempts": 234,
+    "LocalAlternatives": 576,
+    "PeakFrontier": 32,
+    "PeakPending": 36,
+    "PeakRetained": 42,
+    "RepeatedVectors": 40,
+    "SafeCuts": 0,
+    "WidthCuts": 4,
+    "Complete": true,
+    "Loss": 3,
+    "Sequence": [
+      "t0",
+      "t0",
+      "t0"
+    ],
+    "Work": {
+      "Explore": 1050,
+      "Fit": 480,
+      "Measure": 0,
+      "Paragraph": 480,
+      "Alternatives": 804,
+      "Compose": 1056,
+      "Geometry": 240
+    }
+  },
+  {
+    "Case": "repeated-main-notes",
+    "Width": 128,
+    "Attempts": 258,
+    "LocalAlternatives": 624,
+    "PeakFrontier": 36,
+    "PeakPending": 36,
+    "PeakRetained": 42,
+    "RepeatedVectors": 40,
+    "SafeCuts": 0,
+    "WidthCuts": 0,
+    "Complete": true,
+    "Loss": 3,
+    "Sequence": [
+      "t0",
+      "t0",
+      "t0"
+    ],
+    "Work": {
+      "Explore": 1146,
+      "Fit": 528,
+      "Measure": 0,
+      "Paragraph": 528,
+      "Alternatives": 852,
+      "Compose": 1152,
+      "Geometry": 264
+    }
+  },
+  {
+    "Case": "repeated-main-notes",
+    "Width": 0,
+    "Attempts": 258,
+    "LocalAlternatives": 624,
+    "PeakFrontier": 0,
+    "PeakPending": 0,
+    "PeakRetained": 0,
+    "RepeatedVectors": 0,
+    "SafeCuts": 0,
+    "WidthCuts": 0,
+    "Complete": true,
+    "Loss": 3,
+    "Sequence": [
+      "t0",
+      "t0",
+      "t0"
+    ],
+    "Work": {
+      "Explore": 1146,
+      "Fit": 528,
+      "Measure": 0,
+      "Paragraph": 528,
+      "Alternatives": 852,
+      "Compose": 1152,
+      "Geometry": 264
+    }
+  },
+  {
+    "Case": "transitive-main-chain",
+    "Width": 8,
+    "Attempts": 52,
+    "LocalAlternatives": 880,
+    "PeakFrontier": 8,
+    "PeakPending": 16,
+    "PeakRetained": 20,
+    "RepeatedVectors": 18,
+    "SafeCuts": 0,
+    "WidthCuts": 8,
+    "Complete": true,
+    "Loss": 3,
+    "Sequence": [
+      "t0",
+      "t0",
+      "t0"
+    ],
+    "Work": {
+      "Explore": 1488,
+      "Fit": 728,
+      "Measure": 0,
+      "Paragraph": 728,
+      "Alternatives": 2816,
+      "Compose": 2280,
+      "Geometry": 132
+    }
+  },
+  {
+    "Case": "transitive-main-chain",
+    "Width": 32,
+    "Attempts": 84,
+    "LocalAlternatives": 976,
+    "PeakFrontier": 16,
+    "PeakPending": 16,
+    "PeakRetained": 20,
+    "RepeatedVectors": 18,
+    "SafeCuts": 0,
+    "WidthCuts": 0,
+    "Complete": true,
+    "Loss": 3,
+    "Sequence": [
+      "t0",
+      "t0",
+      "t0"
+    ],
+    "Work": {
+      "Explore": 1776,
+      "Fit": 856,
+      "Measure": 0,
+      "Paragraph": 856,
+      "Alternatives": 2944,
+      "Compose": 2600,
+      "Geometry": 164
+    }
+  },
+  {
+    "Case": "transitive-main-chain",
+    "Width": 128,
+    "Attempts": 84,
+    "LocalAlternatives": 976,
+    "PeakFrontier": 16,
+    "PeakPending": 16,
+    "PeakRetained": 20,
+    "RepeatedVectors": 18,
+    "SafeCuts": 0,
+    "WidthCuts": 0,
+    "Complete": true,
+    "Loss": 3,
+    "Sequence": [
+      "t0",
+      "t0",
+      "t0"
+    ],
+    "Work": {
+      "Explore": 1776,
+      "Fit": 856,
+      "Measure": 0,
+      "Paragraph": 856,
+      "Alternatives": 2944,
+      "Compose": 2600,
+      "Geometry": 164
+    }
+  },
+  {
+    "Case": "transitive-main-chain",
+    "Width": 0,
+    "Attempts": 84,
+    "LocalAlternatives": 976,
+    "PeakFrontier": 0,
+    "PeakPending": 0,
+    "PeakRetained": 0,
+    "RepeatedVectors": 0,
+    "SafeCuts": 0,
+    "WidthCuts": 0,
+    "Complete": true,
+    "Loss": 3,
+    "Sequence": [
+      "t0",
+      "t0",
+      "t0"
+    ],
+    "Work": {
+      "Explore": 1776,
+      "Fit": 856,
+      "Measure": 0,
+      "Paragraph": 856,
+      "Alternatives": 2944,
+      "Compose": 2600,
+      "Geometry": 164
+    }
+  },
+  {
+    "Case": "strict-bound",
+    "Width": 8,
+    "Attempts": 12,
+    "LocalAlternatives": 63,
+    "PeakFrontier": 3,
+    "PeakPending": 3,
+    "PeakRetained": 5,
+    "RepeatedVectors": 1,
+    "SafeCuts": 1,
+    "WidthCuts": 0,
+    "Complete": true,
+    "Loss": 2,
+    "Sequence": [
+      "t0",
+      "t1"
+    ],
+    "Work": {
+      "Explore": 90,
+      "Fit": 30,
+      "Measure": 0,
+      "Paragraph": 30,
+      "Alternatives": 120,
+      "Compose": 93,
+      "Geometry": 15
+    }
+  },
+  {
+    "Case": "strict-bound",
+    "Width": 32,
+    "Attempts": 12,
+    "LocalAlternatives": 63,
+    "PeakFrontier": 3,
+    "PeakPending": 3,
+    "PeakRetained": 5,
+    "RepeatedVectors": 1,
+    "SafeCuts": 1,
+    "WidthCuts": 0,
+    "Complete": true,
+    "Loss": 2,
+    "Sequence": [
+      "t0",
+      "t1"
+    ],
+    "Work": {
+      "Explore": 90,
+      "Fit": 30,
+      "Measure": 0,
+      "Paragraph": 30,
+      "Alternatives": 120,
+      "Compose": 93,
+      "Geometry": 15
+    }
+  },
+  {
+    "Case": "strict-bound",
+    "Width": 128,
+    "Attempts": 12,
+    "LocalAlternatives": 63,
+    "PeakFrontier": 3,
+    "PeakPending": 3,
+    "PeakRetained": 5,
+    "RepeatedVectors": 1,
+    "SafeCuts": 1,
+    "WidthCuts": 0,
+    "Complete": true,
+    "Loss": 2,
+    "Sequence": [
+      "t0",
+      "t1"
+    ],
+    "Work": {
+      "Explore": 90,
+      "Fit": 30,
+      "Measure": 0,
+      "Paragraph": 30,
+      "Alternatives": 120,
+      "Compose": 93,
+      "Geometry": 15
+    }
+  },
+  {
+    "Case": "strict-bound",
+    "Width": 0,
+    "Attempts": 18,
+    "LocalAlternatives": 80,
+    "PeakFrontier": 0,
+    "PeakPending": 0,
+    "PeakRetained": 0,
+    "RepeatedVectors": 0,
+    "SafeCuts": 0,
+    "WidthCuts": 0,
+    "Complete": true,
+    "Loss": 2,
+    "Sequence": [
+      "t0",
+      "t1"
+    ],
+    "Work": {
+      "Explore": 119,
+      "Fit": 42,
+      "Measure": 0,
+      "Paragraph": 42,
+      "Alternatives": 144,
+      "Compose": 122,
+      "Geometry": 21
+    }
+  },
+  {
+    "Case": "exhausted-nonfit",
+    "Width": 8,
+    "Attempts": 2,
+    "LocalAlternatives": 4,
+    "PeakFrontier": 1,
+    "PeakPending": 0,
+    "PeakRetained": 1,
+    "RepeatedVectors": 0,
+    "SafeCuts": 0,
+    "WidthCuts": 0,
+    "Complete": false,
+    "Loss": 0,
+    "Sequence": null,
+    "Work": {
+      "Explore": 10,
+      "Fit": 8,
+      "Measure": 0,
+      "Paragraph": 8,
+      "Alternatives": 44,
+      "Compose": 12,
+      "Geometry": 4
+    }
+  },
+  {
+    "Case": "exhausted-nonfit",
+    "Width": 32,
+    "Attempts": 2,
+    "LocalAlternatives": 4,
+    "PeakFrontier": 1,
+    "PeakPending": 0,
+    "PeakRetained": 1,
+    "RepeatedVectors": 0,
+    "SafeCuts": 0,
+    "WidthCuts": 0,
+    "Complete": false,
+    "Loss": 0,
+    "Sequence": null,
+    "Work": {
+      "Explore": 10,
+      "Fit": 8,
+      "Measure": 0,
+      "Paragraph": 8,
+      "Alternatives": 44,
+      "Compose": 12,
+      "Geometry": 4
+    }
+  },
+  {
+    "Case": "exhausted-nonfit",
+    "Width": 128,
+    "Attempts": 2,
+    "LocalAlternatives": 4,
+    "PeakFrontier": 1,
+    "PeakPending": 0,
+    "PeakRetained": 1,
+    "RepeatedVectors": 0,
+    "SafeCuts": 0,
+    "WidthCuts": 0,
+    "Complete": false,
+    "Loss": 0,
+    "Sequence": null,
+    "Work": {
+      "Explore": 10,
+      "Fit": 8,
+      "Measure": 0,
+      "Paragraph": 8,
+      "Alternatives": 44,
+      "Compose": 12,
+      "Geometry": 4
+    }
+  },
+  {
+    "Case": "exhausted-nonfit",
+    "Width": 0,
+    "Attempts": 2,
+    "LocalAlternatives": 4,
+    "PeakFrontier": 0,
+    "PeakPending": 0,
+    "PeakRetained": 0,
+    "RepeatedVectors": 0,
+    "SafeCuts": 0,
+    "WidthCuts": 0,
+    "Complete": false,
+    "Loss": 0,
+    "Sequence": null,
+    "Work": {
+      "Explore": 10,
+      "Fit": 8,
+      "Measure": 0,
+      "Paragraph": 8,
+      "Alternatives": 44,
+      "Compose": 12,
+      "Geometry": 4
+    }
+  }
+]

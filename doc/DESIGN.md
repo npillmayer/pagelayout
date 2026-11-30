@@ -11,7 +11,7 @@ supplies geometry, never a replacement CSS ancestry.
 
 | Package or module | Responsibility |
 | --- | --- |
-| `pagelayout/template` | Inspect and validate collections; compile immutable page/frame geometry, paint and channel bindings. |
+| `pagelayout/template` | Inspect and validate collections; compile immutable page/frame defaults, paint and channel bindings; resolve explicit height requirements on private constraint clones. |
 | `pagelayout/content` | Style the original content document, validate its profile, partition and normalize boxes, retain source mappings, and mediate preparation and fitting access. |
 | `pagelayout/preparation/typography` | Adapt explicit typography services to preparation, intrinsic measurement, whole-tree layout and resumable fitting. |
 | `pagelayout` | Validate ownership and forced breaks; construct pages, search template sequences, transition spans and deliver selected output. |
@@ -20,6 +20,7 @@ supplies geometry, never a replacement CSS ancestry.
 | `w3c-dom` | HTML/CSS inspection and cascade, checked values, source text styles and semantics. |
 | `css-box-layout` | Box normalization and provenance, persistent generic registers, used values, geometry, structural fitting and fragment edges. |
 | `typography` and `khipu` | Font-independent service protocols, reusable paragraphs, line breaking, discretionary continuations and frozen paragraph output. |
+| `arithm` | Linear equations, checked expression queries and isolated solver/box cloning for template constraints. |
 | Caller | Font discovery and concrete font/shaping adapters, service lifetime, template eligibility, rendering and export. |
 
 ![Package boundaries](diagrams/design-packages.svg)
@@ -35,7 +36,7 @@ CSS parsing, shaping or line breaking here.
 
 | Value | Meaning and lifetime |
 | --- | --- |
-| Template catalog | Fully sized immutable page/frame values, in source order. Selection performs no styling or geometry work. |
+| Template catalog | Immutable page/frame defaults in source order, with sizing metadata and optional private equations. Lookup performs no styling or geometry work; explicit height resolution clones the base. |
 | Content document | Immutable source metadata and private unsized normalized trees. Qualified `content.Box` handles retain their source snapshot. |
 | Register bank | Persistent queues of `content.Box`, main first and secondary channels in first-occurrence order. Each queue retains authoring order. |
 | Prepared snapshot | Copied group input and opaque source/preparation identity. Register payloads remain unchanged. |
@@ -55,6 +56,10 @@ Immutable output may share immutable source data and borrowed font resources.
 It retains no preparation session, mutable trial or discovery factory. Closing a
 session prevents further execution without invalidating frozen output; the
 caller keeps borrowed rendering resources valid for as long as needed.
+Frozen pages also retain no template catalog, solver base, loading source view or
+loader. Exact successor states and selected sequences intentionally retain the
+context and checkpoints needed for resumption; retaining only their `Page` values
+allows that execution state to be released.
 
 `content.SelectedBox` exposes structural children, selected container decoration
 and paragraph occurrences. It preserves the existing horizontal output from
@@ -76,6 +81,12 @@ Template frames are direct fixed-position children of a page DIV. The page is
 their viewport. Fixed geometry is compiled before any content fitting. Border
 and receiving rectangles, paint and source identities are values in the catalog.
 The [template reference](TEMPLATE-LOADING.md) defines the accepted profile.
+
+A caller-supplied constraint loader can replace the fixed arrangement with
+border-box equations. Loading fixes horizontal geometry and resolves valid
+defaults. During pagination, marked secondary frames supply their selected
+occupied heights; the template resolver returns independent numeric rectangles.
+The immutable catalog's defaults do not change, and no content is restyled.
 
 Content is styled once in its original HTML ancestry. Non-nested named block
 branches are extracted before normalization. Residual content is the sole `main`
@@ -99,6 +110,21 @@ best admissible arrangement using current-page loss. Its frames are visited in
 channel-chain order. Exact opaque checkpoints carry unfinished material between
 frames, including frames of different widths. Summed frame heights are not a
 substitute for fitting each receiver.
+
+Constrained content-height pagination admits one or two main receivers and up to
+two secondary channels, each with one receiver. Sizing is opt-in per secondary
+frame. The bounded enumerator explores FIFO prefixes at fixed widths, resolves
+the complete marked-height vector, refits main at the resulting geometry, and
+checks composition and factual transitive activation before selecting a page.
+It accepts flat nonempty ASCII paragraphs, with a sequence of zero-edge direct
+main paragraphs also permitted. Atomics, soft hyphens, additional receiver chains
+and broader block structures remain outside this dynamic profile; fixed-template
+pagination retains its wider content support. The
+[constraint contract](FRAME-CONSTRAINTS-CONTRACT.md) and
+[evidence](FRAME-CONSTRAINTS-PLAN.md#fc-09-integration-proofs-examples-and-documentation--complete)
+define the geometry boundary and supported families. The
+[client example](../examples/constraints/README.md) shows default and selected
+rectangles, explicit fonts and paint after preparation closure.
 
 A **Pagination search** explores sequences of these locally selected pages for
 one **pagespan**. Forced page breaks delimit spans. Explicit owning links activate

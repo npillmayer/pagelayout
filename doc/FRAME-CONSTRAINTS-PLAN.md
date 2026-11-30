@@ -1,13 +1,14 @@
 # Implementation plan: constrained page frames
 
-Status: FC-00 through FC-06, FC-07's two-main/one-notes milestone and FC-08's
-bounded cross-channel milestone are complete.
+Status: FC-00 through FC-06, FC-07's two-main/one-notes milestone, FC-08's
+bounded cross-channel milestone and FC-09's supported-family proofs are complete.
 ARITHM-FC-01 is supplied by `polyn.Expr.Evaluate`. Constrained default catalogs are
 publicly loadable and inspectable; explicit per-attempt height requirements resolve
 independently.
 Bounded main/secondary pagination is integrated with `PageAttempt`, search and delivery.
 Its independent exhaustive comparison remains executable. Broader content and
-receiver families remain unsupported; real-font quality/lifetime proofs remain FC-09.
+receiver families remain unsupported. FC-09 supplies real-font, lifetime, search
+and client-usage evidence without widening the dynamic content profile.
 FC-07 and FC-08 have independent exhaustive references. FC-08 admits up to two
 secondary channels, transitive activation and plain main paragraphs with span
 breaks. Further receiver and content families remain open.
@@ -140,8 +141,8 @@ anchor validity; the composer performs those checks on the resolved rectangles.
 
 ## 4. Work packages and dependencies
 
-FC-00 through FC-06 and the bounded FC-07/FC-08 milestones are complete;
-ARITHM-FC-01 is supplied by `arithm`. Further families and FC-09 remain planned.
+FC-00 through FC-06, the bounded FC-07/FC-08 milestones and FC-09 are complete;
+ARITHM-FC-01 is supplied by `arithm`. Further families remain open.
 Each package has a reviewable result and relevant tests; code is not exposed as supported until its publication boundary
 is complete.
 
@@ -157,7 +158,7 @@ is complete.
 | FC-06 (complete) | Supported main/notes `PageAttempt` with frozen resolved geometry. | FC-05. |
 | FC-07 (initial milestone complete) | Two main receivers and one content-height notes receiver with exact chain exploration and independent exhaustive evidence; further chains remain open. | FC-06 and the independent completeness checkpoint below. |
 | FC-08 (bounded milestone complete) | Up to two secondary channels, opt-in sizing, transitive activation and exact span draining. | FC-07 and separate exploration evidence. |
-| FC-09 | Real-font, lifetime, search and client-usage proofs. | FC-06 for the first release; extend after FC-07/FC-08. |
+| FC-09 (supported-family complete) | Real-font, lifetime, search and client-usage proofs. | Supported FC-06/FC-07/FC-08 families. |
 
 FC-03 is the first loading-only milestone. FC-06 plus the applicable FC-09 proofs
 is a usable main/notes release; it need not wait for broader exploration.
@@ -588,7 +589,7 @@ notes drain and after terminal exhaustion. FC-08 admits multiple spans separated
 by forced breaks between plain main paragraphs; arbitrary block structures remain
 unsupported. Beyond the bounded FC-07/FC-08 extensions, further receiver chains,
 atomics, nested groups, empty source paragraphs, non-ASCII text and wider content
-edges need separate evidence before admission. FC-09 still owns
+edges need separate evidence before admission. FC-09 supplies
 real-font reuse, quality and extended lifetime proofs. The CLI has no Go constraint
 loader; its viewer remains a default template snapshot. Scoring and numeric caps
 remain working hypotheses, unchanged by this integration.
@@ -768,8 +769,8 @@ The [protocol checks](../frame_chain_protocol_test.go) compare actual fitter pat
 under the conservative ceilings with 48 smaller height/width combinations. Tagged
 alternatives at equal endpoints keep distinct continuation behavior; one can be
 unusable in the second receiver while the other succeeds. Equal viable choices
-retain stable provider order. These are synthetic fitting proofs; real-font
-quality and reuse proofs remain FC-09 work. Custom fitting services must honor
+retain stable provider order. FC-09 additionally checks real-font ceiling prefixes,
+their unequal-width continuations and fresh/reused output. Custom fitting services must honor
 complete prefix enumeration and the height-ceiling contract.
 
 Chain visitation is recursive in source order. Each additional provisional frame
@@ -950,39 +951,82 @@ receiver with spare space, proving it is not implicitly shrunk to content.
 
 **Remaining extensions:** more than two secondary channels, secondary receiver
 chains, broader content and more efficient exploration need separate evidence.
-FC-09 retains real-font quality/reuse, extended lifetime and search-quality proofs.
+FC-09 supplies real-font quality/reuse, extended lifetime and search-quality proofs.
 
-### FC-09: integration proofs, examples and documentation
+### FC-09: integration proofs, examples and documentation — complete
 
-Run this package for the first FC-06 milestone and extend its cases as FC-07/FC-08
-become supported. Use existing pinned sibling font fixtures and explicit adapters;
-do not depend on installed fonts, font discovery or the network.
+**Supported-family complete.** The proofs use the pinned sibling fixture
+`opentype/testdata/fonts/GentiumPlus-R.ttf` with SHA-256
+`fa09788adcc651d77eba7d96f8cc3a600d6484c58e3b4ff79c2b2464dbfea6f8`
+and explicit shaping/rendering adapters. No installed fonts, discovery service or
+network resource is used. No sibling production API changes are required.
 
-Prove source conservation, real owning-anchor coverage, manual discretionary
-carry, continued decorations, atomic interiors and final physical fit as heights
-change. Compare reused output with fresh fitting before enabling an optimization;
-logical positions alone do not establish reusable continuation identity.
+The [real-font integration](../frame_constraints_realfont_test.go) exercises one
+main receiver, two unequal-width main receivers, and two main receivers with
+notes-to-figures transitive ownership. Each document produces four pages with
+conserved source intervals, actual ligature coverage for an owning link, exactly
+one placement of each owner event, split note decorations and final physical fit.
+Target-first source/receiver order does not invent or suppress activation.
+Competing successful and failed attempts leave the input and defaults unchanged.
+An independent fresh preparation produces identical selected rectangles,
+fragment geometry and glyph-outline proofs. The admitted `hyphens:none` examples
+perform no additional shaping after preparation; no new fit-choice cache or
+continuation-equivalence rule is introduced.
 
-Lifetime proofs distinguish intentionally retained resumption state from frozen
-output. Releasing catalogs, paginator/session and rejected alternatives must not
-leave solver bases, clones, loaders or source views retained solely by selected
-pages. Frozen output remains paintable with borrowed fonts still valid.
+The [fitting boundary proofs](../frame_constraints_fit_proof_test.go) match twelve
+real low-height prefixes against their ceiling alternatives and resume the exact
+returned checkpoints at unequal widths in both directions. Manual discretionary
+carry and percentage-width atomic interiors are checked with `ResolveHeights`
+geometry through the fitting API: source and owner events are conserved, consumed
+interiors stay frozen, suffix interiors rebind, accepted discretionary work is
+reused, and fresh preparations agree. **These are boundary proofs, not admission
+to dynamic pagination.** Soft hyphens and atomics still return `Unsupported`
+before its fitting backend is called. Broader content requires its own bounded
+enumeration/completeness evidence.
 
-Extend existing search-quality cases with tiny constrained-page families,
-preserving current beam/tie/lower-bound behavior. Check actual rectangles passed
-to paint and selected-only delivery, not merely catalog inspection.
+Lifetime checks retain only frozen pages and numeric/output records, then release
+catalog handles, loader/construction state, preparation handles, shaping services,
+paginator and unselected page payloads. Pages still paint after session closure
+and garbage collection, with borrowed fonts valid. The
+[template ownership proof](../template/constraint_lifetime_test.go) separately
+checks private base/solver, compiled template, construction boxes and original
+loading source views while accepted and rejected numeric results survive.
+Existing clone-isolation and detached-rejection proofs cover independent trials.
+Exact resumption states intentionally retain their context and checkpoints;
+immutable content snapshots retained by selected boxes are not leaks.
 
-Provide a client example with a small Go constraint loader, HTML collection and
-content. Explain preferred defaults versus per-page geometry. Update package
-usage guides, godoc and the relevant template/pagination design documents with
-supported behavior and limits. A programmatic loader is sufficient for the first
-release: do not claim `pgtmpl` can instantiate arbitrary client loaders. If a
-standard CLI-selectable notation is later chosen, wire it into load/find/serve
-separately; the existing preview renderer can already consume numeric defaults.
+The [search comparisons](../frame_constraints_search_test.go) use actual dynamic
+page attempts and an independent exhaustive sequence walk without beam pruning
+or merging. Local winners are the already independently checked FC-05/07/08
+contract. Beam widths 8, 32 and 128 match the reference loss and sequence in all
+four tiny families. [Pinned observations](../testdata/frame-constraints/search-quality.json)
+record attempts, assessed local alternatives, fitting/composition/resolution work,
+retained paths, repeated vectors and cuts; ordinary tests never regenerate them.
 
-**Exit:** the supported milestone has deterministic and real-font evidence,
-client-visible examples, and documentation that does not imply the broader
-unimplemented exploration or a new global optimization policy.
+| Family | Reference result | Attempts at widths 8 / 32 / 128 / exhaustive |
+| --- | --- | --- |
+| Repeated main/notes | `t0,t0,t0`, loss 3 | 90 / 234 / 258 / 258 |
+| Transitive main chain | `t0,t0,t0`, loss 3 | 52 / 84 / 84 / 84 |
+| Strict lower bound | `t0,t1`, loss 2 | 12 / 12 / 12 / 18 |
+| Exhaustive non-fit | No completion | 2 / 2 / 2 / 2 |
+
+The repeated-family case reports 28 beam cuts at width 8 and four at width 32;
+the transitive case reports eight at width 8. The strict-bound case makes one
+safe cut and keeps the catalog-order winner among equal-cost completions. These
+small cases are evidence, not a general optimality claim for a truncated beam.
+The existing search-quality fixtures continue to demonstrate quality loss from
+truncation. Default beam width, tie rules, scoring and work limits are unchanged;
+scoring and numerical limits remain working hypotheses.
+
+The [client example](../examples/constraints/README.md) includes a Go loader, HTML
+collection and content, explicit font setup, complete pagination and paint after
+preparation closes. Notes shrink from the 54px default to 29.30px; main grows
+from 124px to 148.70px while the 2px notes border stays intact. Actual paint
+callbacks receive selected rectangles and translated glyph origins. Catalog
+inspection remains unchanged. Package usage guides, godoc and the template and
+pagination design references describe the supported scope. `pgtmpl` cannot
+instantiate arbitrary Go loaders; a standard CLI-selectable notation remains a
+separate decision.
 
 ## 5. Required fixture families
 
@@ -1032,10 +1076,9 @@ stack for every local change. Add evidence with the change, not at the end.
   plan, module guidance and relevant vet/race checks.
 
 No git commands are part of this plan; commits and pushes remain with the user.
-The bounded FC-07/FC-08 milestones are complete. Further receiver or cross-channel
+The bounded FC-07/FC-08 milestones and FC-09 proofs are complete. Further receiver or cross-channel
 families need their own bounded exploration evidence.
-FC-09 proofs can also be developed for the supported main/notes family. Loading
-and fixed-pagination checks use `go test ./template ./pgtmpl .`; loading and
+Loading and fixed-pagination checks use `go test ./template ./pgtmpl .`; loading and
 runtime regressions use
 `go test ./template . -run '^TestFC0[34]' -count=1`. Lifecycle and concurrent-clone
 proofs use `go test -race ./template -run '^TestFC0[234]' -count=1`. The independent
@@ -1043,6 +1086,9 @@ FC-00 numeric and fixed-pagination subset remains
 `go test ./template . -run '^TestFC00' -count=1`.
 
 Exploration and public integration evidence runs with
-`go test . ./paint -run '^TestFC0[5678]' -count=1` and
-`go test -race . ./paint -run '^TestFC0[5678]' -count=1`. Ordinary tests never rewrite the
+`go test . ./template ./paint -run '^TestFC0[56789]' -count=1` and
+`go test -race . ./template ./paint -run '^TestFC0[56789]' -count=1`. Ordinary tests never rewrite the
 independent expectations or pinned work counts.
+
+Run the client example with
+`go test . -run '^ExampleNewPagination_constrainedFrames$' -v`.

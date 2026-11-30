@@ -150,9 +150,17 @@ validated default. `Template.ResolveHeights` accepts one occupied-content height
 per declared receiver and returns detached resolved geometry or a structured
 rejection. Input, cancellation, system and numeric errors publish no geometry.
 It uses independent clones, enforces every target and preserves defaults. See
-the [usage guide](../template/README.md#resolve-selected-heights). Root pagination
-still rejects declared content-height templates before fitting; dynamic content
-placement is a separate integration.
+the [usage guide](../template/README.md#resolve-selected-heights).
+
+Root pagination uses this operation for its bounded main/secondary family: one
+or two main receivers, up to two secondary channels with one receiver each, and
+content-height sizing opted into per secondary frame. Its flat ASCII content
+profile is narrower than this numeric API. The paginator supplies the complete
+marked-height vector, checks actual composed fit and factual activation, and
+freezes the selected rectangles into `Page.Frames()`. Painting uses those values;
+`Template.Frames()` remains the validated default arrangement. See the
+[end-to-end example](../examples/constraints/README.md). Arbitrary Go loaders are
+not selectable from `pgtmpl`.
 
 ## Publication and diagnostics
 
@@ -177,6 +185,10 @@ geometry, bounds/overlap tolerance, close failures and catalog lifetime. The
 [constraint loader example](../template/constraints_example_test.go) and public
 loading tests cover equations, sizing, wrappers, numerical failures, concurrent
 base clones and independence from source and construction state.
+The [detached geometry lifetime proof](../template/constraint_lifetime_test.go)
+keeps accepted and rejected results while releasing the private base and all
+loading views. The [real-font pagination proof](../frame_constraints_realfont_test.go)
+checks selected geometry through actual paint callbacks after execution closes.
 
 ```sh
 go test ./template -run '^Example' -v

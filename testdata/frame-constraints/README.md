@@ -148,3 +148,67 @@ two secondary channels remain unsupported.
 go test . -run '^TestFC08' -count=1
 go test -race . -run '^TestFC08' -count=1
 ```
+
+## Real fonts, frozen output and search quality
+
+The [real-font proofs](../../frame_constraints_realfont_test.go) use the explicit
+GentiumPlus fixture at `../opentype/testdata/fonts/GentiumPlus-R.ttf`, checked
+against SHA-256 `fa09788adcc651d77eba7d96f8cc3a600d6484c58e3b4ff79c2b2464dbfea6f8`.
+No installed fonts or network access are needed. Cases cover one main receiver,
+two unequal main receivers, and two main receivers with transitive notes/figures.
+Each yields four pages with conserved source coverage, real ligature ownership,
+split note edges, unchanged defaults and selected geometry passed to paint.
+Fresh preparation and reused preparation after competing/failed attempts produce
+identical glyph outlines and geometry without additional base shaping.
+
+Weak-reference checks retain frozen pages after session closure and release
+execution, construction systems, loaders and unselected output. The
+[template checks](../../template/constraint_lifetime_test.go) separately release
+private solver bases, compiled templates and original source views while accepted
+and rejected geometry values survive. Frozen boxes may retain immutable content
+source data; exact resumption state intentionally retains context/checkpoints.
+
+The [fitting boundary cases](../../frame_constraints_fit_proof_test.go) compare
+twelve real ceiling prefixes and their exact unequal-width continuations.
+Manual discretionary carry and percentage-width atomics use explicitly resolved
+receiver geometry through the fitting API. Those two content types still fail
+constrained pagination before backend fitting; these checks do not broaden its
+admitted ASCII/flat-paragraph profile.
+
+[search-quality.json](search-quality.json) pins observations from the
+[constrained search checks](../../frame_constraints_search_test.go). Width 0
+denotes an independent exhaustive sequence walk with no beam, pruning or merging.
+Widths 8, 32 and 128 use the production scheduler and are cross-checked through
+the public search API. Local winners follow the arrangement contract checked by
+the independent scalar references above.
+
+- `repeated-main-notes`: six identical 40px pages, seven main bytes and one note
+  byte. All widths choose `t0,t0,t0` with loss 3. Widths 8 and 32 make 28 and four
+  cuts respectively, and repeated position vectors remain independent paths.
+- `transitive-main-chain`: four identical 40px pages, 50px/100px main columns and
+  two 50px secondary receivers. Thirteen main bytes own two note bytes that own
+  two figure bytes. All widths choose `t0,t0,t0`, loss 3; width 8 makes eight cuts.
+- `strict-bound`: 30px, 60px and 60px pages. The catalog-order winner is `t0,t1`,
+  loss 2. One safe cut reduces attempts from 18 to 12 without pruning tied paths.
+- `exhausted-nonfit`: two 15px pages, each with a 10px minimum notes receiver.
+  No main line fits; the search is exhaustively infeasible, without beam cuts.
+
+All these cases use page cost 1 and zero other coefficients to expose sequence
+ordering. `LocalAlternatives` counts final arrangement assessments, including
+rejected activation choices. `Work` counts exploration, backend alternatives,
+composition and geometry resolution. Peak counts describe paths, not heap bytes.
+Counts and outputs are reviewed expectations; ordinary tests never regenerate
+the JSON. These small matches do not guarantee optimality after beam truncation;
+the [general search-quality cases](../pagination/search-quality.json) include loss
+of quality under narrow beams. Scoring and work limits remain configurable.
+
+Run the integration proofs and the client example from the module root:
+
+```sh
+go test . ./template -run '^TestFC09' -count=1
+go test -race . ./template -run '^TestFC09' -count=1
+go test . -run '^ExampleNewPagination_constrainedFrames$' -v
+```
+
+The [client input guide](../../examples/constraints/README.md) shows the collection,
+content, programmatic loader, explicit fonts and paint callbacks.

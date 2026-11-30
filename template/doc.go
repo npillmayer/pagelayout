@@ -44,8 +44,11 @@
 // [Template.Frames] describes validated defaults; [Template.Sizing] describes
 // independent CSS preferences and bounds. [Template.ResolveHeights] resolves
 // explicit occupied heights on independent clones, with detached numeric results,
-// structured rejections and errors. Dynamic content-height fitting is not yet
-// supported by pagination.
+// structured rejections and errors. The root pagelayout package uses this
+// operation for bounded content-height pagination: one or two main receivers
+// and one receiver for each of up to two secondary channels. Its content profile
+// is narrower than the geometry API; it requires flat ASCII paragraphs and
+// excludes atomics. Content-height sizing is opt-in per secondary frame.
 //
 // # Catalog lifetime and coordinates
 //

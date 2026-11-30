@@ -179,6 +179,11 @@ The root package also paginates a bounded family with main and secondary receive
 this package's geometry APIs independently of pagination. The `pgtmpl` command
 does not supply a Go constraint loader; use the Go API for collections requiring one.
 
+For content-driven sizing, the [constrained-page example](../examples/constraints/README.md)
+supplies a collection, separate HTML content and a complete font-to-paint call
+sequence. The paginator supplies selected occupied heights automatically. Render
+with the resulting `Page.Frames()` rectangles, not this catalog's defaults.
+
 ## Resolve selected heights
 
 Use `ResolveHeights` to obtain numeric geometry for a selection without fonts,

@@ -150,7 +150,9 @@ func (t *Template) Page() PageInfo {
 	return t.data.page
 }
 
-// Frames returns a copy of the direct child frames in source order.
+// Frames returns copied default geometry of the direct child frames in source
+// order. Per-page height resolution does not change these defaults; use the
+// resolved result or selected page's own frame values when rendering.
 func (t *Template) Frames() []FrameInfo {
 	if t == nil || t.data == nil {
 		return nil
