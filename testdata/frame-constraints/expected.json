@@ -1,0 +1,45 @@
+{
+  "units":"css-px",
+  "baseline":{
+    "template":"../../template/testdata/constraints/fixed.html",
+    "content":"content/baseline.html",
+    "template_id":"fixed",
+    "policy":{"Page":1,"Underfill":100,"OneLineSplit":0,"Carry":10,"MissingMain":0},
+    "frames":[[0,0,100,60],[0,60,100,40]],
+    "pages":[
+      {"text":"ABCDEF", "from":0, "to":6, "page_loss":1, "underfill":0, "split":0, "carry":0, "missing_main":0, "total":1, "span_complete":false},
+      {"text":"GH", "from":6, "to":8, "page_loss":1, "underfill":0, "split":0, "carry":0, "missing_main":0, "total":1, "span_complete":true}
+    ]
+  },
+  "sources":[
+    {"file":"content/anchors.html", "channels":["main","notes"], "owners":{"note-a":"main","note-b":"main"}, "queues":{"notes":["note-a","note-b"]}},
+    {"file":"content/transitive.html", "channels":["main","notes","figures"], "owners":{"note":"main","figure":"note"}, "queues":{"notes":["note"],"figures":["figure"]}}
+  ],
+  "arrangements":[
+    {"id":"newly-reachable-anchor", "allocation":595, "notes":85, "main":510, "anchor":480, "selected_target":true, "outcome":"valid"},
+    {"id":"lost-anchor", "allocation":590, "notes":120, "main":470, "anchor":500, "selected_target":true, "outcome":"invalid-activation"},
+    {"id":"shorter-notes-retains-owner", "allocation":590, "notes":60, "main":530, "anchor":500, "selected_target":true, "outcome":"valid"}
+  ],
+  "selection":{
+    "status":"fixed fixture weights; no scoring calibration implied",
+    "width":100, "main_height":60, "notes_height":40,
+    "alternatives":[
+      {"id":"shorter-main", "main_occupied":40, "notes_occupied":40, "pending":[], "underfill":11, "carry":0, "total":12},
+      {"id":"second-anchor-deferred", "main_occupied":60, "notes_occupied":40, "pending":["note-b"], "underfill":0, "carry":10, "total":11}
+    ],
+    "selected":"second-anchor-deferred",
+    "high_carry_policy":20,
+    "high_carry_totals":[12,21],
+    "high_carry_selected":"shorter-main"
+  },
+  "future_protocols":[
+    {"id":"limit-after-best", "gate":"FC-06", "expect":"limit error; no candidate; input unchanged; not NoFit"},
+    {"id":"exhausted-no-fit", "gate":"FC-06", "expect":"NoFit only after full supported-family enumeration"},
+    {"id":"zero-height-progress", "gate":"FC-06", "expect":"positive receiver fallback; preserve material progress and source activation"},
+    {"id":"split-margin-composition", "gate":"FC-05", "expect":"measure final sibling composition including collapsed margins and split edges; retain exact continuation"},
+    {"id":"frame-chain-prefixes", "gate":"FC-07", "expect":"enumerate shorter first-frame prefixes; frame order remains source order"},
+    {"id":"transitive-drain", "gate":"FC-08", "expect":"actual main-to-note-to-figure activation; drain before next span"},
+    {"id":"future-span-head", "gate":"FC-08", "expect":"no bypass or reordering of an obstructing FIFO head"},
+    {"id":"frozen-geometry", "gate":"FC-09", "expect":"paint selected numeric rectangles after solver/session release; keep borrowed fonts alive"}
+  ]
+}

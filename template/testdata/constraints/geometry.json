@@ -1,0 +1,39 @@
+{
+  "units": "css-px",
+  "models": [
+    {
+      "id": "stacked", "file": "stacked.html", "gap": 0,
+      "preferred": [[0,0,100,80],[0,60,100,40]],
+      "minimum": 40,
+      "cases": [
+        {"id":"default", "default":true, "target":40, "border":[[0,0,100,60],[0,60,100,40]], "content":[[0,0,100,60],[0,60,100,40]], "outcome":"resolved"},
+        {"id":"selected-55", "occupied":55, "target":55, "border":[[0,0,100,45],[0,45,100,55]], "content":[[0,0,100,45],[0,45,100,55]], "outcome":"resolved"},
+        {"id":"minimum-raises-20", "occupied":20, "target":40, "border":[[0,0,100,60],[0,60,100,40]], "content":[[0,0,100,60],[0,60,100,40]], "outcome":"resolved"},
+        {"id":"empty-minimum", "occupied":0, "target":40, "border":[[0,0,100,60],[0,60,100,40]], "content":[[0,0,100,60],[0,60,100,40]], "outcome":"resolved"},
+        {"id":"main-minimum-rejects-55", "occupied":55, "target":55, "main_minimum":50, "border":[[0,0,100,45],[0,45,100,55]], "content":[[0,0,100,45],[0,45,100,55]], "outcome":"rejected", "code":"geometry.size-bounds"},
+        {"id":"notes-maximum-rejects-55", "occupied":55, "target":55, "maximum":50, "border":[[0,0,100,45],[0,45,100,55]], "content":[[0,0,100,45],[0,45,100,55]], "outcome":"rejected", "code":"geometry.size-bounds"}
+      ]
+    },
+    {
+      "id": "anchored", "file": "anchored.html", "gap": 5,
+      "preferred": [[10,40,100,450],[10,495,100,145]],
+      "minimum": 20,
+      "cases": [
+        {"id":"default", "default":true, "target":145, "border":[[10,40,100,450],[10,495,100,145]], "content":[[10,40,100,450],[10,495,100,145]], "outcome":"resolved"},
+        {"id":"shrink-85", "occupied":85, "target":85, "border":[[10,40,100,510],[10,555,100,85]], "content":[[10,40,100,510],[10,555,100,85]], "outcome":"resolved"},
+        {"id":"empty-minimum", "occupied":0, "target":20, "border":[[10,40,100,575],[10,620,100,20]], "content":[[10,40,100,575],[10,620,100,20]], "outcome":"resolved"}
+      ]
+    },
+    {
+      "id": "edges", "file": "edges.html", "gap": 5,
+      "preferred": [[0,0,100,69],[0,74,100,26]],
+      "minimum": 0,
+      "cases": [
+        {"id":"default", "default":true, "target":20, "border":[[0,0,100,69],[0,74,100,26]], "content":[[0,0,100,69],[0,77,100,20]], "outcome":"resolved"},
+        {"id":"selected-35", "occupied":35, "target":35, "border":[[0,0,100,54],[0,59,100,41]], "content":[[0,0,100,54],[0,62,100,35]], "outcome":"resolved"},
+        {"id":"empty-preference", "occupied":0, "target":20, "border":[[0,0,100,69],[0,74,100,26]], "content":[[0,0,100,69],[0,77,100,20]], "outcome":"resolved"},
+        {"id":"zero-extent-material", "occupied":0, "material_progress":true, "target":20, "border":[[0,0,100,69],[0,74,100,26]], "content":[[0,0,100,69],[0,77,100,20]], "outcome":"resolved"}
+      ]
+    }
+  ]
+}

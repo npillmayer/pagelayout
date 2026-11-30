@@ -21,10 +21,14 @@
 - [Preparation, measurement and fitting](PREPARATION.md).
 - [Pagination, loss, outcomes and delivery](SHIPOUT.md).
 
-## Design reviews
+## Design reviews and implementation plans
 
-- [Frame constraints](FRAME-CONSTRAINTS-REVIEW.md): integration risks and a proposed
-  limited scope for flexible page-template geometry.
+- [Frame constraints review](FRAME-CONSTRAINTS-REVIEW.md): integration risks,
+  agreed scope and open exploration work.
+- [Frame constraints implementation plan](FRAME-CONSTRAINTS-PLAN.md): staged work
+  packages, sibling-module boundaries, fixtures and acceptance criteria.
+- [Frame constraints FC-00 contract](FRAME-CONSTRAINTS-CONTRACT.md): adopted loader,
+  sizing, numeric and failure contracts with independent fixture expectations.
 
 ## Examples and expected output
 

@@ -3,6 +3,7 @@ module github.com/npillmayer/pagelayout
 go 1.27.4
 
 require (
+	github.com/npillmayer/arithm v0.0.0
 	github.com/npillmayer/css-box-layout v0.0.0
 	github.com/npillmayer/khipu v0.0.0
 	github.com/npillmayer/typography v0.0.0
@@ -29,6 +30,9 @@ require (
 )
 
 // Local replacements connect the sibling typesetting modules.
+// Arithm currently supports the frame-constraint contract tests only.
+replace github.com/npillmayer/arithm => ../arithm
+
 replace github.com/npillmayer/w3c-dom => ../w3c-dom
 
 replace github.com/npillmayer/css-box-layout => ../css-box-layout

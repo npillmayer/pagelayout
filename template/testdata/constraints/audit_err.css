@@ -1,0 +1,2 @@
+/* Invalid even though the selector cannot match and a later declaration wins. */
+.never-matches { min-height:2em; min-height:20px }

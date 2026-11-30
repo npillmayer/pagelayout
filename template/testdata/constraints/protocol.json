@@ -1,0 +1,27 @@
+{
+  "status":"adopted-contract; adapter assertions attach in FC-02 through FC-04",
+  "cases":[
+    {"id":"nil-loader", "file":"fixed.html", "gate":"FC-03", "action":"nil loader", "calls":[], "outcome":"fixed"},
+    {"id":"nil-session", "file":"fixed.html", "gate":"FC-03", "action":"BeginTemplate returns nil, nil", "calls":["begin"], "outcome":"fixed"},
+    {"id":"nil-result", "file":"fixed.html", "gate":"FC-03", "action":"Finish returns nil, nil", "calls":["begin","frame:1","frame:2","finish"], "outcome":"fixed"},
+    {"id":"forward-reference", "file":"stacked.html", "gate":"FC-03", "action":"frame 1 refers to already-created frame 2", "calls":["begin","frame:1","frame:2","finish"], "outcome":"resolved"},
+    {"id":"frame-error", "file":"stacked.html", "gate":"FC-02", "action":"frame 1 returns sentinel error", "calls":["begin","frame:1"], "outcome":"load-error", "code":"constraints.loader", "source_frame":1, "cause_preserved":true},
+    {"id":"finish-error-wins", "file":"stacked.html", "gate":"FC-02", "action":"Finish returns a system and sentinel error", "calls":["begin","frame:1","frame:2","finish"], "outcome":"load-error", "code":"constraints.loader", "cause_preserved":true},
+    {"id":"wrong-solver", "file":"stacked.html", "gate":"FC-02", "action":"frame 2 belongs to unrelated solver", "outcome":"load-error", "code":"constraints.system", "source_frame":2, "cause_preserved":true},
+    {"id":"missing-association", "file":"stacked.html", "gate":"FC-02", "action":"omit frame 2", "outcome":"load-error", "code":"constraints.system", "source_frame":2},
+    {"id":"nil-solver", "file":"stacked.html", "gate":"FC-02", "action":"non-nil result with nil solver", "outcome":"load-error", "code":"constraints.system"},
+    {"id":"alignment-is-not-absence", "file":"stacked.html", "gate":"FC-03", "action":"return only box alignment equations", "outcome":"load-error", "code":"constraints.horizontal"},
+    {"id":"cross-axis-width", "file":"stacked.html", "gate":"FC-03", "action":"derive notes width from its unresolved height", "outcome":"load-error", "code":"constraints.horizontal", "source_frame":2},
+    {"id":"missing-main-distribution", "file":"unresolved_err.html", "gate":"FC-03", "action":"omit relationship between two main heights", "outcome":"load-error", "code":"constraints.incomplete"},
+    {"id":"directive-on-main", "file":"directive_err.html", "gate":"FC-03", "action":"content-height on main", "outcome":"load-error", "code":"profile.frame-sizing", "source_frame":1},
+    {"id":"directive-without-system", "file":"stacked.html", "gate":"FC-03", "action":"nil loader with content-height directive", "outcome":"load-error", "code":"constraints.missing", "source_frame":2},
+    {"id":"bounds-conflict", "file":"bounds_err.html", "gate":"FC-03", "action":"minimum exceeds maximum", "outcome":"load-error", "code":"profile.size-bounds", "source_frame":2},
+    {"id":"losing-nonmatching-bound", "file":"stacked.html", "sheet":"audit_err.css", "gate":"FC-03", "action":"audit every declaration", "outcome":"load-error", "code":"profile.value"},
+    {"id":"default-outside-bound", "file":"stacked.html", "gate":"FC-03", "action":"additional main min-height:70px with default main 60", "outcome":"load-error", "code":"constraints.default", "source_frame":1},
+    {"id":"hard-height-wins", "file":"stacked.html", "gate":"FC-03", "action":"base fixes notes height 55 despite CSS preference 40", "outcome":"resolved"},
+    {"id":"runtime-hard-height-conflict", "file":"stacked.html", "gate":"FC-04", "action":"base fixes notes height 55; request 40", "outcome":"rejected", "code":"geometry.constraints", "source_frame":2, "cause_preserved":true},
+    {"id":"invalid-height-request", "file":"stacked.html", "gate":"FC-04", "action":"negative, nonfinite, missing, duplicate or unknown frame requirement", "outcome":"request-error", "code":"geometry.request"},
+    {"id":"loader-mutation", "file":"stacked.html", "gate":"FC-03", "action":"mutate loader solver/map after publication", "outcome":"unchanged"},
+    {"id":"failed-trial-then-success", "file":"stacked.html", "gate":"FC-04", "action":"discard failed clone then resolve an independent requirement", "outcome":"unchanged"}
+  ]
+}

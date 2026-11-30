@@ -1,0 +1,8 @@
+{
+  "units":"css-px",
+  "cases":[
+    {"id":"ordinary-fraction", "required":0.1, "solver_height":0.1, "published_bits":"3dcccccd", "outcome":"resolved"},
+    {"id":"solver-rounding-undershoot", "required":0.10000004, "solver_height":0.1, "published_bits":"3dcccccd", "outcome":"numeric-error"},
+    {"id":"solver-rounding-collapse", "required":0.00000001, "solver_height":0, "published_bits":"00000000", "outcome":"numeric-error"}
+  ]
+}
