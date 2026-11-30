@@ -14,16 +14,16 @@ import (
 )
 
 type fc02Loader struct {
-	begin func(constraintInput) (constraintSession, error)
+	begin func(ConstraintInput) (ConstraintSession, error)
 }
 
-func (l *fc02Loader) BeginTemplate(in constraintInput) (constraintSession, error) {
+func (l *fc02Loader) BeginTemplate(in ConstraintInput) (ConstraintSession, error) {
 	return l.begin(in)
 }
 
 type fc02Session struct {
 	frame  func(FrameID) error
-	finish func() (*constraintSystem, error)
+	finish func() (*ConstraintSystem, error)
 }
 
 func (s *fc02Session) LoadFrame(id FrameID) error {
@@ -33,20 +33,20 @@ func (s *fc02Session) LoadFrame(id FrameID) error {
 	return s.frame(id)
 }
 
-func (s *fc02Session) Finish() (*constraintSystem, error) { return s.finish() }
+func (s *fc02Session) Finish() (*ConstraintSystem, error) { return s.finish() }
 
-func fc02System(t *testing.T, in constraintInput) *constraintSystem {
+func fc02System(t *testing.T, in ConstraintInput) *ConstraintSystem {
 	t.Helper()
-	s := &constraintSystem{Solver: polyn.NewLinEqSolver(), Boxes: make(map[FrameID]*boxeq.Box)}
+	s := &ConstraintSystem{Solver: polyn.NewLinEqSolver(), Boxes: make(map[FrameID]*boxeq.Box)}
 	for _, frame := range in.Frames() {
 		s.Boxes[frame.ID] = fc00Box(t, s.Solver)
 	}
 	return s
 }
 
-func fc02Return(system *constraintSystem) *fc02Loader {
-	return &fc02Loader{begin: func(constraintInput) (constraintSession, error) {
-		return &fc02Session{finish: func() (*constraintSystem, error) { return system, nil }}, nil
+func fc02Return(system *ConstraintSystem) *fc02Loader {
+	return &fc02Loader{begin: func(ConstraintInput) (ConstraintSession, error) {
+		return &fc02Session{finish: func() (*ConstraintSystem, error) { return system, nil }}, nil
 	}}
 }
 
@@ -56,16 +56,16 @@ func TestFC02AbsenceAndCallbackOrder(t *testing.T) {
 			t.Run(file+"/nil-"+stop, func(t *testing.T) {
 				in := fc02Input(t, fc02Source(t, file))
 				var calls []string
-				var loader constraintLoader
+				var loader ConstraintLoader
 				if stop != "loader" {
-					loader = &fc02Loader{begin: func(constraintInput) (constraintSession, error) {
+					loader = &fc02Loader{begin: func(ConstraintInput) (ConstraintSession, error) {
 						calls = append(calls, "begin")
 						if stop == "session" {
 							return nil, nil
 						}
 						return &fc02Session{
 							frame:  func(id FrameID) error { calls = append(calls, fmt.Sprintf("frame:%d", id)); return nil },
-							finish: func() (*constraintSystem, error) { calls = append(calls, "finish"); return nil, nil },
+							finish: func() (*ConstraintSystem, error) { calls = append(calls, "finish"); return nil, nil },
 						}, nil
 					}}
 				}
@@ -89,8 +89,8 @@ func TestFC02AbsenceAndCallbackOrder(t *testing.T) {
 	in := fc02Input(t, fc02Source(t, "fixed.html"))
 	cause := errors.New("begin failed")
 	called := false
-	loader := &fc02Loader{begin: func(constraintInput) (constraintSession, error) {
-		return &fc02Session{frame: func(FrameID) error { called = true; return nil }, finish: func() (*constraintSystem, error) { called = true; return nil, nil }}, cause
+	loader := &fc02Loader{begin: func(ConstraintInput) (ConstraintSession, error) {
+		return &fc02Session{frame: func(FrameID) error { called = true; return nil }, finish: func() (*ConstraintSystem, error) { called = true; return nil, nil }}, cause
 	}}
 	if base, err := loadConstraints(loader, in); base != nil || !errors.Is(err, cause) || called {
 		t.Fatal("begin error lost precedence or invoked hooks", err)
@@ -120,7 +120,7 @@ func TestFC02ProtocolFixtures(t *testing.T) {
 			var cause error
 			session := &fc02Session{
 				frame:  func(id FrameID) error { calls = append(calls, fmt.Sprintf("frame:%d", id)); return nil },
-				finish: func() (*constraintSystem, error) { calls = append(calls, "finish"); return system, nil },
+				finish: func() (*ConstraintSystem, error) { calls = append(calls, "finish"); return system, nil },
 			}
 			switch tc.ID {
 			case "frame-error":
@@ -128,7 +128,7 @@ func TestFC02ProtocolFixtures(t *testing.T) {
 				session.frame = func(id FrameID) error { calls = append(calls, fmt.Sprintf("frame:%d", id)); return sentinel }
 			case "finish-error-wins":
 				cause = sentinel
-				session.finish = func() (*constraintSystem, error) { calls = append(calls, "finish"); return system, sentinel }
+				session.finish = func() (*ConstraintSystem, error) { calls = append(calls, "finish"); return system, sentinel }
 			case "wrong-solver":
 				cause = polyn.ErrDifferentSolvers
 				system.Boxes[2] = fc00Box(t, polyn.NewLinEqSolver())
@@ -140,7 +140,7 @@ func TestFC02ProtocolFixtures(t *testing.T) {
 			default:
 				t.Fatalf("FC-02 fixture lacks an adapter assertion: %s", tc.ID)
 			}
-			loader := &fc02Loader{begin: func(constraintInput) (constraintSession, error) { calls = append(calls, "begin"); return session, nil }}
+			loader := &fc02Loader{begin: func(ConstraintInput) (ConstraintSession, error) { calls = append(calls, "begin"); return session, nil }}
 			base, err := loadConstraints(loader, in)
 			if base != nil || err == nil || cause != nil && !errors.Is(err, cause) {
 				t.Fatal("partial result or lost cause", err)
@@ -164,14 +164,14 @@ func TestFC02SubmissionErrorStopsLoading(t *testing.T) {
 	in := fc02Input(t, fc02Source(t, "stacked.html"))
 	system := fc02System(t, in)
 	finished := false
-	loader := &fc02Loader{begin: func(constraintInput) (constraintSession, error) {
+	loader := &fc02Loader{begin: func(ConstraintInput) (ConstraintSession, error) {
 		return &fc02Session{
 			frame: func(id FrameID) error {
 				// Frame 2 contributes a contradictory relationship. Propagate
 				// the chain's actual solver error, not a fabricated callback error.
 				return system.Boxes[1].Constrain().Width(float64(99 + id)).Err()
 			},
-			finish: func() (*constraintSystem, error) { finished = true; return system, nil },
+			finish: func() (*ConstraintSystem, error) { finished = true; return system, nil },
 		}, nil
 	}}
 	base, err := loadConstraints(loader, in)
@@ -205,24 +205,24 @@ func TestFC02InvalidAssociations(t *testing.T) {
 	in := fc02Input(t, fc02Source(t, "stacked.html"))
 	for _, tc := range []struct {
 		name  string
-		edit  func(*constraintSystem)
+		edit  func(*ConstraintSystem)
 		cause error
 	}{
-		{"zero solver", func(s *constraintSystem) { s.Solver = new(polyn.LinEqSolver) }, polyn.ErrInvalidSolver},
-		{"nil box", func(s *constraintSystem) { s.Boxes[2] = nil }, boxeq.ErrInvalidBox},
-		{"zero box", func(s *constraintSystem) { s.Boxes[2] = new(boxeq.Box) }, boxeq.ErrInvalidBox},
-		{"missing map", func(s *constraintSystem) { s.Boxes = nil }, nil},
-		{"extra frame", func(s *constraintSystem) { s.Boxes[99] = fc00Box(t, s.Solver) }, nil},
-		{"zero frame ID", func(s *constraintSystem) { s.Boxes[0] = fc00Box(t, s.Solver) }, nil},
-		{"same box", func(s *constraintSystem) { s.Boxes[2] = s.Boxes[1] }, nil},
-		{"aliased handle", func(s *constraintSystem) {
+		{"zero solver", func(s *ConstraintSystem) { s.Solver = new(polyn.LinEqSolver) }, polyn.ErrInvalidSolver},
+		{"nil box", func(s *ConstraintSystem) { s.Boxes[2] = nil }, boxeq.ErrInvalidBox},
+		{"zero box", func(s *ConstraintSystem) { s.Boxes[2] = new(boxeq.Box) }, boxeq.ErrInvalidBox},
+		{"missing map", func(s *ConstraintSystem) { s.Boxes = nil }, nil},
+		{"extra frame", func(s *ConstraintSystem) { s.Boxes[99] = fc00Box(t, s.Solver) }, nil},
+		{"zero frame ID", func(s *ConstraintSystem) { s.Boxes[0] = fc00Box(t, s.Solver) }, nil},
+		{"same box", func(s *ConstraintSystem) { s.Boxes[2] = s.Boxes[1] }, nil},
+		{"aliased handle", func(s *ConstraintSystem) {
 			var err error
 			s.Boxes[2], err = s.Boxes[1].Rebind(s.Solver)
 			if err != nil {
 				t.Fatal(err)
 			}
 		}, nil},
-		{"ancestor boxes", func(s *constraintSystem) {
+		{"ancestor boxes", func(s *ConstraintSystem) {
 			var err error
 			s.Solver, err = s.Solver.Clone()
 			if err != nil {
@@ -273,10 +273,10 @@ func (r *fc02Resolver) IsCapsule(int) bool             { r.calls++; return false
 func TestFC02ForwardReferencesAndCloneIsolation(t *testing.T) {
 	in := fc02Input(t, fc02Source(t, "anchored.html"))
 	before := in.Frames()
-	var original *constraintSystem
+	var original *ConstraintSystem
 	var calls []string
 	resolver := &fc02Resolver{}
-	loader := &fc02Loader{begin: func(input constraintInput) (constraintSession, error) {
+	loader := &fc02Loader{begin: func(input ConstraintInput) (ConstraintSession, error) {
 		calls = append(calls, "begin")
 		original = fc02System(t, input) // Both boxes exist before frame 1's hook.
 		original.Solver.SetVariableResolver(resolver)
@@ -292,7 +292,7 @@ func TestFC02ForwardReferencesAndCloneIsolation(t *testing.T) {
 				}
 				return notes.Constrain().Left(main.Left()).Right(main.Right()).Bottom(boxeq.Const(640)).Err()
 			},
-			finish: func() (*constraintSystem, error) { calls = append(calls, "finish"); return original, nil },
+			finish: func() (*ConstraintSystem, error) { calls = append(calls, "finish"); return original, nil },
 		}, nil
 	}}
 	base, err := loadConstraints(loader, in)
@@ -363,8 +363,8 @@ func fc02RetainedBase(t *testing.T) (*constraintBase, map[string]func() bool) {
 	system := fc02System(t, in)
 	resolver := &fc02Resolver{}
 	system.Solver.SetVariableResolver(resolver)
-	session := &fc02Session{finish: func() (*constraintSystem, error) { return system, nil }}
-	loader := &fc02Loader{begin: func(constraintInput) (constraintSession, error) { return session, nil }}
+	session := &fc02Session{finish: func() (*ConstraintSystem, error) { return system, nil }}
+	loader := &fc02Loader{begin: func(ConstraintInput) (ConstraintSession, error) { return session, nil }}
 	base, err := loadConstraints(loader, in)
 	if err != nil {
 		t.Fatal(err)

@@ -1,16 +1,16 @@
 # Frame constraints: FC-00 contract
 
-Status: adopted design. The public declarations below remain planned. Private
-source access, sizing adaptation and constraint loading are implemented and tested;
-constrained catalog publication and runtime resolution are not yet enabled.
+Status: loading, source access, sizing inspection and validated constrained default
+catalogs are implemented. Runtime requirement resolution and dynamic pagination
+remain planned. Sections describing attempts below specify that future contract.
 The [implementation plan](FRAME-CONSTRAINTS-PLAN.md) identifies the publication
 stages. The [review](FRAME-CONSTRAINTS-REVIEW.md), including the author's remarks,
 remains the rationale for the scope.
 
 ## Loader boundary
 
-Add the following to `template` in FC-03, with the private implementation tested
-in FC-02. Existing `SourceName` and `Stylesheets` options are unchanged.
+`LoadOptions.Constraints` accepts the following public interfaces. Reader and
+options-aware file loaders apply the same lifecycle and whole-collection checks.
 
 ```go
 type ConstraintLoader interface {
@@ -58,7 +58,7 @@ concurrent pagination sessions.
 
 ## Loading input and source access
 
-`ConstraintInput` and `SourceNode` are opaque read-only handles. Adopt these
+`ConstraintInput` and `SourceNode` are opaque read-only handles with these
 accessors:
 
 ```go
@@ -138,13 +138,15 @@ height takes precedence over its CSS preference. Otherwise submit the secondary
 preferred content height plus its effective vertical edges. Check bounds after
 completion; defaults outside bounds fail loading rather than being clamped.
 
-For FC-00's supported system, an isolated prospective submission suffices to
-handle an implied height: clone the current consistent state, rebind, and attempt
-the preference. On success use the new clone; on `ErrInconsistentEquation`
-discard it and retain the implied height. Other errors fail resolution. Never
-interpret `Expr.Value()` returning unknown as proof of freedom. This is not
-backtracking through alternative preferences. ARITHM-FC-01 remains conditional;
-no new solver query is required by these fixtures.
+Use checked `Expr.Evaluate()` on the current clone: known means preserve the
+implied height, unknown permits the preferred-height equation, and an error fails
+loading with its original cause. `Expr.Value()` suppresses errors and must not be
+used to infer freedom. No speculative preference clones or preference backtracking
+are involved. The horizontal coordinate check uses the same query on the untouched
+base before completion; a known width with unknown position fails loading.
+
+The following requirement-resolution rules are adopted for FC-04 and are not yet
+available as public operations.
 
 For an attempt, let `occupied` be the final selected secondary composition's
 height, including effective spacing and fragment edges. At its fixed width:
@@ -162,7 +164,7 @@ the default-resolution preference-skipping rule to it. Both border/content sizes
 remain strictly positive. Zero occupied extent can carry real material and
 activation; the geometry operation does not classify logical progress.
 
-## Numeric resolver API
+## Numeric resolver API — planned
 
 Adopt a content-independent operation on the immutable template handle:
 
@@ -188,12 +190,13 @@ Fixed templates accept an empty requirement list and return copied compiled
 geometry without solver work. They reject nonempty requirements. Inspection
 remains side-effect free and never invokes this operation implicitly.
 
-Use copied numeric sizing metadata for root orchestration: `Template.Sizing()`
+Available sizing inspection supplies copied numeric metadata: `Template.Sizing()`
 returns source-ordered `FrameSizing` values containing frame ID, content-height
 flag, preferred border/content rectangles and four optional content bounds.
-Represent each optional bound as a value plus an explicit presence flag; a
-maximum of zero is not the absence of a maximum. These values expose no solver
-or source handle. Final field naming can follow surrounding Go conventions.
+`SizeBound{Value, Present}` represents each optional bound; a maximum of zero
+is not absence. `FrameSizing` contains `ID`, `ContentHeight`,
+`PreferredBorderBox`, `PreferredContentBox`, `MinWidth`, `MaxWidth`, `MinHeight`
+and `MaxHeight`. These copied values expose no solver or source handle.
 
 Root pagination counts geometry resolutions in its local work budget, checks
 cancellation around them, and retains existing publication semantics. The
@@ -243,7 +246,7 @@ The numeric fixtures also cover a tiny positive requirement rounded to zero.
 ## Diagnostics and publication
 
 All load failures return nil catalog and `LoadError`, preserving original causes
-and deterministic source ordering. Use `constraints` as the new diagnostic stage:
+and deterministic source ordering. Constraint failures use the `constraints` stage:
 
 | Code | Context |
 | --- | --- |
@@ -257,9 +260,12 @@ and deterministic source ordering. Use `constraints` as the new diagnostic stage
 
 Use existing `profile.value` for unsupported bounds syntax, plus
 `profile.frame-sizing` and `profile.size-bounds` for directive/bounds semantics.
-Sheet errors retain sheet/CSS locations without fabricated HTML positions.
+Sheet errors retain sheet/CSS locations without fabricated HTML positions. Fixed
+geometry rejects violated content bounds with `geometry.size-bounds`. Dynamic
+content-height templates return root `Unsupported` before fitting; their default
+rectangles remain available for inspection and preview.
 
-Runtime codes are `geometry.request` for malformed requests,
+The planned runtime codes are `geometry.request` for malformed requests,
 `geometry.unsupported` for unsupported shapes, `geometry.incomplete` for an
 invalid unresolved program, and `geometry.numeric` for numerical failure.
 Rejections use `geometry.constraints`, `geometry.size-bounds`, and existing
@@ -269,22 +275,22 @@ preserves the context error. Root maps errors to its existing request/execution/
 limit categories; only actual rejected alternatives contribute to exhaustive
 `NoFit` enumeration.
 
-## Fixtures and what FC-00 verifies
+## Fixtures and evidence
 
 - [Template inputs and equation tables](../template/testdata/constraints/README.md)
-  check preferred source geometry, the Go-authored coupled equations, clone
-  isolation, implied heights, unresolved distribution and numeric boundaries.
+  check preferred source geometry, coupled equations, clone isolation, implied
+  heights, unresolved distribution and numeric boundaries.
+- [Public loading tests](../template/constraint_loading_test.go) exercise the
+  same default and protocol expectations through `Load`, including release of
+  source/loader state and concurrent reads/clones of an immutable base.
+- [File wrapper tests](../template/constraint_file_test.go) check stylesheets,
+  selected paths, closure and failure without fallback. The
+  [executable example](../template/constraints_example_test.go) shows a complete
+  caller-supplied loader.
 - [Content and pagination tables](../testdata/frame-constraints/README.md) check
-  current ownership/FIFO, hand-authored allocation facts, scoring tradeoffs and
-  the unchanged fixed-template two-page baseline with exact continuation offsets.
-- Callback, future profile/resolver and exploration outcomes are explicit
-  specifications with their implementing stage. Reference-integrity checks are
-  not claimed as tests of those unimplemented operations.
+  ownership/FIFO, allocation facts, scoring and the fixed two-page baseline with
+  exact continuation offsets. Dynamic pagination is guarded as unsupported.
+- Runtime and exploration outcomes remain explicit expectations with their
+  implementing stages; reference checks do not claim to test those operations.
 
-The fixture builders import `arithm` in tests only. Their first compilation also
-requires `polyn` to select its equations tracer through current `schuko/tracing`;
-the removed `schuko/gtrace` package cannot be used with the sibling workspace.
-This changes tracer selection, not equation solving. No dependency-aware query,
-template loader, geometry resolver or new exploration algorithm is implemented
-by FC-00. Exploration bounds/order/pruning/reuse remain incremental work in
-FC-05 onward.
+Exploration bounds/order/pruning/reuse remain incremental work in FC-05 onward.

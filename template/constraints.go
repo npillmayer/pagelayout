@@ -9,23 +9,32 @@ import (
 	"github.com/npillmayer/arithm/polyn"
 )
 
-// These loading contracts remain private until default geometry is resolved and
-// validated before catalog publication. BeginTemplate creates all frame boxes
-// before the source-ordered hooks, permitting forward references. Every callback
-// must propagate construction/submission errors, including Constraints.Err().
-type constraintLoader interface {
-	BeginTemplate(constraintInput) (constraintSession, error)
+// ConstraintLoader creates a session for one template from borrowed source access
+// and copied CSS preferences. BeginTemplate creates all frame boxes before the
+// source-ordered hooks, permitting forward references. Returning nil, nil selects
+// fixed CSS geometry. Errors take precedence over simultaneously returned values.
+// Callbacks run sequentially within a load; shared loader state needs caller
+// synchronization across loads. Do not retain input or source handles after loading.
+type ConstraintLoader interface {
+	BeginTemplate(ConstraintInput) (ConstraintSession, error)
 }
 
-type constraintSession interface {
+// ConstraintSession contributes equations in frame source order, then finishes
+// the system. Every callback must propagate construction/submission errors,
+// including boxeq.Constraints.Err(). Any error stops subsequent callbacks;
+// Finish is not cleanup. Finish returning nil, nil selects fixed geometry.
+type ConstraintSession interface {
 	LoadFrame(FrameID) error
-	Finish() (*constraintSystem, error)
+	Finish() (*ConstraintSystem, error)
 }
 
-// constraintSystem is borrowed from the loader only until loading returns.
+// ConstraintSystem is borrowed from the loader only until loading returns.
 // Each frame must have its own box in Solver; a non-nil system requests constraint
-// resolution even when it contains only the boxes' alignment equations.
-type constraintSystem struct {
+// resolution even when it contains only the boxes' alignment equations. Coordinates
+// use CSS pixels and boxes denote border rectangles. Loading clones the solver
+// and rebinds each box; subsequent caller mutation cannot change a catalog.
+// No concurrent mutation may overlap loading; construction belongs in callbacks.
+type ConstraintSystem struct {
 	Solver *polyn.LinEqSolver
 	Boxes  map[FrameID]*boxeq.Box
 }
@@ -43,9 +52,9 @@ type constraintBase struct {
 // immediately; Finish is not cleanup. Errors take precedence over returned
 // values. A nil loader/session/result selects fixed geometry unless an explicit
 // content-height directive requires a system. It never resolves defaults.
-func loadConstraints(loader constraintLoader, in constraintInput) (*constraintBase, error) {
+func loadConstraints(loader ConstraintLoader, in ConstraintInput) (*constraintBase, error) {
 	ref := in.data.source.sources[in.data.definition.element]
-	var system *constraintSystem
+	var system *ConstraintSystem
 	if loader != nil {
 		session, err := loader.BeginTemplate(in)
 		if err != nil {
@@ -64,22 +73,26 @@ func loadConstraints(loader constraintLoader, in constraintInput) (*constraintBa
 		}
 	}
 	if system == nil {
-		var ds []diagnostic
-		for _, f := range in.data.geometry.frames {
-			if f.sizing.contentHeight {
-				ds = append(ds, diagnostic{stage: stageConstraints, code: codeConstraintsMissing, source: f.source,
-					message: "content-height sizing requires a constraint system"})
-			}
-		}
-		if len(ds) != 0 {
-			return nil, orderedStyleError(ds)
-		}
-		return nil, nil
+		return nil, missingConstraintSystem(in.data.geometry.frames)
 	}
 	return snapshotConstraints(system, in.data.geometry.frames, ref)
 }
 
-func snapshotConstraints(system *constraintSystem, frames []frameGeometry, ref sourceRef) (*constraintBase, error) {
+func missingConstraintSystem(frames []frameGeometry) error {
+	var ds []diagnostic
+	for _, f := range frames {
+		if f.sizing.contentHeight {
+			ds = append(ds, diagnostic{stage: stageConstraints, code: codeConstraintsMissing, source: f.source,
+				message: "content-height sizing requires a constraint system"})
+		}
+	}
+	if len(ds) != 0 {
+		return orderedStyleError(ds)
+	}
+	return nil
+}
+
+func snapshotConstraints(system *ConstraintSystem, frames []frameGeometry, ref sourceRef) (*constraintBase, error) {
 	solver, err := system.Solver.Clone()
 	if err != nil {
 		return nil, constraintError(ref, codeConstraintsSystem, "cannot snapshot constraint solver", err)
@@ -130,12 +143,12 @@ func snapshotConstraints(system *constraintSystem, frames []frameGeometry, ref s
 // clone returns mutable scratch with a new association map and box handles bound
 // to the immediate solver clone. Concurrent calls may read an unchanged base;
 // each returned system is used sequentially and may be discarded after failure.
-func (base *constraintBase) clone() (*constraintSystem, error) {
+func (base *constraintBase) clone() (*ConstraintSystem, error) {
 	solver, err := base.solver.Clone()
 	if err != nil {
 		return nil, err
 	}
-	result := &constraintSystem{Solver: solver, Boxes: make(map[FrameID]*boxeq.Box, len(base.boxes))}
+	result := &ConstraintSystem{Solver: solver, Boxes: make(map[FrameID]*boxeq.Box, len(base.boxes))}
 	for _, id := range base.order {
 		box, err := base.boxes[id].Rebind(solver)
 		if err != nil {

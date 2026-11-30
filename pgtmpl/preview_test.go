@@ -13,9 +13,57 @@ import (
 	"testing"
 	"time"
 
+	"github.com/npillmayer/arithm/boxeq"
+	"github.com/npillmayer/arithm/polyn"
 	"github.com/npillmayer/pagelayout/template"
 	"golang.org/x/net/html"
 )
+
+type previewConstraintLoader struct{}
+type previewConstraintSession struct{ system *template.ConstraintSystem }
+
+func (previewConstraintLoader) BeginTemplate(in template.ConstraintInput) (template.ConstraintSession, error) {
+	s := &template.ConstraintSystem{Solver: polyn.NewLinEqSolver(), Boxes: make(map[template.FrameID]*boxeq.Box)}
+	for _, f := range in.Frames() {
+		b, err := boxeq.NewBox(s.Solver)
+		if err != nil {
+			return nil, err
+		}
+		s.Boxes[f.ID] = b
+	}
+	if err := s.Boxes[1].Constrain().At(0, 0).Width(100).Bottom(s.Boxes[2].Top()).Err(); err != nil {
+		return nil, err
+	}
+	if err := s.Boxes[2].Constrain().Left(boxeq.Const(0)).Width(100).Bottom(boxeq.Const(100)).Err(); err != nil {
+		return nil, err
+	}
+	return &previewConstraintSession{s}, nil
+}
+func (*previewConstraintSession) LoadFrame(template.FrameID) error              { return nil }
+func (s *previewConstraintSession) Finish() (*template.ConstraintSystem, error) { return s.system, nil }
+
+func TestPreviewConstrainedDefault(t *testing.T) {
+	c, err := template.LoadFSWithOptions(os.DirFS("../template/testdata/constraints"), "stacked.html", template.LoadOptions{Constraints: previewConstraintLoader{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := newPreviewHandler(c, "stacked.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest("GET", "/", nil))
+	if response.Code != http.StatusOK {
+		t.Fatal(response.Code)
+	}
+	doc := parsePreview(t, response.Body.String())
+	frames := previewNodes(doc, "rect", "frame-outline")
+	if len(frames) != 2 {
+		t.Fatal("missing default frames")
+	}
+	assertPreviewRect(t, frames[0], template.Rect{W: 100, H: 60})
+	assertPreviewRect(t, frames[1], template.Rect{Y: 60, W: 100, H: 40})
+}
 
 func TestPreviewCatalogGeometryAndNavigation(t *testing.T) {
 	catalog, err := loadCollection("../template/testdata/templates/sketch.html", "")

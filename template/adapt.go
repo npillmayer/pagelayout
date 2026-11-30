@@ -54,8 +54,8 @@ type boxPaint struct {
 // validateTemplateCollection takes a structurally valid, styled collection.
 // Reject source profile failures before interpreting a partially supported cascade.
 // Collect all independent effective failures.
-func validateTemplateCollection(c *styledCollection, profile templateProfile) (*validatedCollection, error) {
-	if err := validateProfileSources(c, profile); err != nil {
+func validateTemplateCollection(c *styledCollection) (*validatedCollection, error) {
+	if err := validateProfileSources(c); err != nil {
 		return nil, err
 	}
 	out := &validatedCollection{byID: make(map[string]*validatedTemplate)}
@@ -67,17 +67,13 @@ func validateTemplateCollection(c *styledCollection, profile templateProfile) (*
 		for _, n := range []*html.Node{t.active.html, t.active.body} {
 			v.checkBox(n, false)
 			v.flow(n, false)
-			if profile == constrainedProfile {
-				v.sizing(n, false, "")
-			}
+			v.sizing(n, false, "")
 		}
 		page := t.active.page
 		v.checkBox(page, false)
 		pstyle, pheight, paint := v.box(page, false)
 		v.flow(page, false)
-		if profile == constrainedProfile {
-			v.sizing(page, false, "")
-		}
+		v.sizing(page, false, "")
 		result := &validatedTemplate{id: t.active.id, page: pageInput{
 			source: t.active.sources[page], width: pstyle.Width.Value, height: pheight.Value, paint: paint,
 		}}
@@ -85,9 +81,7 @@ func validateTemplateCollection(c *styledCollection, profile templateProfile) (*
 			v.checkBox(f.element, true)
 			s, _, paint := v.box(f.element, true)
 			frame := frameInput{id: f.id, source: t.active.sources[f.element], constraints: s, paint: paint, flow: v.flow(f.element, true)}
-			if profile == constrainedProfile {
-				frame.sizing = v.sizing(f.element, true, frame.flow)
-			}
+			frame.sizing = v.sizing(f.element, true, frame.flow)
 			result.frames = append(result.frames, frame)
 		}
 		ds = append(ds, v.diagnostics...)

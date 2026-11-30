@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/npillmayer/css-box-layout/layout"
 	"github.com/npillmayer/w3c-dom/dimen"
@@ -17,6 +18,12 @@ type templateGeometry struct {
 	frames []frameGeometry
 }
 
+type catalogInput struct {
+	geometry  templateGeometry
+	preferred []frameGeometry
+	base      *constraintBase
+}
+
 type frameGeometry struct {
 	id                      frameID
 	source                  sourceRef
@@ -27,11 +34,12 @@ type frameGeometry struct {
 	sizing                  frameSizing
 }
 
-// compileTemplates accepts only validated, detached geometry inputs. The fixed
-// path uses CSS preferences directly as the arrangement. Resolve and validate all
-// definitions before building a catalog, retaining no intermediate input storage.
-func compileTemplates(input *validatedCollection) (*Catalog, error) {
-	var geometries []templateGeometry
+// compileTemplates resolves validated geometry inputs. Source is borrowed only
+// when a loader is supplied. The fixed path uses CSS preferences directly; a
+// contributed system resolves defaults on an independent clone. Publication is
+// whole-collection and retains no source view or loader callback.
+func compileTemplates(input *validatedCollection, source *templateCollection, loader ConstraintLoader) (*Catalog, error) {
+	var compiled []catalogInput
 	var ds []diagnostic
 	for _, definition := range input.templates {
 		page := definition.page
@@ -42,13 +50,39 @@ func compileTemplates(input *validatedCollection) (*Catalog, error) {
 		}
 		frames, failures := resolvePreferredFrames(definition.frames, viewport)
 		ds = append(ds, failures...)
-		ds = append(ds, validateArrangement(viewport, frames)...)
-		geometries = append(geometries, templateGeometry{id: definition.id, page: page, frames: frames})
+		if len(failures) != 0 {
+			if loader == nil {
+				ds = append(ds, validateArrangement(viewport, frames)...)
+			}
+			continue
+		}
+		geometry := templateGeometry{id: definition.id, page: page, frames: frames}
+		var base *constraintBase
+		if loader != nil {
+			in := newConstraintInput(source, source.byID[definition.id], geometry)
+			var err error
+			base, err = loadConstraints(loader, in)
+			if err != nil {
+				// A loader error stops callbacks, including later definitions.
+				ds = append(ds, err.(*LoadError).diagnostics()...)
+				return nil, orderedStyleError(ds)
+			}
+		} else if err := missingConstraintSystem(frames); err != nil {
+			ds = append(ds, err.(*LoadError).diagnostics()...)
+			continue
+		}
+		if base == nil {
+			ds = append(ds, validateArrangement(viewport, frames)...)
+		} else {
+			geometry.frames, failures = resolveDefaultGeometry(geometry, base)
+			ds = append(ds, failures...)
+		}
+		compiled = append(compiled, catalogInput{geometry: geometry, preferred: frames, base: base})
 	}
 	if len(ds) > 0 {
 		return nil, orderedStyleError(ds)
 	}
-	return buildCatalog(geometries), nil
+	return buildCatalog(compiled), nil
 }
 
 // resolvePreferredFrames resolves each frame independently against a positive
@@ -85,15 +119,34 @@ func resolvePreferredFrames(input []frameInput, viewport Rect) ([]frameGeometry,
 // without consulting CSS inputs or modifying the rectangles. Frames arrive in
 // source order, with content rectangles derived from their effective edges.
 func validateArrangement(viewport Rect, frames []frameGeometry) []diagnostic {
+	values := make([]arrangedFrame, len(frames))
+	for i, f := range frames {
+		values[i] = arrangedFrame{id: f.id, source: f.source, sizing: f.sizing,
+			borderBox: rectangle64(f.borderBox), contentBox: rectangle64(f.contentBox)}
+	}
+	return validateArrangement64(viewport, values)
+}
+
+// arrangedFrame holds either solver precision or published rectangle values.
+// Both use the same arrangement checks and page-scale tolerance.
+type arrangedFrame struct {
+	id                    frameID
+	source                sourceRef
+	sizing                frameSizing
+	borderBox, contentBox rect64
+}
+
+func validateArrangement64(viewport Rect, frames []arrangedFrame) []diagnostic {
 	tolerance := geometryTolerance(viewport)
 	var ds []diagnostic
 	receiving := make([]int, 0, len(frames))
 	for i, frame := range frames {
-		if !positiveRect(frame.borderBox) || !positiveRect(frame.contentBox) {
+		if !frame.borderBox.positive() || !frame.contentBox.positive() {
 			ds = append(ds, geometryDiagnostic(frame.source, codeGeometryReceiving, "frame border and receiving content rectangles must be finite and positive", nil))
 			continue
 		}
-		if !containsRect(viewport, frame.borderBox, tolerance) {
+		ds = append(ds, validateSizeBounds(frame)...)
+		if !containsRect(rectangle64(viewport), frame.borderBox, tolerance) {
 			ds = append(ds, geometryDiagnostic(frame.source, codeGeometryBounds, "frame border box extends outside the page", nil))
 		}
 		for _, j := range receiving {
@@ -112,12 +165,13 @@ func validateArrangement(viewport Rect, frames []frameGeometry) []diagnostic {
 
 // buildCatalog copies fully validated arrangements into independent catalog
 // storage. Callers must establish whole-collection success before calling it.
-func buildCatalog(geometries []templateGeometry) *Catalog {
+func buildCatalog(inputs []catalogInput) *Catalog {
 	out := &Catalog{byID: make(map[string]*compiledTemplate)}
-	for _, geometry := range geometries {
+	for _, input := range inputs {
+		geometry := input.geometry
 		t := &compiledTemplate{id: geometry.id,
 			page:  geometry.page.info(),
-			flows: make(map[string][]int)}
+			flows: make(map[string][]int), preferred: slices.Clone(input.preferred), base: input.base}
 		for _, frame := range geometry.frames {
 			position := len(t.frames)
 			t.frames = append(t.frames, frame.info())
@@ -168,19 +222,18 @@ func geometryTolerance(page Rect) float64 {
 	return max(1/float64(dimen.PX), 8*spacing)
 }
 
-func axisTolerance(tolerance float64, a, b float32) float64 {
-	return min(tolerance, float64(min(a, b))/2)
+func axisTolerance(tolerance, a, b float64) float64 {
+	return min(tolerance, min(a, b)/2)
 }
 
-func containsRect(outer, inner Rect, tolerance float64) bool {
-	x, y := axisTolerance(tolerance, outer.W, inner.W), axisTolerance(tolerance, outer.H, inner.H)
-	return float64(inner.X) >= float64(outer.X)-x && float64(inner.Y) >= float64(outer.Y)-y &&
-		float64(inner.X)+float64(inner.W) <= float64(outer.X)+float64(outer.W)+x &&
-		float64(inner.Y)+float64(inner.H) <= float64(outer.Y)+float64(outer.H)+y
+func containsRect(outer, inner rect64, tolerance float64) bool {
+	x, y := axisTolerance(tolerance, outer.w, inner.w), axisTolerance(tolerance, outer.h, inner.h)
+	return inner.x >= outer.x-x && inner.y >= outer.y-y &&
+		inner.x+inner.w <= outer.x+outer.w+x && inner.y+inner.h <= outer.y+outer.h+y
 }
 
-func overlaps(a, b Rect, tolerance float64) bool {
-	w := min(float64(a.X)+float64(a.W), float64(b.X)+float64(b.W)) - max(float64(a.X), float64(b.X))
-	h := min(float64(a.Y)+float64(a.H), float64(b.Y)+float64(b.H)) - max(float64(a.Y), float64(b.Y))
-	return w > axisTolerance(tolerance, a.W, b.W) && h > axisTolerance(tolerance, a.H, b.H)
+func overlaps(a, b rect64, tolerance float64) bool {
+	w := min(a.x+a.w, b.x+b.w) - max(a.x, b.x)
+	h := min(a.y+a.h, b.y+b.h) - max(a.y, b.y)
+	return w > axisTolerance(tolerance, a.w, b.w) && h > axisTolerance(tolerance, a.h, b.h)
 }

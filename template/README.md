@@ -127,6 +127,56 @@ Geometry reflects the combined cascade, including changes to padding or borders.
 use the selected file path for HTML diagnostics. CSS text is supplied by the
 caller; the loader does not fetch stylesheet URLs or `@import` resources.
 
+## Supply frame relationships
+
+Pass a `ConstraintLoader` in `LoadOptions.Constraints`. The same option works
+with `LoadFSWithOptions` and `LoadFileWithOptions`. The
+[executable example](constraints_example_test.go) defines a complete
+`stackedLoader` for a main frame above a notes frame:
+
+```go
+catalog, err := template.LoadFSWithOptions(os.DirFS("."), "stacked.html",
+    template.LoadOptions{Constraints: stackedLoader{}})
+if err != nil {
+    return err
+}
+page, _ := catalog.Lookup("stacked")
+for i, frame := range page.Frames() {
+    fmt.Println(frame.Flow, frame.ContentBox, page.Sizing()[i])
+}
+```
+
+Its HTML marks notes with `data-frame-sizing="content-height"`. The loader pins
+both widths, main's top, notes' bottom and the edge shared by main and notes.
+Within a 100px page, a preferred notes height of 40px leaves 60px for main,
+even when main's CSS preference is 80px. `Frames()` exposes the validated 60/40
+arrangement; `Sizing()` retains the independent 80/40 preferences and bounds.
+
+Implement `BeginTemplate(ConstraintInput)` to create every frame's `boxeq.Box`
+in one `polyn.LinEqSolver`, then return a `ConstraintSession`. Its
+`LoadFrame(FrameID)` hooks run in frame source order; all boxes already exist for
+forward references. `Finish()` returns `ConstraintSystem{Solver, Boxes}`.
+Propagate construction errors, including each fluent constraint chain's `Err()`.
+The input exposes copied preferred geometry, exact HTML-ID lookup and read-only
+original source access. Do not retain input/source handles after loading.
+
+Equations describe border rectangles in CSS pixels. Fix every horizontal
+coordinate, and supply enough vertical relationships to resolve all frames after
+secondary preferred heights are inserted. Already-implied heights take
+precedence. No implicit main-height or position defaults are supplied. A nil
+loader/session/system uses fixed CSS geometry; a content-height directive requires
+a system. You may mutate your construction solver/maps after loading returns.
+
+A frame's `min-width`/`min-height` accepts a nonnegative absolute length or `auto`;
+`max-width`/`max-height` accepts a nonnegative absolute length or `none`. These
+check the resolved **content** dimensions without resizing or clamping them.
+`FrameSizing` exposes `SizeBound{Value, Present}` for each bound, including an
+explicit zero maximum. All inspection values are independent copies.
+
+Content-height catalogs support loading and inspection. Pagination returns
+`Unsupported` before fitting these templates. The `pgtmpl` command does not supply
+a Go constraint loader; use the Go API for collections requiring one.
+
 ## Author a collection
 
 Each definition is a direct body child:
@@ -149,7 +199,8 @@ to selectors. Keep flowing content in a separate document.
 | Storage template | Unique, nonempty, whitespace-free ID; exactly one page DIV. A collection needs at least one definition. |
 | Page DIV | Positive absolute width and height; static block layout; zero margins, padding and effective borders. A page may have no frames. |
 | Frame DIV | Direct, empty child of the page; `position:fixed`, block layout and content-box sizing; a `flow-from` name; zero margins. |
-| Frame geometry | Enough absolute dimensions/insets to resolve both axes. Auto size requires opposing insets. Content width and height must be positive. |
+| Frame preferences | Enough absolute dimensions/insets to resolve both axes. Auto size requires opposing insets. Fixed templates use these rectangles directly; constrained templates validate the equation-resolved defaults. |
+| Final geometry | Positive content width and height; content bounds, page containment and nonoverlap must hold. |
 | Edges and paint | Nonnegative padding and border widths; solid/none/hidden borders and solid background colors. |
 
 Lengths accept `px`, `pt`, `in`, `cm`, `mm`, `pc`, `Q` and unitless zero. Percentages and

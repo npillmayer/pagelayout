@@ -39,7 +39,7 @@ func TestPreferredGeometryDefersArrangementChecks(t *testing.T) {
 	if len(ds) != 1 || ds[0].code != codeGeometryOverlap || ds[0].source != page.frames[1].source {
 		t.Fatalf("overlapping preferences accepted: %+v", ds)
 	}
-	if c, err := compileTemplates(v); c != nil || err == nil || !reflect.DeepEqual(errorDiagnostics(t, err), ds) {
+	if c, err := compileTemplates(v, nil, nil); c != nil || err == nil || !reflect.DeepEqual(errorDiagnostics(t, err), ds) {
 		t.Fatalf("fixed compilation changed its overlap rejection: %v", err)
 	}
 
@@ -84,7 +84,7 @@ func TestCompileMixedGeometryFailures(t *testing.T) {
 		t.Fatalf("zero receiver preference was discarded or altered: %+v", preferred[1])
 	}
 
-	c, err := compileTemplates(v)
+	c, err := compileTemplates(v, nil, nil)
 	if c != nil || !errors.Is(err, layout.ErrFixedContentDependency) {
 		t.Fatalf("partial publication or lost cause: %v", err)
 	}
@@ -146,7 +146,7 @@ func TestGeometryStagesOwnValues(t *testing.T) {
 	if ds := validateArrangement(Rect{W: 300, H: 200}, frames); len(ds) != 0 {
 		t.Fatal(ds)
 	}
-	c := buildCatalog(geometries)
+	c := buildCatalog([]catalogInput{{geometry: geometries[0], preferred: frames}})
 	a, _ := c.Lookup("a")
 	compiled, p := a.Frames(), a.Page()
 	geometries[0].id = "changed"
@@ -178,7 +178,7 @@ func TestCompilePreservesGeometryCauses(t *testing.T) {
 		// stricter template authoring profile or injecting a public geometry engine.
 		v := validatedHTML(t, profileHTML("", "", ""))
 		tc.edit(&v.templates[0].frames[0])
-		c, err := compileTemplates(v)
+		c, err := compileTemplates(v, nil, nil)
 		if c != nil || !errors.Is(err, tc.cause) {
 			t.Fatalf("partial result/lost cause: %v", err)
 		}
@@ -191,7 +191,7 @@ func TestCompilePreservesGeometryCauses(t *testing.T) {
 
 func TestCompiledDataDetachedFromInputs(t *testing.T) {
 	v := validatedHTML(t, profileHTML("", "", `padding:3px;border:2px solid`))
-	c, err := compileTemplates(v)
+	c, err := compileTemplates(v, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,18 +216,18 @@ func TestGeometryPrecisionPolicy(t *testing.T) {
 	for _, size := range []float32{.3, 100, 40000} {
 		page := Rect{W: size, H: size}
 		tol := geometryTolerance(page)
-		if !containsRect(page, Rect{X: float32(-tol / 2), W: size / 2, H: size / 2}, tol) || containsRect(page, Rect{X: float32(-2 * tol), W: size / 2, H: size / 2}, tol) {
+		if !containsRect(rectangle64(page), rectangle64(Rect{X: float32(-tol / 2), W: size / 2, H: size / 2}), tol) || containsRect(rectangle64(page), rectangle64(Rect{X: float32(-2 * tol), W: size / 2, H: size / 2}), tol) {
 			t.Fatalf("bounds tolerance at %g: %g", size, tol)
 		}
 		a := Rect{W: size / 2, H: size / 2}
-		if overlaps(a, Rect{X: float32(float64(size/2) - tol/2), W: size / 2, H: size / 2}, tol) || !overlaps(a, Rect{X: float32(float64(size/2) - 2*tol), W: size / 2, H: size / 2}, tol) {
+		if overlaps(rectangle64(a), rectangle64(Rect{X: float32(float64(size/2) - tol/2), W: size / 2, H: size / 2}), tol) || !overlaps(rectangle64(a), rectangle64(Rect{X: float32(float64(size/2) - 2*tol), W: size / 2, H: size / 2}), tol) {
 			t.Fatalf("overlap tolerance at %g: %g", size, tol)
 		}
 	}
 	for _, size := range []float32{0, -1, float32(math.NaN()), float32(math.Inf(1))} {
 		v := validatedHTML(t, profileHTML("", "", ""))
 		v.templates[0].page.width = size
-		if c, err := compileTemplates(v); c != nil || err == nil || errorDiagnostics(t, err)[0].code != codeGeometryInvalid {
+		if c, err := compileTemplates(v, nil, nil); c != nil || err == nil || errorDiagnostics(t, err)[0].code != codeGeometryInvalid {
 			t.Fatal("invalid viewport published")
 		}
 	}

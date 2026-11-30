@@ -22,7 +22,7 @@ func profileHTML(head, page, frame string) string {
 func validateHTML(t *testing.T, input string) (*validatedCollection, error) {
 	t.Helper()
 	s := styleCollectionOK(t, parseCollectionOK(t, input))
-	return validateTemplateCollection(s, fixedProfile)
+	return validateTemplateCollection(s)
 }
 
 func validatedHTML(t *testing.T, input string) *validatedCollection {
@@ -105,8 +105,8 @@ func TestProfileRejectsUnsupportedSource(t *testing.T) {
 		{"transform:none", "transform", codeProfileProperty}, {"overflow:hidden", "overflow", codeProfileProperty},
 		{"clip-path:none", "clip-path", codeProfileProperty}, {"opacity:.5", "opacity", codeProfileProperty},
 		{"background-image:none", "background-image", codeProfileProperty}, {"border-image-source:url(a)", "border-image-source", codeProfileProperty},
-		{"content:'x'", "content", codeProfileProperty}, {"min-width:0", "min-width", codeProfileProperty},
-		{"max-height:100px", "max-height", codeProfileProperty}, {"border-radius:0", "border-radius", codeProfileProperty},
+		{"content:'x'", "content", codeProfileProperty},
+		{"border-radius:0", "border-radius", codeProfileProperty},
 		{"font-size:12px", "font-size", codeProfileProperty}, {"unknown-extension:12px", "unknown-extension", codeProfileProperty},
 		{"width:10%", "width", codeProfileValue}, {"height:1em", "height", codeProfileValue},
 		{"width:min-content", "width", codeProfileValue}, {"width:calc(1px + 2px)", "width", codeProfileValue},
@@ -215,11 +215,11 @@ func TestTypedInheritanceAndFlowNames(t *testing.T) {
 }
 
 func TestProfileSourceDiagnosticsDeterministic(t *testing.T) {
-	input := strings.Replace(profileHTML(`.unused {width:10%;opacity:.5}`, `opacity:1`, `transform:none;overflow:hidden`), "<html>", `<html style="min-width:0">`, 1)
+	input := strings.Replace(profileHTML(`.unused {width:10%;opacity:.5}`, `opacity:1`, `transform:none;overflow:hidden`), "<html>", `<html style="min-width:1em">`, 1)
 	s := styleCollectionOK(t, parseCollectionOK(t, input))
 	var want string
 	for i := 0; i < 20; i++ {
-		v, err := validateTemplateCollection(s, fixedProfile)
+		v, err := validateTemplateCollection(s)
 		if v != nil || err == nil {
 			t.Fatal("expected atomic failure")
 		}
@@ -250,11 +250,11 @@ func TestProfilePreservesCheckedParserCause(t *testing.T) {
 func TestValidatedSketchOwnershipAndOrder(t *testing.T) {
 	c := readCollectionFixture(t, "sketch.html")
 	s := styleCollectionOK(t, c)
-	v, err := validateTemplateCollection(s, fixedProfile)
+	v, err := validateTemplateCollection(s)
 	if err != nil {
 		t.Fatal(err)
 	}
-	again, err := validateTemplateCollection(s, fixedProfile)
+	again, err := validateTemplateCollection(s)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -313,7 +313,7 @@ func TestValidationPipelineRejectsEarlierFailures(t *testing.T) {
 			var s *styledCollection
 			s, err = styleTemplateCollection(c)
 			if err == nil {
-				_, err = validateTemplateCollection(s, fixedProfile)
+				_, err = validateTemplateCollection(s)
 			}
 		}
 		if err == nil {

@@ -18,8 +18,8 @@ import (
 	"github.com/npillmayer/w3c-dom/style/css"
 )
 
-// These builders exercise the authored equations, not a substitute implementation
-// of the future template loader/resolver. Expectations are hand-authored JSON.
+// These builders independently exercise the authored equations against
+// hand-authored JSON expectations, without invoking the template loader.
 type fc00Model struct {
 	ID, File  string
 	Gap       float64
@@ -236,8 +236,13 @@ func TestFC00ImpliedHeightAndUnresolvedDistribution(t *testing.T) {
 	s := polyn.NewLinEqSolver()
 	b := fc00Box(t, s)
 	fc00Chain(t, b.Constrain().Height(55))
-	if _, known := b.Height().Value(); known {
-		t.Fatal("fixture needs a fixed difference with unresolved endpoints")
+	if height, known, err := b.Height().Evaluate(); err != nil || !known || height != 55 {
+		t.Fatal("implied height must be known before its endpoints", height, known, err)
+	}
+	for _, endpoint := range []polyn.Expr{b.Top(), b.Bottom()} {
+		if _, known, err := endpoint.Evaluate(); err != nil || known {
+			t.Fatal("fixture needs unresolved endpoints", known, err)
+		}
 	}
 	_, probe := fc00Clone(t, s, []*boxeq.Box{b})
 	if err := probe[0].Constrain().Height(40).Err(); !errors.Is(err, polyn.ErrInconsistentEquation) {

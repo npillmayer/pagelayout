@@ -45,7 +45,7 @@ func LoadFile(name string, hostIO IO) (*Catalog, error) {
 }
 
 // LoadFileWithOptions is LoadFile with additional loading options. Search and
-// fallback behavior are unchanged, including stopping on stylesheet failures.
+// fallback behavior are unchanged, including stopping on stylesheet or constraint failures.
 // The selected collection path overrides opts.SourceName; additional sheets
 // retain their own labels and are supplied as text, without repository lookup.
 func LoadFileWithOptions(name string, hostIO IO, opts LoadOptions) (*Catalog, error) {

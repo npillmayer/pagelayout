@@ -29,11 +29,11 @@ func fc02Adapt(t *testing.T, input string, sheets ...Stylesheet) (*styledCollect
 	if err != nil {
 		return nil, nil, err
 	}
-	validated, err := validateTemplateCollection(styled, constrainedProfile)
+	validated, err := validateTemplateCollection(styled)
 	return styled, validated, err
 }
 
-func fc02Input(t *testing.T, input string) constraintInput {
+func fc02Input(t *testing.T, input string) ConstraintInput {
 	t.Helper()
 	styled, validated, err := fc02Adapt(t, input)
 	if err != nil {
@@ -50,7 +50,7 @@ func fc02Input(t *testing.T, input string) constraintInput {
 func TestFC02BoundGrammar(t *testing.T) {
 	for _, key := range []string{"min-width", "max-width", "min-height", "max-height"} {
 		for _, value := range []string{"0", "0px", "12px", "1pt", "2.54cm", boundDefault(key), "initial", "inherit", "unset"} {
-			if code, err := checkProfileDeclaration(key, style.Property(value), constrainedProfile); err != nil {
+			if code, err := checkProfileDeclaration(key, style.Property(value)); err != nil {
 				t.Errorf("%s:%s rejected: %s %v", key, value, code, err)
 			}
 		}
@@ -59,13 +59,11 @@ func TestFC02BoundGrammar(t *testing.T) {
 			wrongDefault = "none"
 		}
 		for _, value := range []string{"-1px", "-0.00000001px", "5%", "2em", "1rem", "1vh", "min-content", "max-content", "fit-content", "stretch", "revert", "revert-layer", wrongDefault} {
-			if code, err := checkProfileDeclaration(key, style.Property(value), constrainedProfile); code != codeProfileValue || err == nil {
+			if code, err := checkProfileDeclaration(key, style.Property(value)); code != codeProfileValue || err == nil {
 				t.Errorf("%s:%s accepted: %s %v", key, value, code, err)
 			}
 		}
-		if code, err := checkProfileDeclaration(key, "10px", fixedProfile); code != codeProfileProperty || err == nil {
-			t.Errorf("fixed profile admitted %s", key)
-		}
+
 	}
 }
 
@@ -99,8 +97,8 @@ func TestFC02SizingMetadata(t *testing.T) {
 	if input.data.geometry.frames[1].sizing.minHeight.value != 40 {
 		t.Fatal("metadata shared across adaptations")
 	}
-	if c, err := Load(strings.NewReader(source), LoadOptions{}); c != nil || err == nil || errorDiagnostics(t, err)[0].code != codeProfileProperty {
-		t.Fatal("public loading enabled the bounds profile", err)
+	if c, err := Load(strings.NewReader(source), LoadOptions{}); c != nil || err == nil || errorDiagnostics(t, err)[0].code != codeConstraintsMissing {
+		t.Fatal("content-height without a system was accepted", err)
 	}
 }
 

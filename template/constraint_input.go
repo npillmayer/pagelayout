@@ -7,10 +7,10 @@ import (
 	"golang.org/x/net/html"
 )
 
-// constraintInput is a borrowed read-only loading view. Its geometry is copied;
+// ConstraintInput is a borrowed read-only loading view. Its geometry is copied;
 // source handles refer to the original repaired collection, not a styling clone.
 // Loaders must not retain this input or source handles after loading returns.
-type constraintInput struct{ data *constraintInputData }
+type ConstraintInput struct{ data *constraintInputData }
 
 type constraintInputData struct {
 	source     *templateCollection
@@ -20,26 +20,30 @@ type constraintInputData struct {
 
 // Inputs must describe the same successfully adapted template. Preferred frame
 // resolution must have succeeded, but the preferred arrangement may overlap.
-func newConstraintInput(source *templateCollection, definition *templateSource, geometry templateGeometry) constraintInput {
+func newConstraintInput(source *templateCollection, definition *templateSource, geometry templateGeometry) ConstraintInput {
 	geometry.frames = slices.Clone(geometry.frames)
-	return constraintInput{data: &constraintInputData{source: source, definition: definition, geometry: geometry}}
+	return ConstraintInput{data: &constraintInputData{source: source, definition: definition, geometry: geometry}}
 }
 
-func (in constraintInput) TemplateID() string {
+// TemplateID returns the collection-local template name, or empty for a zero view.
+func (in ConstraintInput) TemplateID() string {
 	if in.data == nil {
 		return ""
 	}
 	return in.data.geometry.id
 }
 
-func (in constraintInput) Page() PageInfo {
+// Page returns a copy of the page description, or zero for a zero view.
+func (in ConstraintInput) Page() PageInfo {
 	if in.data == nil {
 		return PageInfo{}
 	}
 	return in.data.geometry.page.info()
 }
 
-func (in constraintInput) Frames() []FrameInfo {
+// Frames returns copied CSS preferred frames in source order, before equations.
+// Their arrangement need not be valid. A zero view returns an empty slice.
+func (in ConstraintInput) Frames() []FrameInfo {
 	if in.data == nil {
 		return nil
 	}
@@ -50,7 +54,8 @@ func (in constraintInput) Frames() []FrameInfo {
 	return frames
 }
 
-func (in constraintInput) Frame(id FrameID) (FrameInfo, bool) {
+// Frame looks up a template-local ID and returns its copied CSS preferences.
+func (in ConstraintInput) Frame(id FrameID) (FrameInfo, bool) {
 	if in.data != nil {
 		for _, f := range in.data.geometry.frames {
 			if FrameID(f.id) == id {
@@ -61,7 +66,9 @@ func (in constraintInput) Frame(id FrameID) (FrameInfo, bool) {
 	return FrameInfo{}, false
 }
 
-func (in constraintInput) FrameByHTMLID(id string) (FrameID, bool) {
+// FrameByHTMLID matches an exact HTML id among this template's frames only.
+// Empty, unknown and differently cased IDs do not match.
+func (in ConstraintInput) FrameByHTMLID(id string) (FrameID, bool) {
 	if in.data != nil && id != "" {
 		for _, f := range in.data.definition.frames {
 			if value, present := attribute(f.element, "id"); present && value == id {
@@ -72,39 +79,45 @@ func (in constraintInput) FrameByHTMLID(id string) (FrameID, bool) {
 	return 0, false
 }
 
-func (in constraintInput) Document() sourceNode {
+// Document borrows the original parsed collection, including HTML repairs and
+// inert content. It returns a zero handle for a zero input.
+func (in ConstraintInput) Document() SourceNode {
 	if in.data == nil {
-		return sourceNode{}
+		return SourceNode{}
 	}
-	return sourceNode{node: in.data.source.document, sources: in.data.source.sources}
+	return SourceNode{node: in.data.source.document, sources: in.data.source.sources}
 }
 
-func (in constraintInput) TemplateElement() sourceNode {
+// TemplateElement borrows the original storage template element, or zero.
+func (in ConstraintInput) TemplateElement() SourceNode {
 	if in.data == nil {
-		return sourceNode{}
+		return SourceNode{}
 	}
-	return sourceNode{node: in.data.definition.element, sources: in.data.source.sources}
+	return SourceNode{node: in.data.definition.element, sources: in.data.source.sources}
 }
 
-func (in constraintInput) FrameElement(id FrameID) (sourceNode, bool) {
+// FrameElement borrows the original frame element for a template-local ID.
+func (in ConstraintInput) FrameElement(id FrameID) (SourceNode, bool) {
 	if in.data != nil {
 		for _, f := range in.data.definition.frames {
 			if FrameID(f.id) == id {
-				return sourceNode{node: f.element, sources: in.data.source.sources}, true
+				return SourceNode{node: f.element, sources: in.data.source.sources}, true
 			}
 		}
 	}
-	return sourceNode{}, false
+	return SourceNode{}, false
 }
 
-// sourceNode exposes values and borrowed child handles, never a mutable DOM
+// SourceNode exposes values and borrowed child handles, never a mutable DOM
 // pointer or attribute slice. Zero handles have empty values and no children.
-type sourceNode struct {
+type SourceNode struct {
 	node    *html.Node
 	sources map[*html.Node]sourceRef
 }
 
-func (n sourceNode) Name() string {
+// Name returns the normalized element name, #document, #text, #comment or
+// #doctype. A zero or otherwise unsupported node has an empty name.
+func (n SourceNode) Name() string {
 	if n.node != nil {
 		switch n.node.Type {
 		case html.ElementNode:
@@ -122,7 +135,9 @@ func (n sourceNode) Name() string {
 	return ""
 }
 
-func (n sourceNode) Attr(key string) (string, bool) {
+// Attr looks up an unnamespaced attribute using ASCII case-insensitive names.
+// Its returned value has HTML character references decoded by parsing.
+func (n SourceNode) Attr(key string) (string, bool) {
 	if n.node != nil && n.node.Type == html.ElementNode {
 		// Parsed HTML attribute names are ASCII-lowercased. Non-ASCII names
 		// must not become equal through Unicode case folding.
@@ -137,7 +152,10 @@ func (n sourceNode) Attr(key string) (string, bool) {
 	return "", false
 }
 
-func (n sourceNode) Text() string {
+// Text returns a text/comment node's data, or concatenated descendant text for
+// an element/document. Inert text is included; descendant comments are excluded.
+// No CSS whitespace processing or script execution occurs. Other nodes return empty.
+func (n SourceNode) Text() string {
 	if n.node == nil {
 		return ""
 	}
@@ -161,17 +179,20 @@ func (n sourceNode) Text() string {
 	return text.String()
 }
 
-func (n sourceNode) Children() []sourceNode {
+// Children returns a new slice of borrowed children, including text/comments,
+// in original source order. Zero handles have no children.
+func (n SourceNode) Children() []SourceNode {
 	if n.node == nil {
 		return nil
 	}
-	var children []sourceNode
+	var children []SourceNode
 	for child := n.node.FirstChild; child != nil; child = child.NextSibling {
-		children = append(children, sourceNode{node: child, sources: n.sources})
+		children = append(children, SourceNode{node: child, sources: n.sources})
 	}
 	return children
 }
 
-func (n sourceNode) Source() SourceRef {
+// Source returns the original collection identity, or zero for a zero handle.
+func (n SourceNode) Source() SourceRef {
 	return publicSource(n.sources[n.node])
 }

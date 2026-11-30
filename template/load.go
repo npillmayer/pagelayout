@@ -20,6 +20,10 @@ type LoadOptions struct {
 	// !important, apply. Every declaration is checked against the CSS profile,
 	// including nonmatching/losing declarations. Geometry is compiled afterward.
 	Stylesheets []Stylesheet
+	// Constraints optionally supplies a per-template equation system. Nil
+	// contributions use fixed CSS geometry. Content-height directives require
+	// a contributed system. Each default is resolved and checked before publication.
+	Constraints ConstraintLoader
 }
 
 // Load reads an HTML page-template collection, styles each definition in
@@ -41,9 +45,9 @@ func Load(r io.Reader, opts LoadOptions) (*Catalog, error) {
 	if err != nil {
 		return nil, err
 	}
-	validated, err := validateTemplateCollection(styled, fixedProfile)
+	validated, err := validateTemplateCollection(styled)
 	if err != nil {
 		return nil, err
 	}
-	return compileTemplates(validated)
+	return compileTemplates(validated, source, opts.Constraints)
 }

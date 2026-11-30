@@ -51,13 +51,13 @@ func TestFC02ConstraintInputSourceAndCopies(t *testing.T) {
 	if len(children) != 2 || children[0].Name() != "#doctype" || children[0].Text() != "" || children[1].Name() != "html" {
 		t.Fatal("repaired document/doctype missing")
 	}
-	children[0] = sourceNode{}
+	children[0] = SourceNode{}
 	if in.Document().Children()[0].Name() != "#doctype" {
 		t.Fatal("child slice is shared")
 	}
-	var inert, comment sourceNode
-	var visit func(sourceNode)
-	visit = func(n sourceNode) {
+	var inert, comment SourceNode
+	var visit func(SourceNode)
+	visit = func(n SourceNode) {
 		if id, _ := n.Attr("id"); id == "inert" {
 			inert = n
 		}
@@ -73,7 +73,7 @@ func TestFC02ConstraintInputSourceAndCopies(t *testing.T) {
 		t.Fatal("source text did not preserve inert/decoded text or excluded comments incorrectly")
 	}
 	// Namespace filtering does not expose foreign attributes as HTML ones.
-	foreign := sourceNode{node: &html.Node{Type: html.ElementNode, Data: "div", Attr: []html.Attribute{{Namespace: "foreign", Key: "href", Val: "hidden"}, {Key: "href", Val: "visible"}}}}
+	foreign := SourceNode{node: &html.Node{Type: html.ElementNode, Data: "div", Attr: []html.Attribute{{Namespace: "foreign", Key: "href", Val: "hidden"}, {Key: "href", Val: "visible"}}}}
 	if value, ok := foreign.Attr("HREF"); !ok || value != "visible" {
 		t.Fatal("attribute namespaces were ignored")
 	}
@@ -86,7 +86,7 @@ func TestFC02ConstraintInputSourceAndCopies(t *testing.T) {
 }
 
 func TestFC02ZeroLoadingHandles(t *testing.T) {
-	in := constraintInput{}
+	in := ConstraintInput{}
 	if in.TemplateID() != "" || in.Page() != (PageInfo{}) || len(in.Frames()) != 0 || in.Document().Name() != "" || in.TemplateElement().Name() != "" {
 		t.Fatal("zero input is not empty")
 	}
@@ -99,7 +99,7 @@ func TestFC02ZeroLoadingHandles(t *testing.T) {
 	if n, ok := in.FrameElement(1); ok || n.Name() != "" {
 		t.Fatal("zero source lookup succeeded")
 	}
-	n := sourceNode{}
+	n := SourceNode{}
 	if n.Name() != "" || n.Text() != "" || len(n.Children()) != 0 || n.Source() != (SourceRef{}) {
 		t.Fatal("zero source node is not empty")
 	}

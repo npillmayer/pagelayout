@@ -1,7 +1,9 @@
 # Implementation plan: constrained page frames
 
-Status: FC-00 through FC-02 are complete. FC-03 onward remains planned; constrained
-loading and pagination are not enabled.
+Status: FC-00 through FC-03 are complete. ARITHM-FC-01 is supplied by
+`polyn.Expr.Evaluate`. Constrained default catalogs are publicly loadable and
+inspectable. Per-attempt geometry resolution and dynamic pagination remain planned;
+pagination explicitly rejects content-height templates before fitting.
 
 This plan implements the agreed scope in
 [FRAME-CONSTRAINTS-REVIEW.md](FRAME-CONSTRAINTS-REVIEW.md). The author's remarks
@@ -57,17 +59,15 @@ cases, not prescribed as a general algorithm in advance.
 | `pagelayout/content` | Exercise `Fit` and `ComposeFragments` for selected prefixes; add regressions where needed. | No solver imports, restyling or replacement continuation abstraction. |
 | `pagelayout/preparation/typography` | Fresh-fit/reuse comparisons and pinned-font proofs. | Preparation and exact checkpoint contracts remain; root gains no typography import. |
 | `pagelayout/paint`, `pgtmpl` | Verify selected/default geometry respectively; usage documentation and examples. | Paint never resolves geometry. The viewer remains a startup template snapshot. |
-| `arithm/polyn`, `arithm/boxeq` | Reuse implemented `Clone` and `Rebind`; FC-00 uses current tracing selection; dependency-aware query remains conditional. | No CSS, min/max solving, activation, ranking or pagination policy. |
+| `arithm/polyn`, `arithm/boxeq` | Reuse implemented `Clone`, `Rebind` and checked dependency-aware `Expr.Evaluate`; no additional solver API is required for the agreed scope. | No CSS, min/max solving, activation, ranking or pagination policy. |
 | `w3c-dom` | Reuse checked lengths and defaults for bounds. No production change currently required. | Template-specific profile decisions stay in `pagelayout/template`. |
 | `css-box-layout` | Reuse `ResolveFixedGeometry`, finite-height fitting and fragment composition rules. No production change currently required. | No template solver, register redesign or relaxed final-fit checks. |
 | `typography`, `khipu` | Reuse current preparation/trial/checkpoint APIs. No production change currently required. | Accepted prefixes and discretionary carry remain exact. |
 | `tytui` | No work required. | Experimental app compatibility does not drive this integration. |
 
-The direct `arithm` dependency and local replacement support private template
-constraint loading, snapshots and clone/rebind operations, plus the independent
-fixture builders. Public loading does not invoke the constraint lifecycle yet.
-No sibling API changes are required for FC-02. Do not add solver imports to
-content or the CSS core. If evidence requires another sibling change, isolate
+The direct `arithm` dependency and local replacement support public constraint
+loading, private snapshots, checked queries and clone/rebind operations, plus the
+independent fixture builders. Do not add solver imports to content or the CSS core. If evidence requires another sibling change, isolate
 it in a named work package at its owning boundary and run that sibling's relevant
 regressions; do not bury it in page enumeration.
 
@@ -96,16 +96,18 @@ available to clients.
 | Bounds on fixed templates | Validate their resolved geometry against authored bounds without resizing it. Existing documents without the new properties retain their behavior. Page sizing remains fixed; define and reject nondefault page/context bounds outside the frame profile. |
 | Initial horizontal policy | Require the loader's base to determine horizontal geometry independently of temporary secondary heights. Loaders can anchor left/width to supplied CSS preferences. Reject unresolved or content-dependent horizontal geometry explicitly. |
 | Remaining vertical freedom | Only declared content-sized secondary frames receive temporary target heights. Unmarked frames and main must be determined by the equations and fixed inputs; do not automatically pin every CSS height or position. |
-| Hard values versus preferences | During default completion, an already-implied dimension takes precedence over its CSS preference. Determine that through a checked query or an isolated prospective submission, never through `Expr.Value() == unknown` alone. A runtime content requirement that conflicts with a hard value rejects that requirement. |
+| Hard values versus preferences | During default completion, use `Expr.Evaluate()` to distinguish an implied height, remaining freedom and an error. Preserve a known height; submit the CSS preferred border height only when unknown; propagate errors. Use the checked query rather than `Value()`, which suppresses errors. A runtime content requirement that conflicts with a hard value rejects that requirement. |
 | Zero occupied extent | Use the positive-minimum/preferred fallback also when selected material occupies zero height. Preserve its real material progress and activation; zero extent does not mean an empty selection. |
 | Numeric resolution boundary | `Template.ResolveHeights` accepts a complete, copied set of secondary content-height requirements keyed by `FrameID` and returns detached resolved frames or an explicit rejection/error. It accepts no content/session/backend objects. |
 | Diagnostics | Preserve `LoadError` ordering and causes; use the contract's `constraints` stage and runtime geometry codes. Distinguish invalid input, unsupported shape, rejected requirement and numeric/execution failure. |
 | Authoring examples | Start with a small Go loader and HTML sizing attributes. A standard constraint notation and CLI configuration are separate choices; do not build a DSL merely to provide examples. |
 
-Horizontal invariance must be established by the chosen contract, not inferred
-from trying two sample heights. The adopted policy makes ordinary left/width
-anchoring sufficient. If a broader allowed horizontal relationship needs symbolic
-inspection, evaluate ARITHM-FC-01 before adopting it.
+Horizontal invariance is established by evaluating the required horizontal
+coordinates on the private base before supplying temporary heights, not by trying
+sample heights. A known width alone is insufficient if the frame can still move
+horizontally. Ordinary left/width anchoring is sufficient; a coordinate that still
+depends on an unresolved height is rejected. The query uses the solver's numeric
+tolerance, so final published-width and conversion checks remain mandatory.
 
 ### Numeric resolver outcomes
 
@@ -125,17 +127,18 @@ anchor validity; the composer performs those checks on the resolved rectangles.
 
 ## 4. Work packages and dependencies
 
-FC-00 through FC-02 are complete; the remaining rows are planned. Each package has a
-reviewable result and relevant tests; code is not exposed as supported until its
-publication boundary is complete.
+FC-00 through FC-03 are complete, and ARITHM-FC-01 is supplied by `arithm`.
+FC-04 through FC-09 remain planned. Each package has a reviewable result and
+relevant tests; code is not exposed as supported until its publication boundary
+is complete.
 
 | Package | Result | Depends on |
 | --- | --- | --- |
 | FC-00 (complete) | Adopted contract, fixture inputs, independent expected results and fixed baseline. | Agreed review. |
 | FC-01 (complete) | Preferred geometry and reusable validation with unchanged fixed behavior. | FC-00. |
 | FC-02 (complete) | Private sizing metadata, loader lifecycle and isolated base systems. | FC-01. |
-| ARITHM-FC-01 | Optional read-only dependency-aware scalar query. | A demonstrated need from FC-00/FC-02. |
-| FC-03 | Public loading of valid constrained default catalogs. | FC-02; ARITHM-FC-01 only if selected. |
+| ARITHM-FC-01 (supplied) | Checked, read-only dependency-aware scalar query through `Expr.Evaluate`. | Implemented and verified in `arithm/polyn` and `arithm/boxeq`. |
+| FC-03 (complete) | Public constrained defaults, checked queries, sizing inspection and immutable catalogs. | FC-02 and the supplied ARITHM-FC-01 query. |
 | FC-04 | Content-independent per-attempt geometry resolution. | FC-03. |
 | FC-05 | Small main/notes exploration model and exhaustive reference. | FC-04. |
 | FC-06 | Supported main/notes `PageAttempt` with frozen resolved geometry. | FC-05. |
@@ -154,8 +157,9 @@ The [adopted contract](FRAME-CONSTRAINTS-CONTRACT.md) records section 3's choice
 [Template fixtures](../template/testdata/constraints/README.md) pin preferred
 source geometry, coupled equations, edge translation, bounds, fallback and
 numeric rounding. Small Go builders use the actual solver and clone/rebind APIs.
-An isolated prospective submission handles an implied height without adding a
-new query API. ARITHM-FC-01 is not required by the current fixture scope.
+The implied-height fixture checks a known 55px height with unresolved top/bottom
+positions through `Evaluate()`, plus conflicting-height isolation and unresolved
+main distribution. Numeric expectations remain independent of the loader.
 
 [Content/page fixtures](../testdata/frame-constraints/README.md) exercise current
 ownership/FIFO, allocation arithmetic, loss comparisons and fixed pagination.
@@ -205,20 +209,20 @@ failures, diagnostic ordering and ownership across both stage boundaries.
 Existing catalog, preview and fixed-pagination fixtures remain unchanged.
 
 **Exit satisfied:** fixed catalogs, previews and page-selection regressions pass.
-No loader, constrained catalog or pagination behavior is publicly enabled.
+Fixed geometry remains independent of optional constraint loading.
 
 ### FC-02: sizing metadata and isolated constraint loading — complete
 
 [Sizing adaptation](../template/sizing.go) retains the content-height directive
 and four optional receiving-content bounds as copied values, including explicit
-zero maxima. A private constrained profile reuses checked lengths, the existing
+zero maxima. The authoring profile reuses checked lengths, the existing
 declaration inspection and the original source identities. It audits losing and
 nonmatching declarations and added sheets, applies the normal cascade, and checks
-contradictory bounds and page/context restrictions. The public `Load` path still
-selects the fixed profile; bounds do not resize preferred geometry here.
+contradictory bounds and page/context restrictions. Bounds validate resolved
+content dimensions; they do not resize preferred geometry.
 
 The [borrowed input/source view](../template/constraint_input.go) implements the
-adopted accessors privately. Geometry and child lists are copies. Source handles
+public `ConstraintInput` and `SourceNode` accessors. Geometry and child lists are copies. Source handles
 refer to the original repaired collection, including storage wrappers and inert
 text, with no mutable DOM or style pointer exposed. HTML-ID lookup is exact and
 template-local; attribute lookup is ASCII case-insensitive and unnamespaced.
@@ -245,66 +249,95 @@ Weak-reference tests prove release of source, callback and construction state.
 [source-view tests](../template/constraint_input_test.go) cover the checked profile,
 diagnostic context, original ancestry and copied inspection values.
 
-**Exit satisfied:** private loading, isolation and source/lifetime checks pass.
-Public loading remains unchanged until FC-03 resolves and validates every default
-before publication. Callers must still propagate every construction/submission
+**Exit satisfied:** loading lifecycle, isolation and source/lifetime checks pass.
+FC-03 supplies default validation and public publication. Callers must propagate
+every construction/submission
 error; cloning cannot repair a discarded error. Sharing mutable loader state
 across concurrent loads remains the caller's responsibility.
 
-### ARITHM-FC-01: dependency-aware query, only if needed
+### ARITHM-FC-01: dependency-aware query — supplied by arithm
 
-Do not schedule this merely because `Expr.Value()` is limited. If the selected
-geometry contract needs to inspect an implied dimension before its endpoints
-are numeric, add a checked, read-only query in `polyn` that reduces an expression
-against solved values and dependencies.
+[`polyn.Expr.Evaluate`](../../arithm/polyn/evaluate.go) supplies the required
+checked, read-only query. It reduces an expression against solved values and
+symbolic dependencies, returning `(value, true, nil)` for a constant,
+`(0, false, nil)` for remaining freedom, and `(0, false, err)` for invalid or
+nonfinite results. `boxeq.Expr` aliases this type, so frame dimensions and
+coordinates expose the same query without an adapter or new sibling API.
 
-Distinguish known constant, still dependent and invalid/nonfinite results. The
-query assigns no values, submits no equations, allocates no solver variables,
-invokes no resolver and exposes no mutable polynomial maps. Keep preference and
-frame policy outside `arithm`; no priority or inequality solving is added.
+The query assigns no values, submits no equations, allocates no variable IDs,
+invokes no resolver and exposes no mutable polynomial maps. Independent readers
+may evaluate an unchanged solver concurrently. Rebind expressions to the intended
+clone explicitly; neither solver mutation nor changes to `arithm.Epsilon` may
+overlap those reads. CSS preferences and frame policy remain in `pagelayout`.
 
-Test a fixed difference with unresolved endpoints, cancellation of terms,
-remaining freedom, foreign solver handles, invalid/nonfinite inputs and unchanged
-source state. Preserve clone/rebind behavior and concurrent reads of a stable
-base. Finalize naming and whether this replaces or supplements a query directly
-from current needs, without compatibility-only entry points.
+For default completion, query each declared secondary border height in source
+order on the current default-resolution clone. Preserve a known height, submit
+the CSS preferred content height plus effective vertical edges when unknown,
+and propagate evaluation or submission errors. No extra speculative preference
+clone is needed. The private base and separate default/attempt clones remain
+required; successful preference equations must not enter the base.
 
-**Exit:** the calling template operation has a demonstrated use, or this package
-is explicitly unnecessary for the supported scope.
+“Known” follows the solver's floating-point tolerance, not exact symbolic
+arithmetic. A height known before anchoring can still round below its requirement
+when coordinates are solved and narrowed to `float32`. The existing conversion
+certificate, strict receiving-height checks and fixed-width checks remain in
+force; evaluation is not a substitute for validating final geometry.
 
-### FC-03: resolve defaults and publish constrained catalogs
+The `polyn` and `boxeq` tests pass, including targeted `TestEvaluate` race tests.
+They cover fixed differences with unresolved endpoints, term cancellation, transitive
+relationships, remaining freedom, invalid/foreign expressions, nonfinite
+arithmetic, unchanged state, callback exclusion and clone rebinding. Integration
+probes confirm implied height 55 with unresolved top/bottom, known width with
+unresolved position, unknown height-dependent horizontal coordinates, and the
+continued need for strict numeric certification.
 
-Expose the selected loader option through `Load` and the existing options-aware
-file wrappers. Enable the chosen bounds/directive profile. Default inspection
-continues through `Page`, `Frames` and `FramesForFlow`; add only the minimal copied
-sizing/preference inspection needed by callers and the later composer.
+**Integration verified:**
+[`TestFC00ImpliedHeightAndUnresolvedDistribution`](../template/frame_constraints_fixtures_test.go)
+checks height 55 and unresolved endpoints through `Evaluate()`. Adapter tests
+cover known, unknown and failed queries. The query meets the adopted requirements;
+no additional `arithm` implementation is scheduled.
 
-For each contributed system:
+### FC-03: resolve defaults and publish constrained catalogs — complete
 
-1. Obtain CSS preferences and sizing metadata without accepting an invalid final
-   arrangement. Keep original source information available to the loader only.
-2. Take the private snapshot established in FC-02 and establish fixed horizontal
-   geometry under the selected contract.
-3. Clone/rebind for default resolution. Use declared secondary preferred heights
-   only where not already fixed by the equations. Preserve implied dimensions,
-   hard equations and fixed inputs. Do not force main's preferred height or add
-   arbitrary defaults to remaining free coordinates. A failed prospective
-   submission is discarded with its clone, never undone in place.
-4. Require complete geometry, convert it with checked arithmetic and validate
-   actual published border/content rectangles and configured bounds.
-5. Publish the numeric default and independent preference/sizing metadata only
-   when the entire collection succeeds. Discard the completed default solver.
+`LoadOptions.Constraints` accepts the public `ConstraintLoader`, including through
+both options-aware file wrappers. `ConstraintInput` exposes borrowed original
+source access and copied preferences. Bounds and secondary content-height
+directives are enabled in the authoring profile. Nil contributions retain fixed
+geometry; a content-height directive requires a contributed system.
 
-Do not harden all defaults into the private base. Check fixed published receiving
-widths against every later resolution; handle float64/float32 comparisons under
-the explicit numeric policy rather than feeding rounded values back blindly as
-new equations.
+For every contributed system, the loader:
 
-**Exit:** loading fixtures, wrappers, additional stylesheets, source locations,
-alias mutation and stable-base concurrency checks pass. Inspection never invokes
-the loader or solves again. Until FC-06, attempting pagination with a dynamic
-constrained template returns an explicit unsupported error before backend work;
-it must not silently paginate using the default geometry.
+1. Resolves independent CSS preferences without requiring their arrangement to
+   be valid, then snapshots the loader's solver and exact frame associations.
+2. Checks all horizontal coordinates on that base with `Evaluate()` before any
+   default heights. A known width alone does not establish a fixed position.
+3. Clones/rebinds for completion. In frame source order it preserves implied
+   secondary heights and supplies preferred content height plus vertical edges
+   only when unknown. Query/submission failures retain their causes. No main
+   heights or arbitrary coordinates are supplied.
+4. Extracts complete float64 geometry and validates sizes, bounds, containment
+   and nonoverlap. It narrows each field once, certifies corner displacement and
+   checks published positivity, fixed receiving widths and required heights.
+   Genuine default violations and numerical failures have distinct diagnostics.
+5. Publishes only after every definition succeeds. Numeric default geometry and
+   copied preferences/sizing are retained alongside the untouched private base;
+   the completed solver, source views and loader state are discarded.
+
+`Page`, `Frames` and `FramesForFlow` expose the validated default.
+`Template.Sizing()` returns copied `FrameSizing` values with optional `SizeBound`
+values. Inspection never invokes callbacks or resolves geometry again. The base
+remains available for independent future requirement clones without hardened CSS
+preferences. The ordinary fixed path and its pagination baseline remain intact.
+
+**Exit satisfied:** [public loading fixtures](../template/constraint_loading_test.go),
+[file wrappers](../template/constraint_file_test.go) and the
+[executable loader example](../template/constraints_example_test.go) cover default
+geometry, source-order implied heights, additional sheets, diagnostics and
+whole-collection failure. Alias/lifetime/concurrent-clone checks prove catalog
+independence. [Pagination checks](../frame_constraints_loading_test.go) cover
+`PageAttempt`, search and document pagination: declared content-height templates
+return `Unsupported` before fitting, with unchanged input; static constrained
+catalogs can use their compiled geometry. Dynamic fitting remains FC-06 work.
 
 ### FC-04: resolve one set of selected-content requirements
 
@@ -317,6 +350,9 @@ requirements, clone/rebind the base, submit the equations and extract complete
 geometry. Reject excessive requirements rather than clipping them. Validate
 positive sizes, content bounds, page containment, nonoverlap, effective offsets
 and unchanged widths. Return detached frames and structured outcomes only.
+Always enforce the selected-content height requirements, including when the base
+already implies a height. The default rule for preserving implied heights must
+not silently discard a conflicting runtime requirement.
 
 Test independent successive heights, failed alternatives followed by successful
 ones, immutability of defaults, nonfinite/overflow input, exact-fit rounding,
@@ -486,13 +522,17 @@ stack for every local change. Add evidence with the change, not at the end.
 - Integration milestone: `go test ./...`, `go vet ./...` and relevant lifetime/
   race checks. Regenerate expected artifacts only through explicit reviewed work;
   ordinary tests do not rewrite them.
-- If ARITHM-FC-01 changes the solver, run `go test ./polyn ./boxeq`, the associated
-  race suites and `go vet ./...` in `arithm`. Other sibling production changes
-  require their own focused regression plan and module guidance.
+- Query integration reuses the supplied `arithm` implementation. Its focused
+  checks are `go test ./polyn ./boxeq` and
+  `go test -race ./polyn ./boxeq -run '^TestEvaluate' -count=1` in `arithm`.
+  Any further sibling production changes require their own focused regression
+  plan, module guidance and relevant vet/race checks.
 
 No git commands are part of this plan; commits and pushes remain with the user.
-The recommended next task is FC-03. Run the private lifecycle, profile and lifetime
-checks with `go test ./template -run '^TestFC02' -count=1`, and their concurrency
-proof with `go test -race ./template -run '^TestFC02' -count=1`. Compilation,
-preview and fixed-page regressions use `go test ./template ./pgtmpl .`. The FC-00
-fixture subset remains available with `go test ./template . -run '^TestFC00' -count=1`.
+The next task is FC-04: resolve explicit per-attempt receiving-height requirements
+on independent clones of the retained base. Loading and fixed-pagination checks
+use `go test ./template ./pgtmpl .`; public loading regressions use
+`go test ./template . -run '^TestFC03' -count=1`. Lifecycle and concurrent-clone
+proofs use `go test -race ./template -run '^TestFC0[23]' -count=1`. The independent
+FC-00 numeric and fixed-pagination subset remains
+`go test ./template . -run '^TestFC00' -count=1`.

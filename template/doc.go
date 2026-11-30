@@ -22,18 +22,36 @@
 // [IO] to search the user configuration templates directory before the working
 // directory. Absolute paths are opened directly; relative paths escaping through
 // .. use only the working directory. Only missing files permit fallback.
-// [LoadFSWithOptions] and [LoadFileWithOptions] accept additional author CSS.
+// [LoadFSWithOptions] and [LoadFileWithOptions] also accept [LoadOptions].
 //
 // The Stylesheets field of [LoadOptions] appends caller-supplied sheets after
 // head CSS, retaining normal specificity, inline-style and importance precedence. No resource fetching
 // or script execution occurs. CSS locations use the supplied stylesheet label;
 // HTML diagnostics preserve original node identity and wrapped causes.
 //
+// # Frame constraints
+//
+// [LoadOptions.Constraints] accepts a [ConstraintLoader]. It receives borrowed
+// original source handles and copied CSS preferences, and returns a per-template
+// system of border-box equations in CSS pixels. Loading snapshots that system;
+// callers may change their construction state after loading returns.
+//
+// Horizontal coordinates must be fixed by the contributed equations. A secondary
+// frame marked data-frame-sizing="content-height" receives its preferred CSS
+// height only when its height is not already implied. Equations determine all
+// other vertical geometry. Min/max dimensions are checked content bounds, not
+// resizing instructions. Missing, incomplete or invalid systems fail loading.
+// [Template.Frames] describes validated defaults; [Template.Sizing] describes
+// independent CSS preferences and bounds. Dynamic content-height fitting is not
+// supported by pagination; such catalogs can be loaded and inspected.
+//
 // # Catalog lifetime and coordinates
 //
 // [Catalog.Lookup] returns an independent template handle without parsing,
 // recascading or geometry work. Catalogs retain compiled values, not DOM/CSSOM
-// state. Accessors return copied descriptions and slices; inspection is safe
+// state, loaders or callbacks. Contributed equations are retained in an immutable
+// private snapshot, separate from default completion. Accessors return copied
+// descriptions and slices; inspection is safe
 // after input closure and across concurrent readers.
 //
 // Page dimensions and frame border/content rectangles use page-local CSS pixels.

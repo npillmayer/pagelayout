@@ -1,10 +1,10 @@
 # Frame-constraint contract inputs
 
-Use these collections with a Go-authored constraint loader following the
-[FC-00 contract](../../../doc/FRAME-CONSTRAINTS-CONTRACT.md). The contract is
-adopted; the production loader option and bounds/sizing extension are not yet
-available. `fixed.html` is usable with the current `template.Load` API. The other
-files specify inputs for constrained loading, not currently supported CLI examples.
+Use these collections with a Go-authored `template.ConstraintLoader`, following
+the [constraint contract](../../../doc/FRAME-CONSTRAINTS-CONTRACT.md). Public
+loading and sizing inspection are supported. `fixed.html` needs no loader;
+`stacked.html`, `anchored.html` and `edges.html` require the authored equations.
+The CLI does not supply a Go loader. Per-attempt geometry resolution is planned.
 
 All geometry is in CSS pixels. Frame IDs follow source order: main is 1 and notes
 is 2 in the two-frame collections. Rectangles in JSON are `[x, y, width, height]`.
@@ -31,7 +31,8 @@ Run the current fixture checks from the module root:
 
 ```sh
 go test ./template -run '^TestFC00' -count=1
-go test ./template -run '^TestFC02' -count=1
+go test ./template -run '^TestFC0[23]' -count=1
+go test ./template -run '^ExampleConstraintLoader' -v
 ```
 
 The test-only Go builder in
@@ -39,16 +40,17 @@ The test-only Go builder in
 creates every box before adding horizontal anchors, outer vertical anchors and
 the gap relationships. It uses `boxeq` directly, without a fixture expression
 language. A private clone then receives an explicit notes border height.
-The checks compare that solver result with the hand-authored rectangles; they
-do not regenerate expectations or simulate the future public loader lifecycle.
+The checks compare that solver result with the hand-authored rectangles.
+Preferred geometry is independently checked through styling and fixed resolution
+against the same manifest; these reference checks do not use the public loader.
 
-Preferred geometry is checked through styling and fixed geometry resolution
-without the current template profile gate. This test-only step verifies the
-source/manifest agreement; it does not make the new declarations supported by
-`Load`. Protocol reference checks likewise do not prove future API behavior.
+The lifecycle tests verify callback order and causes, source access, bounds
+inspection, solver ownership, independent clones and release of borrowed state.
+The FC-03 tests exercise the protocol/default entries through public loading,
+including additional sheets, fixed horizontal coordinates, source-ordered coupled
+heights and the updated implied-height query. Wrapper tests cover selected paths,
+closure and failure without discovery fallback. Catalog lifetime and concurrent
+clone checks verify that loading retains neither source nor caller-owned systems.
 
-The FC-02 checks exercise the private sizing profile and loading lifecycle with
-these same inputs. They verify callback order and causes, source access, bounds
-inspection, solver ownership, independent clones and release of borrowed loading
-state. The FC-03/FC-04 gates still describe public loading and runtime outcomes
-that are not yet enabled.
+FC-04 protocol entries specify future requirement-resolution outcomes; they do
+not yet claim tests of a public runtime resolver.

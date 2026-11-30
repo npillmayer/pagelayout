@@ -59,6 +59,8 @@ the authored property vocabulary.
 | Page | Static block/flow DIV; positive absolute width and height; content-box; zero margin, padding and effective border; auto insets. |
 | Frames | Direct fixed block/flow DIVs; content-box; zero margins; visible receiving content. |
 | Sizes and insets | Absolute lengths or unitless zero; explicit positive content size or auto size stretched by opposing insets; at least one definite inset per axis. |
+| Bounds | Frame min-width/min-height: nonnegative absolute lengths or auto; max-width/max-height: nonnegative absolute lengths or none. Check final content dimensions without resizing. |
+| Sizing directive | Secondary frame DIVs may declare data-frame-sizing="content-height" when a constraint loader contributes a system. |
 | Edges | Nonnegative absolute padding and effective border widths; none, hidden or solid borders. |
 | Paint | Solid colors and transparency, with checked initial/current-color behavior. |
 | Bindings | One non-none, case-sensitive decoded `flow-from` name per frame; no receiving flow on page/context boxes. |
@@ -67,12 +69,13 @@ the authored property vocabulary.
 The exact property vocabulary is in
 [`profileProperties`](../template/profile.go). It includes physical sizes/insets,
 margin/padding, border longhands and supported shorthands, background/background-color,
-color, box roles and named-flow properties. Explicit min/max dimensions, fonts,
+color, box roles and named-flow properties. Bounds use the checked extension in
+`isBoundProperty`; page/html/body accept only their initial auto/none bounds. Fonts,
 radii, custom properties and image/effect longhands are rejected, even when set
 to a harmless reset. Transforms, clipping, images and generated content are not
 supported.
 
-Absolute units are px, pt, in, cm, mm, pc and Q. Only sizes/insets may be auto;
+Absolute units are px, pt, in, cm, mm, pc and Q. Sizes/insets and minima may be auto;
 margins must be zero. CSS-wide initial, inherit and unset are supported. Rollback,
 math and variable functions are rejected, including in losing/nonmatching rules.
 Static selector matching is owned by CSSOM; interactive pseudo-classes have no
@@ -109,13 +112,43 @@ frames of different channels. Touching edges and corners are allowed.
 The comparison tolerance is the larger of one source DU in CSS pixels
 (`1 / dimen.PX`, about 0.000020345 px) and eight float32 spacings immediately
 below the larger page dimension. On each axis it is capped at half the smaller
-compared span. Bounds are accepted within that tolerance; overlap is rejected
+compared span. Page containment is accepted within that tolerance; overlap is rejected
 when penetration exceeds it on both axes. Endpoints are summed in float64.
 Positivity is strict. Published geometry is never snapped or clipped.
 
 Both border and content rectangles use page coordinates. A content origin already
 includes frame position and edges: do not add the border origin again. Flow
 chains filter frames in source order, without sorting by geometry or selector.
+
+## Constraint loading and defaults
+
+`LoadOptions.Constraints` optionally supplies a `ConstraintLoader` to reader and
+options-aware file APIs. The lifecycle receives copied CSS preferences and
+borrowed original-source access, creates one box per frame, runs source-ordered
+hooks and snapshots the completed system. Callbacks stop on the first error;
+original causes survive. Nil contributions use fixed geometry unless a
+content-height directive requires a system.
+
+The contributed base must fix all horizontal coordinates before default heights
+are inserted. On a private clone, `Expr.Evaluate()` checks each declared secondary
+height in source order. Known heights are preserved; unknown heights receive the
+CSS preferred content height plus effective vertical edges. Equations must resolve
+all remaining geometry. Main heights and arbitrary positions are never supplied.
+
+Both raw solver geometry and published float32 rectangles are validated. Content
+bounds are exact, without clamping. Corner conversion is certified against the
+page-scale tolerance; published widths must match the base's fixed receiving
+widths, and published heights must meet their default requirements without a
+downward allowance. Invalid defaults use `constraints.default`; numerical
+publication failures use `constraints.numeric`. See the
+[constraint contract](FRAME-CONSTRAINTS-CONTRACT.md) for the full policy.
+
+Catalogs retain an immutable base independent of the completed default, with no
+source, loader or construction-state ownership. `Template.Sizing()` returns
+source-ordered copied preferences and optional bounds; `Frames()` exposes the
+validated default. Per-attempt requirement resolution remains planned. Root
+pagination rejects declared content-height templates before fitting, so the
+inspection geometry cannot silently substitute for dynamic placement.
 
 ## Publication and diagnostics
 
@@ -136,7 +169,10 @@ additional sheet order; stable ties preserve check order.
 [Executable examples](../template/example_test.go) cover reader, filesystem and
 discovery entry points, geometry, chains, source inspection and errors. Tests
 cover isolated cascades, losing declarations, combined CSS overrides, stretch
-geometry, bounds/overlap tolerance, close failures and catalog lifetime.
+geometry, bounds/overlap tolerance, close failures and catalog lifetime. The
+[constraint loader example](../template/constraints_example_test.go) and public
+loading tests cover equations, sizing, wrappers, numerical failures, concurrent
+base clones and independence from source and construction state.
 
 ```sh
 go test ./template -run '^Example' -v

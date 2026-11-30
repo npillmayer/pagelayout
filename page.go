@@ -84,6 +84,8 @@ func (p *Page) Frames() []PageFrame {
 // PageAttempt enumerates complete arrangements across ordered flow chains,
 // validates placement-dependent activation, and selects one by current-page
 // loss, logical progress and stable enumeration order. Failures publish nothing.
+// Templates with content-height receivers return Unsupported before fitting;
+// their compiled default is only for inspection, not dynamic content placement.
 func (r *Pagination) PageAttempt(ctx context.Context, input State, templateID string) (PageAttemptResult, error) {
 	where := DiagnosticLocation{Template: templateID}
 	fail := func(kind ErrorKind, cause error) (PageAttemptResult, error) {
@@ -119,6 +121,12 @@ func (r *Pagination) pageAttempt(ctx context.Context, input State, templateID st
 	}
 	if err := ctx.Err(); err != nil {
 		return fail(Cancelled, err)
+	}
+	for _, sizing := range t.Sizing() {
+		if sizing.ContentHeight {
+			where.Frame = sizing.ID
+			return fail(Unsupported, fmt.Errorf("content-height template geometry requires dynamic page fitting"))
+		}
 	}
 	if input.SpanComplete() {
 		return finishAttempt(input, true, nil, nil)

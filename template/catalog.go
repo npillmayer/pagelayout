@@ -72,6 +72,25 @@ type FrameInfo struct {
 	Source                  SourceRef
 }
 
+// SizeBound is an optional receiving-content dimension in CSS pixels. Present
+// distinguishes an explicit zero bound from the absence of a bound.
+type SizeBound struct {
+	Value   float32
+	Present bool
+}
+
+// FrameSizing contains copied preferences and sizing policy for one frame.
+// Preferences are CSS geometry before equations; they may overlap or extend
+// outside the page. [Template.Frames] returns the validated default arrangement.
+// ContentHeight declares a secondary receiver whose height accepts selected
+// content requirements. All bounds apply to the receiving content rectangle.
+type FrameSizing struct {
+	ID                                       FrameID
+	ContentHeight                            bool
+	PreferredBorderBox, PreferredContentBox  Rect
+	MinWidth, MaxWidth, MinHeight, MaxHeight SizeBound
+}
+
 // Catalog is a read-only collection of fully compiled templates. Selection and
 // inspection require no parsing, styling or layout. Read-only access is safe
 // concurrently. Its zero value is an empty catalog; Load never returns an empty
@@ -86,10 +105,12 @@ type Catalog struct {
 type Template struct{ data *compiledTemplate }
 
 type compiledTemplate struct {
-	id     string
-	page   PageInfo
-	frames []FrameInfo
-	flows  map[string][]int // Positions in frames, always in source order.
+	id        string
+	page      PageInfo
+	frames    []FrameInfo
+	flows     map[string][]int // Positions in frames, always in source order.
+	preferred []frameGeometry
+	base      *constraintBase // Immutable private equations, without default completion.
 }
 
 // IDs returns a copy of the template IDs in definition order.
@@ -135,6 +156,23 @@ func (t *Template) Frames() []FrameInfo {
 		return nil
 	}
 	return slices.Clone(t.data.frames)
+}
+
+// Sizing returns source-ordered copies of frame preferences and sizing policy.
+// It does no solver work. Nil/zero handles return an empty slice.
+func (t *Template) Sizing() []FrameSizing {
+	if t == nil || t.data == nil {
+		return nil
+	}
+	var result []FrameSizing
+	bound := func(b optionalBound) SizeBound { return SizeBound{Value: b.value, Present: b.present} }
+	for _, f := range t.data.preferred {
+		s := f.sizing
+		result = append(result, FrameSizing{ID: FrameID(f.id), ContentHeight: s.contentHeight,
+			PreferredBorderBox: f.borderBox, PreferredContentBox: f.contentBox,
+			MinWidth: bound(s.minWidth), MaxWidth: bound(s.maxWidth), MinHeight: bound(s.minHeight), MaxHeight: bound(s.maxHeight)})
+	}
+	return result
 }
 
 // FramesForFlow returns copied frames for a decoded, case-sensitive flow name,
