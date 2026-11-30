@@ -17,18 +17,11 @@
 - [Authoring template collections](TEMPLATES.md) and [complete collection](SKETCH.md).
 - [Flow channels and regions](REGIONS.md).
 - [Template HTML/CSS profile and geometry](TEMPLATE-LOADING.md).
+- [Frame constraints](FRAME-CONSTRAINTS.md): intent, loader and geometry contracts,
+  bounded page exploration, numeric validation and ownership.
 - [Content profile, routing and source identities](CONTENT-LOADING.md).
 - [Preparation, measurement and fitting](PREPARATION.md).
 - [Pagination, loss, outcomes and delivery](SHIPOUT.md).
-
-## Design reviews and implementation plans
-
-- [Frame constraints review](FRAME-CONSTRAINTS-REVIEW.md): integration risks,
-  agreed scope and open exploration work.
-- [Frame constraints implementation plan](FRAME-CONSTRAINTS-PLAN.md): staged work
-  packages, supported-family completion evidence, sibling boundaries and open extensions.
-- [Frame constraints FC-00 contract](FRAME-CONSTRAINTS-CONTRACT.md): adopted loader,
-  sizing, numeric and failure contracts with independent fixture expectations.
 
 ## Examples and expected output
 

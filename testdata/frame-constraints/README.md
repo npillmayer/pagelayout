@@ -1,11 +1,11 @@
 # Content for constrained frames
 
 These inputs accompany the
-[FC-00 contract](../../doc/FRAME-CONSTRAINTS-CONTRACT.md) and the
+[frame-constraints design](../../doc/FRAME-CONSTRAINTS.md) and the
 [template collections](../../template/testdata/constraints/README.md).
 
 Load the content files with `content.Load` and inspect ownership with
-`pagelayout.Plan`. The content syntax is already supported:
+`pagelayout.Plan`:
 
 - [baseline.html](content/baseline.html) contains eight synthetic lines for the
   fixed-template regression.
@@ -13,7 +13,7 @@ Load the content files with `content.Load` and inspect ownership with
 - [transitive.html](content/transitive.html) has main own a note which owns a figure.
 
 [expected.json](expected.json) separates the fixed-page baseline, source ownership,
-numeric arrangement examples, loss comparisons and future exploration protocols.
+numeric arrangement examples, loss comparisons and exploration protocols.
 Rectangles are `[x, y, width, height]` in CSS pixels. The allocation field excludes
 the gap. Synthetic anchor coordinates are independent arithmetic examples; they
 do not replace source coverage checks in real pagination.
@@ -34,15 +34,15 @@ Run the executable checks from the module root:
 go test . -run '^TestFC00' -count=1
 ```
 
-The current checks use actual content planning, scoring and fixed-template
-pagination. Entries in `future_protocols` describe outcomes for their named work packages;
-the FC-05 split/margin entry is exercised by the exploration tests below.
+The checks use actual content planning, scoring and fixed-template pagination.
+The `future_protocols` JSON field contains named exploration expectations;
+the split/margin entry is exercised by the exploration tests below.
 Expected results are hand-authored and ordinary tests never rewrite them.
 
 
 ## Bounded exploration fixtures
 
-[exploration.json](exploration.json) supplies the FC-05 main/notes cases. `best`
+[exploration.json](exploration.json) supplies the main/notes cases. `best`
 is the selected count of main/notes bytes **on this page**; an empty string means
 completed enumeration with no viable candidate. Optional `best_notes_height`
 records composed content height, not the receiver's fallback height. `choices`
@@ -60,8 +60,9 @@ margin collapse, split edges, bounds, complete non-fit and zero-height material.
 Additional checks cover 54 small Cartesian cases, carried-note draining, exact
 checkpoint identity, equal-progress alternatives, unsupported structures,
 finite ceilings including containment tolerance, limits, backend failures and
-cancellation after a provisional best. The [learning checkpoint](../../doc/FRAME-CONSTRAINTS-PLAN.md#fc-05-establish-a-small-exploration-family--complete)
-records the family restrictions, bound/completeness argument and work counts.
+cancellation after a provisional best. The [page-construction design](../../doc/FRAME-CONSTRAINTS.md#page-construction)
+explains the family restrictions and bound/completeness argument. The fixture
+tables record work counts.
 
 ```sh
 go test . -run '^TestFC05' -count=1
@@ -75,9 +76,8 @@ preparation. Run both with `go test . ./paint -run '^TestFC06' -count=1`.
 Dynamic pagination also supports the two-main chain and bounded cross-channel
 families below; broader cases remain unsupported.
 The `split-margin-composition` entry in `expected.json` is exercised by
-`TestFC05SplitContinuationAndDraining`; FC-06 outcomes are also covered by the
-public checks. Other later-stage protocol entries remain expectations for their
-named work packages.
+`TestFC05SplitContinuationAndDraining`; the public checks cover page-attempt
+outcomes. Chain and transitive ownership expectations are exercised below.
 
 ## Two main receivers and one notes receiver
 

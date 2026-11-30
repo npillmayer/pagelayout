@@ -141,7 +141,8 @@ page-scale tolerance; published widths must match the base's fixed receiving
 widths, and published heights must meet their default requirements without a
 downward allowance. Invalid defaults use `constraints.default`; numerical
 publication failures use `constraints.numeric`. See the
-[constraint contract](FRAME-CONSTRAINTS-CONTRACT.md) for the full policy.
+[frame-constraints design](FRAME-CONSTRAINTS.md#geometry-validation-and-numerical-policy)
+for the full policy.
 
 Catalogs retain an immutable base independent of the completed default, with no
 source, loader or construction-state ownership. `Template.Sizing()` returns

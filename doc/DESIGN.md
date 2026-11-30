@@ -120,9 +120,8 @@ It accepts flat nonempty ASCII paragraphs, with a sequence of zero-edge direct
 main paragraphs also permitted. Atomics, soft hyphens, additional receiver chains
 and broader block structures remain outside this dynamic profile; fixed-template
 pagination retains its wider content support. The
-[constraint contract](FRAME-CONSTRAINTS-CONTRACT.md) and
-[evidence](FRAME-CONSTRAINTS-PLAN.md#fc-09-integration-proofs-examples-and-documentation--complete)
-define the geometry boundary and supported families. The
+[frame-constraints design](FRAME-CONSTRAINTS.md) explains the geometry boundary,
+supported families, enumeration and verification. The
 [client example](../examples/constraints/README.md) shows default and selected
 rectangles, explicit fonts and paint after preparation closure.
 
