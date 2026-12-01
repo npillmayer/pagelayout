@@ -82,6 +82,7 @@ From the module root:
 ```sh
 go test ./template -run '^TestCA00' -count=1
 go test ./template -run '^TestCA02' -count=1
+go test ./template -run '^TestCA03' -count=1
 ```
 
 The checks validate manifests, byte spans, HTML source paths and referenced files.
@@ -95,9 +96,14 @@ The source-discovery checks execute carrier/association and syntax-location
 expectations from `protocol.json`, including raw-text repair, block ordering and
 restricted frame IDs. They verify diagnostic copying/wrapping and that blocks
 remain outside active styling. The public-loader admission guard verifies that
-blocks remain rejected until declarative integration is complete. Callback
-traces and compiler outcomes remain expectations for loading integration. The
-standalone parser executes the
-[DSL fixtures](../../dsl/testdata/README.md) in its own package tests. Consume
-the same manifests when adding binding and loading tests; do not regenerate
+blocks remain rejected until declarative integration is complete.
+
+Compiler checks parse the declarations and compare released edges and ordered
+CSS anchors with `geometry.json`. They pass the compiled systems through the
+existing snapshot/default/runtime geometry stages and compare the results with
+both the manifest rectangles and the independent Go reference systems. These
+checks include unresolved positions, numeric and construction failures; callback
+traces remain expectations for ordinary loader integration. The standalone parser
+executes the [DSL fixtures](../../dsl/testdata/README.md) in its own package tests. Consume
+the same manifests when adding loading tests; do not regenerate
 expectations from production output.

@@ -5,10 +5,11 @@ This plan implements the adopted contracts in
 that carries its frame equations in an inert HTML data block and loads through
 ordinary `template` APIs and `pgtmpl`, without a client-written Go loader.
 
-**Status:** CA-00 fixtures/reference checks, CA-01 standalone parsing and CA-02
-HTML discovery, locations and frame-ID validation are complete. Binding and
-declarative loading remain pending, starting with CA-03. Public data-block
-admission remains closed until complete compilation is connected to loading.
+**Status:** CA-00 through CA-03 are complete: fixtures/reference checks,
+standalone parsing, HTML discovery/locations/frame IDs, and private exception
+collection, CSS anchors and linear compilation. Ordinary loader integration is
+next in CA-04. Public data-block admission remains closed until complete
+compilation is connected to loading.
 The authoring decisions are settled; numerical work limits remain working
 hypotheses. Work packages below are ordered
 implementation and validation units, not additional language proposals. No git
@@ -55,7 +56,7 @@ are required by the adopted design.
 
 | Module/package | Existing capability | Required work |
 | --- | --- | --- |
-| `pagelayout/template` | Structural validation, isolated CSS, checked preferences, Go-loader lifecycle, snapshot/default/runtime resolution and value diagnostics. | Implement declaration discovery, DSL integration, exception collection, CSS anchors, contribution selection, frame-ID validation and block-relative diagnostics. |
+| `pagelayout/template` | Structural validation, isolated CSS, checked preferences, private declaration discovery/compilation, Go-loader lifecycle, snapshot/default/runtime resolution and value diagnostics. | Integrate declaration preflight and contribution selection into ordinary loading, preserving immutable publication. |
 | `pagelayout/template/dsl` | Standard-library tokenizer, flat parser, owned statements, source spans, structured errors and limits. | Reuse `Parse` and `ValidFrameID`; keep HTML, binding and solver concerns outside the package. |
 | `pagelayout/pgtmpl` | `load`, `serve` and `find` delegate to ordinary template loading; the viewer uses compiled catalog geometry. | Add declarative-path tests and examples; update usage documentation. No new CLI flag or parser in the CLI is required. |
 | `arithm/boxeq` | `NewBox`, six edge/dimension accessors, one solver namespace and `Rebind`. | Reuse unchanged. Allocate every frame box before translating references. |
@@ -278,6 +279,17 @@ that last condition, land the admission change together with CA-04.
 **Files:** private declaration-binding/compiler helpers in `template`, with
 tests against `arithm` and `w3c-dom` APIs. No new public solver abstraction.
 
+**Available evidence:** [declaration_compile.go](../template/declaration_compile.go)
+implements the two passes, checked absolute-unit conversion and solver
+construction. `go test ./template -run '^TestCA03' -count=1` executes the unchanged
+binding diagnostics and geometry manifests. It checks exception masks and ordered
+CSS anchors against reviewed expectations, then compares defaults and runtime
+height choices with the independent Go-authored reference systems. Additional
+checks cover all page constants, units/scaling/subtraction, namespace isolation,
+unnamed frames, border/content separation, numeric overflow, original causes,
+failed construction and independent/concurrent compilation. No sibling production
+changes or public loader admission are required by this work package.
+
 Use two explicit passes: collect the exceptions for the whole block, then build
 the system. Do not derive exceptions from solver results.
 
@@ -304,6 +316,8 @@ the system. Do not derive exceptions from solver results.
    `AddEqualities` for each adjacent pair in statement order. The syntax already
    excludes nonlinear term shapes; no general expression normalizer or
    solver-dependent admission check belongs here.
+   Check resulting quantities with `Expr.Evaluate` to reject nonfinite substituted
+   values/dependencies without requiring all positions to be resolved.
 6. Retain statement spans and original causes on authored construction failures;
    generated-anchor failures identify their frame/CSS geometry instead of a
    fabricated DSL span. Redundant equations may succeed; contradictions fail.

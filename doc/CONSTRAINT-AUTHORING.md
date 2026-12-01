@@ -9,13 +9,15 @@ replace those defaults only for the edges they mention.
 The standalone [template/dsl parser](../template/dsl/README.md) is implemented.
 Frame-ID validation applies to all collection loads. Private source discovery
 retains and associates HTML data blocks, and parsing maps their diagnostics to
-detached block locations. Semantic binding and declarative loading remain
-unimplemented; public loading rejects blocks before styling or callbacks.
+detached block locations. The private compiler binds references, collects
+exceptions, generates CSS anchors and constructs checked linear systems.
+Ordinary loader integration remains pending; public loading rejects blocks
+before styling or callbacks.
 Contract fixtures and independent reference checks are available for
 [DSL inputs](../template/dsl/testdata/README.md) and
 [HTML collections](../template/testdata/constraint-authoring/README.md).
 The current loader accepts complete equation systems through a Go
-`ConstraintLoader` and rejects script elements in collections. Numerical
+`ConstraintLoader` and rejects constraint data blocks. Numerical
 work-limit values remain working hypotheses; their configuration and failure
 behavior are settled.
 
@@ -489,6 +491,20 @@ Compilation preserves term, statement and adjacent-equality order. The existing
 constraint snapshot discards loading-only parsed/source ownership and retains
 the compiled private base.
 
+The private compiler binds one value or frame quantity per syntactic term and
+collects the complete vertical-exception mask before creating solver boxes.
+It keeps the parsed sum structure; `polyn` performs all expression arithmetic.
+CSS anchors are submitted in frame source order, then left/right/top/bottom
+order with released edges omitted. Authored adjacent equalities follow statement
+order. Checked evaluation after each equality detects nonfinite substituted
+values and dependencies, including earlier frame quantities affected by a later
+equation. Unresolved quantities remain valid until default completion.
+
+Compilation returns an exclusively owned `ConstraintSystem` with no DOM, parsed
+document, source mappings or exception masks. It does not resolve defaults or
+publish a catalog. Tests compose this system with the existing snapshot/default
+and runtime geometry stages; public dispatch remains a separate integration step.
+
 ### Loading and runtime behavior
 
 Declarative loading is built into ordinary collection loading so that
@@ -582,6 +598,15 @@ retained.
 
 Syntax diagnostics originate in the independent parser; `template` supplies the
 loading-category mapping and semantic diagnostics.
+
+Binding reports the first semantic failure in a block. Reference failures locate
+the whole quantity; unsupported or out-of-range lengths locate the literal and
+retain checked-converter causes. A nonfinite coefficient uses `constraints.numeric`
+at its literal. Authored equation failures locate the statement and preserve the
+solver cause, using `constraints.numeric` for nonfinite arithmetic and
+`constraints.system` for construction failures such as inconsistent equations.
+Generated-anchor failures instead identify their HTML frame without a fabricated
+DSL span. Every failure discards the complete construction system.
 
 `Diagnostic.DSL` is a detached `DSLLocation` value with half-open `Start`/`End`
 byte offsets and one-based `Line`/`Column` coordinates in the parsed block text.

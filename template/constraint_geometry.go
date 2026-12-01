@@ -71,8 +71,9 @@ func constraintQueryFailure(source sourceRef, message string, err error) diagnos
 }
 
 // resolveDefaultGeometry owns a temporary completion clone. The base retains
-// authored equations only. All geometry is extracted and validated before any
-// result is returned; failures expose no partially resolved arrangement.
+// the contributed system without preferred-height completion. All geometry is
+// extracted and validated before any result is returned; failures expose no
+// partially resolved arrangement.
 func resolveDefaultGeometry(preferred templateGeometry, base *constraintBase) ([]frameGeometry, []diagnostic) {
 	viewport := Rect{W: preferred.page.width, H: preferred.page.height}
 	widths, ds := fixedReceivingWidths(base, preferred.frames)

@@ -67,6 +67,7 @@ const (
 	codeConstraintsNumeric      diagnosticCode = "constraints.numeric"
 	codeConstraintsDSLSyntax    diagnosticCode = "constraints.dsl.syntax"
 	codeConstraintsDSLReference diagnosticCode = "constraints.dsl.reference"
+	codeConstraintsDSLDimension diagnosticCode = "constraints.dsl.dimension"
 	codeConstraintsDSLLimit     diagnosticCode = "constraints.dsl.limit"
 	codeGeometryRequest         diagnosticCode = "geometry.request"
 	codeGeometrySystem          diagnosticCode = "geometry.system"
