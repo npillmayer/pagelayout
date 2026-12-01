@@ -37,12 +37,25 @@ text blocks, not HTML file lines. The heading shows the input path; diagnostic
 source names are relative to its containing directory.
 
 Embedded [constraint declarations](../doc/CONSTRAINT-AUTHORING.md) load
-automatically. Collections requiring a Go `ConstraintLoader` must be loaded through the
+automatically, with no extra option:
+
+```sh
+go run ./pgtmpl load examples/constraints/stacked.html
+go run ./pgtmpl load examples/constraints/main-notes.html
+go run ./pgtmpl load examples/constraints/reference_err.html
+```
+
+The [authoring examples](../examples/constraints/README.md) explain shared frame
+edges, content-height opt-in and corrections for syntax, reference and geometry
+errors. For example, `reference_err.html` reports the template `reference`, the
+head script path, `(DSL 3:1)` and `constraints.dsl.reference` on stdout.
+
+Collections requiring a Go `ConstraintLoader` must be loaded through the
 [template API](../template/README.md#supply-frame-relationships). These commands
 cannot instantiate an application loader; a `data-frame-sizing="content-height"`
 directive without either a declaration or a Go contribution reports
 `constraints.missing`. Use the
-[constrained-page example](../examples/constraints/README.md) to load and paginate
+[Go-loader example](../examples/constraints/README.md#paginate-with-a-go-constraint-loader) to load and paginate
 such a collection programmatically.
 
 ## Preview frames in a browser
@@ -50,6 +63,7 @@ such a collection programmatically.
 ```sh
 go run ./pgtmpl serve examples/03-magazine.html
 go run ./pgtmpl serve examples/03-magazine.html --addr 127.0.0.1:8081
+go run ./pgtmpl serve examples/constraints/main-notes.html
 ```
 
 Open the printed URL. The default address is `127.0.0.1:8080`; port `0` asks
@@ -69,7 +83,9 @@ appear thicker until the outlines are hidden.
 
 The preview scales to the available display area and shows a startup snapshot.
 Restart after editing input files. It displays templates without flowing content
-and does not launch the browser automatically.
+and does not launch the browser automatically. Constrained templates show the
+catalog's solved defaults, using preferred CSS heights for content-height frames;
+the viewer does not run content pagination or choose occupied heights.
 
 ## Apply your own stylesheet
 
@@ -96,11 +112,24 @@ The [magazine override](../examples/magazine-override.css) demonstrates changes
 to backgrounds, borders and padding. The viewer's colored outlines are separate
 from these authored styles.
 
+The [notes override](../examples/constraints/notes-override.css) changes the
+preferred notes heights in a declarative collection. The shared main/notes edge
+moves with them; no equation needs editing:
+
+```sh
+go run ./pgtmpl load examples/constraints/main-notes.html --css examples/constraints/notes-override.css
+go run ./pgtmpl serve examples/constraints/main-notes.html --css examples/constraints/notes-override.css
+```
+
+CSS sets retained edge anchors and preferred sizes. An explicit constant in an
+equation continues to determine its mentioned edge even if CSS changes.
+
 ## Find a collection
 
 ```sh
 go run ./pgtmpl find pages.html
 go run ./pgtmpl find examples/01-minimal.html
+go run ./pgtmpl find examples/constraints/main-notes.html
 ```
 
 Relative names are tried under `os.UserConfigDir()/templates`, then in the

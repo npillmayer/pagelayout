@@ -1,0 +1,5 @@
+/* Apply after main-notes.html with --css or LoadOptions.Stylesheets.
+   Change notes' preferred content height, keeping the equations unchanged.
+   The shared edge becomes 220px on article and 180px on its continuation. */
+.opening .notes { height: 210px; background: #e7f4e8; }
+.continued .notes { height: 170px; background: #e7f4e8; }

@@ -5,6 +5,8 @@ Use these complete HTML collections with the
 The embedded data blocks specify exceptions to resolved CSS geometry.
 Reader and file loaders compile these blocks automatically; no Go loader is
 needed unless a fixture specifically exercises a programmatic contribution.
+For concise authoring instructions and runnable CLI examples, see the
+[example collections](../../../examples/constraints/README.md).
 
 | Inputs | Contract exercised |
 | --- | --- |

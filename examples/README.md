@@ -31,11 +31,24 @@ borders** to distinguish the viewer's diagnostic outlines from authored paint.
 
 ## Size frames to selected content
 
-The [constrained-page example](constraints/README.md) pairs a main/notes collection
-with a separate content document and a Go constraint loader. Run its executable
-Go example to paginate and paint with explicit fonts. It demonstrates how selected
-page geometry can differ from the collection's defaults. These inputs require
-the programmatic loader; `pgtmpl` does not instantiate it.
+The [frame-relationship examples](constraints/README.md) put equations directly
+in HTML head data blocks. Start with [main above notes](constraints/stacked.html),
+then preview [two main receivers beside and below notes](constraints/main-notes.html):
+
+```sh
+go run ./pgtmpl serve examples/constraints/main-notes.html
+go run ./pgtmpl serve examples/constraints/main-notes.html --css examples/constraints/notes-override.css
+```
+
+These collections load without a Go constraint loader. The override changes the
+preferred notes height and moves the shared main/notes edge. The guide includes
+syntax, reference and geometry error collections and their corrections.
+
+The separate [Go-loader example](constraints/README.md#paginate-with-a-go-constraint-loader)
+pairs `collection.html` with a content document and an application constraint
+loader. Run its executable Go example to paginate and paint with explicit fonts;
+it shows how selected page geometry can differ from catalog defaults. That
+collection requires the programmatic loader; `pgtmpl` does not instantiate it.
 
 ## Override a collection without editing it
 

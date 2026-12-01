@@ -145,13 +145,23 @@ the default. All reader and file loaders compile these blocks automatically:
 
 ```go
 catalog, err := template.LoadFS(os.DirFS("."), "stacked.html")
+if err != nil {
+    return err // No catalog is published, even if some definitions are valid.
+}
 ```
+
+Use the complete [stacked and two-main/notes collections](../examples/constraints/README.md)
+to try this API or preview defaults with `pgtmpl`. The guide also includes an
+override stylesheet: supply its text with `LoadOptions.Stylesheets` to change the
+preferred notes height while retaining the same shared-edge equation.
 
 Frame references use exact HTML IDs and `top`, `bottom` or `height`; mentioning
 height releases both vertical anchors, so add enough relationships to locate the
 frame. `@page` supplies viewport constants. Use one equation per line with
 absolute lengths, flat sums and literal scaling. See the
 [authoring guide](../doc/CONSTRAINT-AUTHORING.md) for a complete HTML example.
+For tools that inspect equation text independently of HTML, use
+[`template/dsl`](dsl/README.md); its parser does not resolve frames or CSS geometry.
 
 Set `LoadOptions.ConstraintLimits` with `dsl.Limits` from
 `github.com/npillmayer/pagelayout/template/dsl` to bound each block independently.

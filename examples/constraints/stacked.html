@@ -1,0 +1,25 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Main above content-sized notes</title>
+  <style>
+    .page { width: 300px; height: 500px; background: white; }
+    .frame { position: fixed; left: 0; width: 300px; }
+    #main { flow-from: main; top: 0; height: 380px; background: #eff6ff; }
+    #notes { flow-from: notes; top: 380px; height: 120px; background: #fff4d6; }
+  </style>
+  <script type="application/x-pagelayout-constraints" data-template="stacked">
+# Move the shared border edge; all other edges keep their CSS positions.
+main.bottom = notes.top
+  </script>
+</head>
+<body>
+  <template id="stacked" data-type="page">
+    <div class="page">
+      <div id="main" class="frame"></div>
+      <div id="notes" class="frame" data-frame-sizing="content-height"></div>
+    </div>
+  </template>
+</body>
+</html>

@@ -5,11 +5,11 @@ This plan implements the adopted contracts in
 that carries its frame equations in an inert HTML data block and loads through
 ordinary `template` APIs and `pgtmpl`, without a client-written Go loader.
 
-**Status:** CA-00 through CA-04 are complete: fixtures/reference checks,
+**Status:** CA-00 through CA-05 are complete: fixtures/reference checks,
 standalone parsing, HTML discovery/locations/frame IDs, exception collection,
-CSS anchors, linear compilation and ordinary loader dispatch/publication.
-CA-05 CLI-specific proofs/examples, CA-06 pagination proofs and CA-07 measurements
-remain pending. Public reader and file loaders accept declarative collections.
+CSS anchors, linear compilation, ordinary loader dispatch/publication and CLI
+behavior/examples. CA-06 pagination proofs and CA-07 measurements remain pending.
+Public reader and file loaders accept declarative collections.
 The authoring decisions are settled; numerical work limits remain working
 hypotheses. Work packages below are ordered
 implementation and validation units, not additional language proposals. No git
@@ -57,7 +57,7 @@ are required by the adopted design.
 | --- | --- | --- |
 | `pagelayout/template` | Structural validation, isolated CSS, checked preferences, declaration preflight, contribution selection, Go-loader lifecycle, snapshot/default/runtime resolution and value diagnostics. | Add pagination/lifetime proofs and representative measurements. |
 | `pagelayout/template/dsl` | Standard-library tokenizer, flat parser, owned statements, source spans, structured errors and limits. | Reuse `Parse`, `Limits.Normalize` and `ValidFrameID`; keep HTML, binding and solver concerns outside the package. |
-| `pagelayout/pgtmpl` | `load`, `serve` and `find` delegate to ordinary template loading; the viewer uses compiled catalog geometry. | Add declarative-path tests and examples; update usage documentation. No new CLI flag or parser in the CLI is required. |
+| `pagelayout/pgtmpl` | `load`, `serve` and `find` delegate to ordinary template loading; declarative-path tests cover command output/status, default SVG geometry, snapshot navigation and search fallback. | Preserve the startup snapshot and ordinary loading path. No new CLI flag or parser in the CLI is required. |
 | `arithm/boxeq` | `NewBox`, six edge/dimension accessors, one solver namespace and `Rebind`. | Reuse unchanged. Allocate every frame box before translating references. |
 | `arithm/polyn` | Immutable `Const`/`Add`/`Subtract`/`Times`, checked `AddEqualities`, `Evaluate` and `Clone`. | Reuse unchanged. Keep CSS units, HTML names, diagnostics and type checking in `pagelayout`. |
 | `w3c-dom/dimen` | Checked `ParseAbsolute` with absolute-unit ratios, decimal/exponent input, signed rounding and range errors. | Reuse unchanged, with the DSL's seven-unit allowlist and explicit DU-to-CSS-pixel conversion in `template`. |
@@ -394,6 +394,15 @@ contracts, subject to the adopted ID rule. Failure exposes neither a partial
 catalog nor a provisional arrangement.
 
 ## CA-05: CLI behavior and author-facing examples
+
+**Status:** complete. The [authoring examples](../examples/constraints/README.md)
+include stacked and two-main/notes collections, a preferred-height CSS override,
+and syntax/reference/geometry failures. The separate Go-loader pagination example
+remains available. [CLI tests](../pgtmpl/constraints_test.go) exercise actual
+command parsing, stdout/stderr and exit status, live default-geometry previews,
+navigation, startup snapshots and missing-file-only search fallback. Invalid
+declarations/defaults reject the whole catalog before listening. Run
+`go test ./pgtmpl -run '^TestConstraint' -count=1` for these checks.
 
 **Files:** `pgtmpl` tests, `examples/constraints/`, fixture READMEs and package
 usage guides. Keep existing Go-loader examples useful as examples of that API.

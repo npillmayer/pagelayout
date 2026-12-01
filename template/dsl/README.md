@@ -4,6 +4,11 @@ Use `dsl.Parse` to inspect a block of linear-equation text. It returns an owned
 document of ordered statements, sums and terms, retaining literal spelling and
 source locations.
 
+To load an HTML collection, use the [template package](../README.md#supply-frame-relationships)
+instead. Its ordinary loaders discover embedded blocks, parse them, bind frame
+IDs, resolve CSS anchors and validate default geometry. You do not need to call
+`dsl.Parse` yourself or pass its output to an HTML loader.
+
 ```go
 import (
     "fmt"

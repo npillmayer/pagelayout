@@ -16,7 +16,7 @@ func runLoad(name, cssPath string, stdout io.Writer) int {
 	if err != nil {
 		fmt.Fprintf(stdout, "pgtmpl: load %q failed:\n", name)
 		// LoadError.Error includes every diagnostic in source order, with source
-		// paths, template identities, CSS locations and underlying causes.
+		// paths, template identities, CSS/DSL locations and underlying causes.
 		fmt.Fprintln(stdout, err)
 		return 1
 	}

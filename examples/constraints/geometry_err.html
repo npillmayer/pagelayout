@@ -1,0 +1,31 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>One invalid definition rejects the whole collection</title>
+  <style>
+    .page { width: 300px; height: 500px; }
+    .frame { position: fixed; left: 0; width: 300px; }
+    #body { flow-from: main; top: 0; height: 500px; }
+    #main { flow-from: main; top: 0; height: 300px; }
+    #notes { flow-from: notes; top: 300px; height: 200px; }
+  </style>
+  <script type="application/x-pagelayout-constraints" data-template="overlap">
+# Extending main 10px into notes produces overlapping border boxes.
+# Correct this to: main.bottom = notes.top
+main.bottom = notes.top + 10px
+  </script>
+</head>
+<body>
+  <!-- This valid first definition is also unavailable when the second fails. -->
+  <template id="valid" data-type="page">
+    <div class="page"><div id="body" class="frame"></div></div>
+  </template>
+  <template id="overlap" data-type="page">
+    <div class="page">
+      <div id="main" class="frame"></div>
+      <div id="notes" class="frame" data-frame-sizing="content-height"></div>
+    </div>
+  </template>
+</body>
+</html>
