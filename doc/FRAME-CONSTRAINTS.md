@@ -193,9 +193,13 @@ Errors take precedence over returned values and stop subsequent callbacks.
 The loader must propagate every submission error, including fluent-chain
 `Err()` results: a failed equation submission is not transactional.
 
-A nil loader, a `nil, nil` session, or a `nil, nil` finished system selects fixed
-CSS geometry unless a content-height directive requires a system. A nonnil
-system explicitly selects constraint resolution, including a system containing
+A nil loader, a `nil, nil` session, or a `nil, nil` finished system abstains from
+contributing. Loading then uses an associated HTML declaration when present,
+otherwise fixed CSS geometry unless a content-height directive requires a system.
+A nonnil Go system conflicts with a declaration for the same template. Declarations
+are preflighted before callbacks; see [constraint authoring](CONSTRAINT-AUTHORING.md).
+Go systems receive no implicit CSS anchors. A nonnil system explicitly selects
+constraint resolution, including a system containing
 only box-alignment equations. There must be exactly one distinct box per frame,
 all owned by the supplied initialized solver. Missing, extra, aliased or foreign
 associations are errors.

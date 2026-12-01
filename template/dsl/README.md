@@ -118,6 +118,11 @@ Zero options use `dsl.DefaultLimits()`. Override individual fields with positive
 integers; zero fields still use defaults and negative fields fail configuration
 checking. There is no unlimited sentinel.
 
+Call `limits.Normalize()` to validate configuration and obtain a copy with
+defaults filled in before there is any source to parse. Failures return a zero
+`Limits` value and `*dsl.Error` wrapping `dsl.ErrOptions`; no counters are shared
+between parses.
+
 ```go
 options := dsl.Options{Limits: dsl.Limits{
     InputBytes: 16 * 1024,

@@ -5,21 +5,16 @@ exceptions to its fixed vertical geometry in an embedded, non-executable data
 block. Unmentioned edges retain their resolved CSS positions. The equations
 replace those defaults only for the edges they mention.
 
-**Status:** the authoring, parsing and integration contracts below are adopted.
-The standalone [template/dsl parser](../template/dsl/README.md) is implemented.
-Frame-ID validation applies to all collection loads. Private source discovery
-retains and associates HTML data blocks, and parsing maps their diagnostics to
-detached block locations. The private compiler binds references, collects
-exceptions, generates CSS anchors and constructs checked linear systems.
-Ordinary loader integration remains pending; public loading rejects blocks
-before styling or callbacks.
+**Status:** ordinary reader and file loaders implement the authoring, parsing,
+compilation and immutable publication contracts below. All declarations are
+preflighted before Go callbacks. The standalone
+[template/dsl parser](../template/dsl/README.md) remains available independently.
 Contract fixtures and independent reference checks are available for
 [DSL inputs](../template/dsl/testdata/README.md) and
 [HTML collections](../template/testdata/constraint-authoring/README.md).
-The current loader accepts complete equation systems through a Go
-`ConstraintLoader` and rejects constraint data blocks. Numerical
-work-limit values remain working hypotheses; their configuration and failure
-behavior are settled.
+The loader also accepts complete equation systems through a Go `ConstraintLoader`,
+with at most one contributing source per template. Numerical work-limit values
+remain working hypotheses; their configuration and failure behavior are settled.
 
 [CONSTRAINT-AUTHORING-PLAN.md](CONSTRAINT-AUTHORING-PLAN.md) defines the staged
 implementation, sibling API boundaries and required validation.
@@ -160,10 +155,10 @@ and authors should be able to use comments as explanations without changing the
 layout. Equations are also not executable JavaScript. No script execution,
 external `src`, imports or implicit resource fetching is introduced.
 
-Private source discovery collects the designated blocks as data and keeps them
-out of active styling and frame discovery. The public loader rejects these
-blocks until compilation is connected; it cannot publish CSS-only geometry while
-ignoring equations. Ordinary executable scripts remain outside the active
+Source discovery collects the designated blocks as data and keeps them out of
+active styling and frame discovery. Loading compiles their equations before
+publication; it never ignores a malformed block. Ordinary executable scripts
+remain outside the active
 collection profile. Constraint blocks outside the direct head, including inside
 inert storage templates, are rejected.
 
@@ -501,9 +496,10 @@ values and dependencies, including earlier frame quantities affected by a later
 equation. Unresolved quantities remain valid until default completion.
 
 Compilation returns an exclusively owned `ConstraintSystem` with no DOM, parsed
-document, source mappings or exception masks. It does not resolve defaults or
-publish a catalog. Tests compose this system with the existing snapshot/default
-and runtime geometry stages; public dispatch remains a separate integration step.
+document, source mappings or exception masks. The loader selects the sole
+contribution, snapshots it and resolves defaults through the shared geometry
+stages. Catalog publication retains only compiled geometry and the immutable
+private base, independent of temporary default-height equations.
 
 ### Loading and runtime behavior
 
@@ -622,8 +618,11 @@ existing HTML/CSS and additional-sheet ordering remains unchanged.
 Limit configuration and failure behavior are adopted contracts. Parser options
 expose `dsl.Options.Limits`, and collection loading exposes corresponding
 `LoadOptions.ConstraintLimits`. Zero fields select defaults, negative fields are
-invalid, and no value implicitly means unlimited. The limits govern declarative
-loading, not the existing programmatic solver API.
+invalid, and no value implicitly means unlimited. `dsl.Limits.Normalize` supplies
+the shared validation/defaulting operation. Loading validates copied options
+even without a block and before reading HTML or invoking callbacks. Each block
+uses fresh counters; catalogs retain no options or parse budgets. The limits
+govern declarative loading, not the programmatic solver API.
 
 Input/line limits count comment bytes too. The equation limit counts authored
 adjacent equalities after chain expansion. Generated CSS anchors and internal

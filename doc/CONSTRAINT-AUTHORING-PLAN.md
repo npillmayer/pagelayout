@@ -5,11 +5,11 @@ This plan implements the adopted contracts in
 that carries its frame equations in an inert HTML data block and loads through
 ordinary `template` APIs and `pgtmpl`, without a client-written Go loader.
 
-**Status:** CA-00 through CA-03 are complete: fixtures/reference checks,
-standalone parsing, HTML discovery/locations/frame IDs, and private exception
-collection, CSS anchors and linear compilation. Ordinary loader integration is
-next in CA-04. Public data-block admission remains closed until complete
-compilation is connected to loading.
+**Status:** CA-00 through CA-04 are complete: fixtures/reference checks,
+standalone parsing, HTML discovery/locations/frame IDs, exception collection,
+CSS anchors, linear compilation and ordinary loader dispatch/publication.
+CA-05 CLI-specific proofs/examples, CA-06 pagination proofs and CA-07 measurements
+remain pending. Public reader and file loaders accept declarative collections.
 The authoring decisions are settled; numerical work limits remain working
 hypotheses. Work packages below are ordered
 implementation and validation units, not additional language proposals. No git
@@ -39,10 +39,9 @@ The content-height marker supplies a height without releasing edges.
 Apply this policy only to declarative compilation. Programmatic loaders retain
 their complete-system contract, with no added implicit CSS anchors.
 
-Public loading must never accept a data block and ignore its equations. Discovery
-and compiler helpers can be implemented and tested before they are connected to
-`Load`; enable public data-block acceptance only when the complete loading path
-is wired. Avoid temporary flags or a parallel loading implementation.
+Public loading never accepts a data block while ignoring its equations.
+Discovery, parsing and compilation feed the ordinary loader; there is no
+temporary flag or parallel loading implementation.
 
 The frame-ID restriction is deliberate: every present HTML frame ID must match
 `^[A-Za-z]+[0-9]*$`, including frames without a data block or equation reference.
@@ -56,8 +55,8 @@ are required by the adopted design.
 
 | Module/package | Existing capability | Required work |
 | --- | --- | --- |
-| `pagelayout/template` | Structural validation, isolated CSS, checked preferences, private declaration discovery/compilation, Go-loader lifecycle, snapshot/default/runtime resolution and value diagnostics. | Integrate declaration preflight and contribution selection into ordinary loading, preserving immutable publication. |
-| `pagelayout/template/dsl` | Standard-library tokenizer, flat parser, owned statements, source spans, structured errors and limits. | Reuse `Parse` and `ValidFrameID`; keep HTML, binding and solver concerns outside the package. |
+| `pagelayout/template` | Structural validation, isolated CSS, checked preferences, declaration preflight, contribution selection, Go-loader lifecycle, snapshot/default/runtime resolution and value diagnostics. | Add pagination/lifetime proofs and representative measurements. |
+| `pagelayout/template/dsl` | Standard-library tokenizer, flat parser, owned statements, source spans, structured errors and limits. | Reuse `Parse`, `Limits.Normalize` and `ValidFrameID`; keep HTML, binding and solver concerns outside the package. |
 | `pagelayout/pgtmpl` | `load`, `serve` and `find` delegate to ordinary template loading; the viewer uses compiled catalog geometry. | Add declarative-path tests and examples; update usage documentation. No new CLI flag or parser in the CLI is required. |
 | `arithm/boxeq` | `NewBox`, six edge/dimension accessors, one solver namespace and `Rebind`. | Reuse unchanged. Allocate every frame box before translating references. |
 | `arithm/polyn` | Immutable `Const`/`Add`/`Subtract`/`Times`, checked `AddEqualities`, `Evaluate` and `Clone`. | Reuse unchanged. Keep CSS units, HTML names, diagnostics and type checking in `pagelayout`. |
@@ -104,9 +103,8 @@ syntax, spelling, spans, recovery and limit recipes. [Collection fixtures](../te
 pin declarations, CSS exceptions/anchors, reference geometry, overrides and loader
 protocols. `go test ./template -run '^TestCA00' -count=1` checks fixture integrity
 and independent Go-authored geometry through the existing loader. The standalone
-parser also executes the DSL fixtures. Declarative callback assertions remain
-assigned to loading integration; the current public loader still rejects data
-blocks.
+parser also executes the DSL fixtures. CA-04 tests execute the public-loader
+outcomes and callback traces against the same manifests.
 
 1. Establish fixture groups for standalone DSL syntax and complete HTML
    collections, for example `template/dsl/testdata/` and
@@ -231,14 +229,14 @@ no numeric conversion that loses spelling or error context.
 ## CA-02: HTML source discovery, locations and frame IDs
 
 **Files:** `template/source.go`, `validate.go`, `diagnostic.go`, source tests and
-new declaration helpers. Keep public data-block admission unwired until CA-04.
+new declaration helpers. Ordinary loading shares this source-discovery path.
 
 **Available evidence:** private discovery and syntax-preflight helpers in
 `template/declaration.go` retain raw block text, explicit template associations
 and detached DSL locations. `go test ./template -run '^TestCA02' -count=1`
 checks carrier/profile fixtures, HTML raw-text repair, source-order diagnostics,
 copied errors and original causes, file wrapping, independent per-block limits,
-isolated styling and the public admission guard. The HTML validator and parser
+isolated styling and file-loader error wrapping. The HTML validator and parser
 share `dsl.ValidFrameID`; unnamed frames and other identity domains retain their
 rules. These helpers construct no solver system or catalog.
 
@@ -271,8 +269,7 @@ their existing meaning.
 
 **Acceptance:** source/location and ID tests pass, unchanged collections retain
 their behavior apart from the adopted frame-ID restriction, and no public load
-can silently accept an unprocessed block. If staged wiring cannot guarantee
-that last condition, land the admission change together with CA-04.
+can silently accept an unprocessed block.
 
 ## CA-03: exception collection, CSS anchors and linear compilation
 
@@ -341,9 +338,17 @@ failures, inconsistent equations and incomplete geometry. A frame's
 **Files:** `template/load.go`, `compile.go`, `constraints.go`, `file.go`,
 diagnostic handling and integration tests.
 
-The current compiler resolves a template and invokes its Go loader in one loop;
-it also treats `loader == nil` as absence of any contributed system. Refactor
-these assumptions deliberately rather than adding an unrelated loader path.
+**Available evidence:** `go test ./template -run '^TestCA04' -count=1` executes
+the complete protocol and geometry manifests through ordinary loading. It checks
+preflight before callbacks, contribution conflicts/abstention, error precedence,
+independent limits, all file entry points, selected paths/closing/search fallback,
+CSS overrides, explicit edges, hard heights, failed reloads, concurrent loads and
+catalog lifetime. Targeted race checks cover the new publication cases and the
+existing geometry lifetime proofs. No sibling-module changes are required.
+
+Loading separates whole-collection declaration preflight from source-ordered
+Go contribution collection, selection, snapshotting and default resolution.
+Shared `dsl.Limits.Normalize` validates configuration even without a block.
 
 1. Add `LoadOptions.ConstraintLimits` using the parser's limit configuration.
    Normalize/copy configuration once, propagate it through all loading wrappers,

@@ -1,6 +1,10 @@
 package template
 
-import "io"
+import (
+	"io"
+
+	"github.com/npillmayer/pagelayout/template/dsl"
+)
 
 // Stylesheet is an additional author stylesheet. CSS is its text; SourceName
 // labels diagnostics (for example, a local filename), not a URL to fetch.
@@ -20,10 +24,15 @@ type LoadOptions struct {
 	// !important, apply. Every declaration is checked against the CSS profile,
 	// including nonmatching/losing declarations. Geometry is compiled afterward.
 	Stylesheets []Stylesheet
-	// Constraints optionally supplies a per-template equation system. Nil
-	// contributions use fixed CSS geometry. Content-height directives require
-	// a contributed system. Each default is resolved and checked before publication.
+	// Constraints optionally supplies a per-template Go equation system. Nil
+	// sessions/results abstain. A nonnil system conflicts with an HTML declaration
+	// for that template. With neither, fixed CSS geometry applies; content-height
+	// directives require a system. All declarations are preflighted before callbacks.
 	Constraints ConstraintLoader
+	// ConstraintLimits bounds each HTML declaration independently. Zero fields
+	// select dsl.DefaultLimits; negative fields fail before parsing or callbacks,
+	// even without a declaration. These limits do not constrain Go equation systems.
+	ConstraintLimits dsl.Limits
 }
 
 // Load reads an HTML page-template collection, styles each definition in
@@ -37,6 +46,10 @@ type LoadOptions struct {
 // numerical tolerance. Parsing follows HTML recovery; this is not an HTML
 // conformance checker. No scripts, external resources or content layout run.
 func Load(r io.Reader, opts LoadOptions) (*Catalog, error) {
+	limits, err := opts.ConstraintLimits.Normalize()
+	if err != nil {
+		return nil, constraintError(sourceRef{name: opts.SourceName}, codeConstraintsDSLLimit, "invalid constraint limits", err)
+	}
 	source, err := parseTemplateCollection(r, opts.SourceName)
 	if err != nil {
 		return nil, err
@@ -49,5 +62,9 @@ func Load(r io.Reader, opts LoadOptions) (*Catalog, error) {
 	if err != nil {
 		return nil, err
 	}
-	return compileTemplates(validated, source, opts.Constraints)
+	declarations, err := parseDeclarations(source, dsl.Options{Limits: limits})
+	if err != nil {
+		return nil, err
+	}
+	return compileTemplates(validated, source, opts.Constraints, declarations)
 }

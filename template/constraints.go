@@ -12,8 +12,9 @@ import (
 
 // ConstraintLoader creates a session for one template from borrowed source access
 // and copied CSS preferences. BeginTemplate creates all frame boxes before the
-// source-ordered hooks, permitting forward references. Returning nil, nil selects
-// fixed CSS geometry. Errors take precedence over simultaneously returned values.
+// source-ordered hooks, permitting forward references. Returning nil, nil abstains:
+// loading uses a declaration, if present, or fixed CSS geometry. A nonnil finished
+// system conflicts with a declaration. Errors take precedence over returned values.
 // Callbacks run sequentially within a load; shared loader state needs caller
 // synchronization across loads. Do not retain input or source handles after loading.
 type ConstraintLoader interface {
@@ -23,7 +24,7 @@ type ConstraintLoader interface {
 // ConstraintSession contributes equations in frame source order, then finishes
 // the system. Every callback must propagate construction/submission errors,
 // including boxeq.Constraints.Err(). Any error stops subsequent callbacks;
-// Finish is not cleanup. Finish returning nil, nil selects fixed geometry.
+// Finish is not cleanup. Finish returning nil, nil abstains from contributing.
 type ConstraintSession interface {
 	LoadFrame(FrameID) error
 	Finish() (*ConstraintSystem, error)
@@ -49,11 +50,35 @@ type constraintBase struct {
 	order  []FrameID
 }
 
-// loadConstraints executes one session sequentially. A callback failure stops
-// immediately; Finish is not cleanup. Errors take precedence over returned
-// values. A nil loader/session/result selects fixed geometry unless an explicit
-// content-height directive requires a system. It never resolves defaults.
-func loadConstraints(loader ConstraintLoader, in ConstraintInput) (*constraintBase, error) {
+type compiledDeclaration struct {
+	system *ConstraintSystem
+	source sourceRef
+}
+
+// loadConstraints selects one contribution before snapshotting it. Programmatic
+// callbacks run even with a declaration; abstention, conflict and error are
+// distinct outcomes. The returned base excludes default-height completion.
+func loadConstraints(loader ConstraintLoader, in ConstraintInput, declaration *compiledDeclaration) (*constraintBase, error) {
+	system, err := collectConstraints(loader, in)
+	if err != nil {
+		return nil, err
+	}
+	if declaration != nil {
+		if system != nil {
+			return nil, constraintError(declaration.source, codeConstraintsSystem, "HTML and Go constraints both contribute to this template", nil)
+		}
+		system = declaration.system
+	}
+	if system == nil {
+		return nil, missingConstraintSystem(in.data.geometry.frames)
+	}
+	ref := in.data.source.sources[in.data.definition.element]
+	return snapshotConstraints(system, in.data.geometry.frames, ref)
+}
+
+// collectConstraints executes one session sequentially, without snapshotting or
+// choosing a fallback. Errors dominate returned values and stop later callbacks.
+func collectConstraints(loader ConstraintLoader, in ConstraintInput) (*ConstraintSystem, error) {
 	ref := in.data.source.sources[in.data.definition.element]
 	var system *ConstraintSystem
 	if loader != nil {
@@ -73,10 +98,7 @@ func loadConstraints(loader ConstraintLoader, in ConstraintInput) (*constraintBa
 			}
 		}
 	}
-	if system == nil {
-		return nil, missingConstraintSystem(in.data.geometry.frames)
-	}
-	return snapshotConstraints(system, in.data.geometry.frames, ref)
+	return system, nil
 }
 
 func missingConstraintSystem(frames []frameGeometry) error {

@@ -34,12 +34,17 @@ type frameGeometry struct {
 	sizing                  frameSizing
 }
 
-// compileTemplates resolves validated geometry inputs. Source is borrowed only
-// when a loader is supplied. The fixed path uses CSS preferences directly; a
-// contributed system resolves defaults on an independent clone. Publication is
-// whole-collection and retains no source view or loader callback.
-func compileTemplates(input *validatedCollection, source *templateCollection, loader ConstraintLoader) (*Catalog, error) {
-	var compiled []catalogInput
+// compileTemplates prepares every CSS preference and declaration before invoking
+// any Go callback. Each selected contribution is then snapshotted and completed
+// independently. Publication is whole-collection and retains no loading objects.
+// Source is required when declarations or a Go loader are supplied.
+func compileTemplates(input *validatedCollection, source *templateCollection, loader ConstraintLoader, declarations []parsedDeclaration) (*Catalog, error) {
+	declared := make(map[string]bool, len(declarations))
+	for _, d := range declarations {
+		declared[d.source.templateID] = true
+	}
+	var geometries []templateGeometry
+	byID := make(map[string]templateGeometry)
 	var ds []diagnostic
 	for _, definition := range input.templates {
 		page := definition.page
@@ -50,30 +55,63 @@ func compileTemplates(input *validatedCollection, source *templateCollection, lo
 		}
 		frames, failures := resolvePreferredFrames(definition.frames, viewport)
 		ds = append(ds, failures...)
-		if len(failures) != 0 {
-			if loader == nil {
+		if loader == nil && !declared[definition.id] {
+			// These frames can only use fixed geometry. Retain independent
+			// arrangement diagnostics even when another frame cannot resolve.
+			if len(failures) == 0 {
+				if err := missingConstraintSystem(frames); err != nil {
+					ds = append(ds, err.(*LoadError).diagnostics()...)
+				} else {
+					ds = append(ds, validateArrangement(viewport, frames)...)
+				}
+			} else {
 				ds = append(ds, validateArrangement(viewport, frames)...)
 			}
+		}
+		if len(failures) != 0 {
 			continue
 		}
 		geometry := templateGeometry{id: definition.id, page: page, frames: frames}
+		geometries = append(geometries, geometry)
+		byID[definition.id] = geometry
+	}
+	contributions := make(map[string]*compiledDeclaration, len(declarations))
+	for _, d := range declarations { // Block source order, not template order.
+		geometry, available := byID[d.source.templateID]
+		if !available {
+			continue // Preferred geometry already supplied the diagnostic.
+		}
+		system, err := compileDeclaration(d, source.byID[geometry.id], geometry)
+		if err != nil {
+			ds = append(ds, err.(*LoadError).diagnostics()...)
+			continue
+		}
+		contributions[geometry.id] = &compiledDeclaration{system: system, source: d.source}
+	}
+	if len(ds) != 0 {
+		return nil, orderedSourceError(ds)
+	}
+
+	var compiled []catalogInput
+	for _, geometry := range geometries {
+		frames := geometry.frames
 		var base *constraintBase
-		if loader != nil {
-			in := newConstraintInput(source, source.byID[definition.id], geometry)
+		if loader != nil || contributions[geometry.id] != nil {
+			in := newConstraintInput(source, source.byID[geometry.id], geometry)
 			var err error
-			base, err = loadConstraints(loader, in)
+			base, err = loadConstraints(loader, in, contributions[geometry.id])
 			if err != nil {
 				// A loader error stops callbacks, including later definitions.
 				ds = append(ds, err.(*LoadError).diagnostics()...)
 				return nil, orderedSourceError(ds)
 			}
-		} else if err := missingConstraintSystem(frames); err != nil {
-			ds = append(ds, err.(*LoadError).diagnostics()...)
-			continue
 		}
 		if base == nil {
-			ds = append(ds, validateArrangement(viewport, frames)...)
+			if loader != nil { // An abstaining Go loader selects fixed geometry.
+				ds = append(ds, validateArrangement(Rect{W: geometry.page.width, H: geometry.page.height}, frames)...)
+			}
 		} else {
+			var failures []diagnostic
 			geometry.frames, failures = resolveDefaultGeometry(geometry, base)
 			ds = append(ds, failures...)
 		}

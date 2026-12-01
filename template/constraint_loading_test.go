@@ -304,7 +304,7 @@ func TestFC03NumericAndQueryFailures(t *testing.T) {
 			fc00Chain(t, s.Boxes[2].Constrain().At(0, 0).Width(100))
 			return &fc02Session{finish: func() (*ConstraintSystem, error) { return s, nil }}, nil
 		}}
-		base, err := loadConstraints(loader, in)
+		base, err := loadConstraints(loader, in, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -320,7 +320,7 @@ func TestFC03NumericAndQueryFailures(t *testing.T) {
 		}
 	}
 	in := fc02Input(t, fc02Source(t, "stacked.html"))
-	base, err := loadConstraints(fc03Loader(t, 0, nil, nil), in)
+	base, err := loadConstraints(fc03Loader(t, 0, nil, nil), in, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

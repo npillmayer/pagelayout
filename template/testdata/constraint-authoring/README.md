@@ -3,8 +3,8 @@
 Use these complete HTML collections with the
 [constraint-authoring contract](../../../doc/CONSTRAINT-AUTHORING.md).
 The embedded data blocks specify exceptions to resolved CSS geometry.
-Declarative loading is not implemented yet; passing a block to the public loader
-currently fails instead of silently publishing CSS-only geometry.
+Reader and file loaders compile these blocks automatically; no Go loader is
+needed unless a fixture specifically exercises a programmatic contribution.
 
 | Inputs | Contract exercised |
 | --- | --- |
@@ -57,7 +57,7 @@ height 210px; replacing top with 20px yields height 180px. Releasing both edges
 and fixing only height leaves translation unresolved. No old CSS position may
 be restored to repair it. Unmentioned `frameB` remains at its CSS rectangle.
 
-[protocol.json](protocol.json) specifies future public-loader outcomes, diagnostic
+[protocol.json](protocol.json) specifies public-loader outcomes, diagnostic
 codes/source identities and exact callback traces. `none` means no Go loader;
 `nil-session` and `nil-result` exercise the two abstention points. `complete`
 contributes a complete Go system. On `fixed.html` it places frameA at
@@ -83,6 +83,7 @@ From the module root:
 go test ./template -run '^TestCA00' -count=1
 go test ./template -run '^TestCA02' -count=1
 go test ./template -run '^TestCA03' -count=1
+go test ./template -run '^TestCA04' -count=1
 ```
 
 The checks validate manifests, byte spans, HTML source paths and referenced files.
@@ -95,15 +96,15 @@ text or infer released anchors. Its anchor lists are supplied by the manifest.
 The source-discovery checks execute carrier/association and syntax-location
 expectations from `protocol.json`, including raw-text repair, block ordering and
 restricted frame IDs. They verify diagnostic copying/wrapping and that blocks
-remain outside active styling. The public-loader admission guard verifies that
-blocks remain rejected until declarative integration is complete.
+remain outside active styling.
 
 Compiler checks parse the declarations and compare released edges and ordered
 CSS anchors with `geometry.json`. They pass the compiled systems through the
 existing snapshot/default/runtime geometry stages and compare the results with
 both the manifest rectangles and the independent Go reference systems. These
-checks include unresolved positions, numeric and construction failures; callback
-traces remain expectations for ordinary loader integration. The standalone parser
-executes the [DSL fixtures](../../dsl/testdata/README.md) in its own package tests. Consume
-the same manifests when adding loading tests; do not regenerate
-expectations from production output.
+checks include unresolved positions, numeric and construction failures. Public
+loading tests execute the protocol traces and geometry tables through ordinary
+reader/file APIs, including options, source locations, close errors and immutable
+publication. The standalone parser executes the
+[DSL fixtures](../../dsl/testdata/README.md) in its own package tests. Do not
+regenerate expectations from production output.

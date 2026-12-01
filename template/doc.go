@@ -33,12 +33,21 @@
 //
 // # Frame constraints
 //
+// A direct-head script with type="application/x-pagelayout-constraints" and
+// data-template="name" supplies inert linear equations for that definition.
+// Frame references allow top, bottom and height; @page supplies viewport constants.
+// Mentioning top/bottom releases that CSS border anchor; height releases both.
+// All horizontal and unmentioned vertical edges keep their resolved CSS values.
+// Declarations are preflighted before any Go loader callback. ConstraintLimits
+// in [LoadOptions] bounds each block independently; zero fields select defaults.
+//
 // [LoadOptions.Constraints] accepts a [ConstraintLoader]. It receives borrowed
 // original source handles and copied CSS preferences, and returns a per-template
 // system of border-box equations in CSS pixels. Loading snapshots that system;
 // callers may change their construction state after loading returns.
-// HTML constraint data blocks are rejected; equations must be supplied through
-// the Go loader API.
+// Nil sessions/results abstain; a nonnil Go system conflicts with a declaration
+// for the same template. Without either contribution, fixed CSS geometry applies.
+// Go systems receive no implicit CSS anchors.
 //
 // Horizontal coordinates must be fixed by the contributed equations. A secondary
 // frame marked data-frame-sizing="content-height" receives its preferred CSS

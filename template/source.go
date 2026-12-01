@@ -51,29 +51,10 @@ type frameSource struct {
 	element *html.Node
 }
 
-// parseTemplateCollection applies the public admission boundary to discovered
-// source. Data blocks remain rejected until their compiler is connected: accepting
-// their CSS while ignoring their equations would publish the wrong arrangement.
-func parseTemplateCollection(r io.Reader, sourceName string) (*templateCollection, error) {
-	c, err := discoverTemplateCollection(r, sourceName)
-	if err != nil {
-		return nil, err
-	}
-	if len(c.declarations) != 0 {
-		var ds []diagnostic
-		for _, declaration := range c.declarations {
-			ds = append(ds, diagnostic{stage: stageStructure, code: codeHeadContent, source: declaration.source,
-				message: "constraint data blocks require declarative compilation and are not accepted by this loader"})
-		}
-		return nil, orderedSourceError(ds)
-	}
-	return c, nil
-}
-
-// discoverTemplateCollection parses and validates source structure, including
+// parseTemplateCollection parses and validates source structure, including
 // declaration carriers and their associations. It does not interpret equations
-// or CSS, and is not a public loading path. Failures return no partial source.
-func discoverTemplateCollection(r io.Reader, sourceName string) (*templateCollection, error) {
+// or CSS. Failures return no partial source.
+func parseTemplateCollection(r io.Reader, sourceName string) (*templateCollection, error) {
 	input := sourceRef{name: sourceName}
 	if r == nil {
 		return nil, newLoadError([]diagnostic{{

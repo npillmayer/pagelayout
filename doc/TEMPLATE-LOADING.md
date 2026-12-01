@@ -65,7 +65,7 @@ the authored property vocabulary.
 | Frames | Direct fixed block/flow DIVs; content-box; zero margins; visible receiving content. |
 | Sizes and insets | Absolute lengths or unitless zero; explicit positive content size or auto size stretched by opposing insets; at least one definite inset per axis. |
 | Bounds | Frame min-width/min-height: nonnegative absolute lengths or auto; max-width/max-height: nonnegative absolute lengths or none. Check final content dimensions without resizing. |
-| Sizing directive | Secondary frame DIVs may declare data-frame-sizing="content-height" when a constraint loader contributes a system. |
+| Sizing directive | Secondary frame DIVs may declare data-frame-sizing="content-height" when a declaration or Go loader contributes a system. |
 | Edges | Nonnegative absolute padding and effective border widths; none, hidden or solid borders. |
 | Paint | Solid colors and transparency, with checked initial/current-color behavior. |
 | Bindings | One non-none, case-sensitive decoded `flow-from` name per frame; no receiving flow on page/context boxes. |
@@ -127,12 +127,28 @@ chains filter frames in source order, without sorting by geometry or selector.
 
 ## Constraint loading and defaults
 
+Direct-head inline data blocks with type `application/x-pagelayout-constraints`
+and an exact `data-template` association contribute linear equations. One block
+is allowed per template. The compiler pins resolved CSS border edges except for
+explicitly mentioned vertical edges; a height mention releases top and bottom.
+Horizontal frame coordinates remain fixed. See
+[CONSTRAINT-AUTHORING.md](CONSTRAINT-AUTHORING.md) for grammar and anchor rules.
+
 `LoadOptions.Constraints` optionally supplies a `ConstraintLoader` to reader and
 options-aware file APIs. The lifecycle receives copied CSS preferences and
 borrowed original-source access, creates one box per frame, runs source-ordered
 hooks and snapshots the completed system. Callbacks stop on the first error;
-original causes survive. Nil contributions use fixed geometry unless a
-content-height directive requires a system.
+original causes survive. Nil sessions/results abstain. A declaration and a
+nonnil Go system conflict; neither overrides or merges with the other. Without
+either contribution, fixed geometry applies unless a content-height directive
+requires a system. Only declarative systems receive implicit CSS anchors.
+
+Loading resolves all CSS preferences and preflights all declarations before any
+Go callback, including declarations for later templates. `ConstraintLimits` uses
+`dsl.Limits`, copied and normalized for the load with fresh per-block counters.
+Negative fields fail even without a block; zero fields select defaults. Work caps
+do not apply to Go systems. Selected systems share association validation,
+Clone/Rebind, default completion and whole-collection publication.
 
 The contributed base must fix all horizontal coordinates before default heights
 are inserted. On a private clone, `Expr.Evaluate()` checks each declared secondary
@@ -185,9 +201,9 @@ additional sheet order; stable ties preserve check order.
 `Diagnostic.DSL` carries separate, detached byte offsets and one-based
 line/byte-column coordinates in parsed constraint-block text. Carrier errors
 leave this location zero. Within a block, DSL diagnostics follow source span
-order; non-DSL diagnostics precede them at the same HTML node. Public loading
-rejects constraint data blocks before styling or callbacks; discovery and
-location handling are described in [CONSTRAINT-AUTHORING.md](CONSTRAINT-AUTHORING.md).
+order; non-DSL diagnostics precede them at the same HTML node. Configuration
+errors have no fabricated block location. File wrappers preserve locations and
+causes, append close failures and never fall back after selecting an invalid file.
 
 ## Examples and validation
 

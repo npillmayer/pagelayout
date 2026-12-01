@@ -26,7 +26,7 @@ func ca02Page(id string) string {
 
 func ca02Source(t *testing.T, input string) *templateCollection {
 	t.Helper()
-	c, err := discoverTemplateCollection(strings.NewReader(input), "collection.html")
+	c, err := parseTemplateCollection(strings.NewReader(input), "collection.html")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +35,7 @@ func ca02Source(t *testing.T, input string) *templateCollection {
 
 func ca02Fixture(t *testing.T, name string) *templateCollection {
 	t.Helper()
-	c, err := discoverTemplateCollection(strings.NewReader(string(ca00Bytes(t, filepath.Join(ca00Dir, name)))), name)
+	c, err := parseTemplateCollection(strings.NewReader(string(ca00Bytes(t, filepath.Join(ca00Dir, name)))), name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func TestCA02CarrierFixtures(t *testing.T) {
 		}
 		t.Run(tc.ID, func(t *testing.T) {
 			input := string(ca00Bytes(t, filepath.Join(ca00Dir, tc.File)))
-			c, err := discoverTemplateCollection(strings.NewReader(input), tc.File)
+			c, err := parseTemplateCollection(strings.NewReader(input), tc.File)
 			if structural {
 				if c != nil || err == nil {
 					t.Fatal("invalid carrier or ID accepted")
@@ -171,7 +171,7 @@ func TestCA02CarrierProfile(t *testing.T) {
 		{"inside frame", `<body><template id="page" data-type="page"><div><div>` + block + `</div></div></template>`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			c, err := discoverTemplateCollection(strings.NewReader(tc.input), tc.name)
+			c, err := parseTemplateCollection(strings.NewReader(tc.input), tc.name)
 			if c != nil || err == nil {
 				t.Fatal("forbidden carrier accepted")
 			}
@@ -179,7 +179,7 @@ func TestCA02CarrierProfile(t *testing.T) {
 	}
 	// An existing but malformed definition is not an unknown association.
 	input := `<head>` + block + `</head><body>` + strings.Replace(ca02Page("page"), `id="frameA"`, `id="frame-a"`, 1)
-	_, err := discoverTemplateCollection(strings.NewReader(input), "bad-frame.html")
+	_, err := parseTemplateCollection(strings.NewReader(input), "bad-frame.html")
 	for _, d := range errorDiagnostics(t, err) {
 		if d.code == codeConstraintsDSLReference {
 			t.Fatal("cascading unknown-template error", err)
@@ -387,37 +387,17 @@ func (f *ca02File) Close() error {
 
 func TestCA02DSLDiagnosticFileWrapping(t *testing.T) {
 	closeErr := errors.New("close failed")
-	c := ca02Source(t, ca02Block("page", "frameA.top=-1px")+`<body>`+ca02Page("page"))
+	c := ca02Fixture(t, "late-syntax_err.html")
 	_, parseErr := parseDeclarations(c, dsl.Options{})
 	want := parseErr.(*LoadError).Diagnostics()[0]
-	files := &ca02FS{FS: fstest.MapFS{"pages.html": &fstest.MapFile{Data: ca00Bytes(t, filepath.Join(ca00Dir, "fixed.html"))}}, closeError: closeErr}
-	// A Go callback exercises the existing wrapping path without enabling HTML
-	// admission or introducing a second file loader just for declaration tests.
-	loader := &fc02Loader{begin: func(ConstraintInput) (ConstraintSession, error) { return nil, parseErr }}
-	catalog, err := LoadFSWithOptions(files, "pages.html", LoadOptions{Constraints: loader})
-	if catalog != nil || !errors.Is(err, parseErr) || !errors.Is(err, dsl.ErrSyntax) || !errors.Is(err, closeErr) || files.closes != 1 {
+	want.Source.Name = "pages.html"
+	files := &ca02FS{FS: fstest.MapFS{"pages.html": &fstest.MapFile{Data: ca00Bytes(t, filepath.Join(ca00Dir, "late-syntax_err.html"))}}, closeError: closeErr}
+	catalog, err := LoadFS(files, "pages.html")
+	if catalog != nil || !errors.Is(err, dsl.ErrSyntax) || !errors.Is(err, closeErr) || files.closes != 1 {
 		t.Fatal("lost failure/cause or close", err)
 	}
 	outer := err.(*LoadError).Diagnostics()
-	nested := outer[0].Unwrap().(*LoadError).Diagnostics()[0]
-	if !reflect.DeepEqual(nested, want) || outer[len(outer)-1].Code != "input.close" {
+	if !reflect.DeepEqual(outer[0], want) || outer[len(outer)-1].Code != "input.close" {
 		t.Fatal("file wrapping lost detached DSL location", err)
-	}
-}
-
-func TestCA02PublicAdmissionRemainsClosed(t *testing.T) {
-	for _, file := range []string{"main-notes.html", "alignment.html", "mixed.html", "empty-block_err.html"} {
-		t.Run(file, func(t *testing.T) {
-			called := false
-			loader := &fc02Loader{begin: func(ConstraintInput) (ConstraintSession, error) { called = true; return nil, nil }}
-			files := &ca02FS{FS: fstest.MapFS{"pages.html": &fstest.MapFile{Data: ca00Bytes(t, filepath.Join(ca00Dir, file))}}}
-			catalog, err := LoadFSWithOptions(files, "pages.html", LoadOptions{Constraints: loader})
-			if catalog != nil || err == nil || called || files.closes != 1 {
-				t.Fatal("uncompiled block reached public loading", err)
-			}
-			if errorDiagnostics(t, err)[0].source.name != "pages.html" {
-				t.Fatal("selected path lost")
-			}
-		})
 	}
 }

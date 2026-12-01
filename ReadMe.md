@@ -50,14 +50,15 @@ The backend requires explicitly selected fonts and fresh shaping streams. The
 source above uses `hyphens:none`; the default `manual` policy also requires a
 manual-marker hyphenator.
 
-The template API also accepts Go-authored frame constraints and exposes validated
-default geometry plus sizing metadata. `Template.ResolveHeights` resolves explicit
+The template API accepts embedded HTML declarations or Go-authored frame
+constraints and exposes validated default geometry plus sizing metadata.
+`Template.ResolveHeights` resolves explicit
 occupied heights independently. Dynamic pagination supports one or two unmarked
 main receivers and up to two secondary channels, with one receiver per secondary
 channel. Mark each receiver that should size to its selected material with
 `data-frame-sizing="content-height"`; at least one must be marked. See the
-[template guide](template/README.md#supply-frame-relationships) for a Go constraint
-loader that pins the outer edges and places main above notes.
+[template guide](template/README.md#supply-frame-relationships) for declarative
+relationships and a Go loader that places main above notes.
 
 The [constrained-page example](examples/constraints/README.md) loads a collection
 and content with explicit fonts, paginates them, then paints the selected page

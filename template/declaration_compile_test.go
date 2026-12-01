@@ -18,8 +18,8 @@ import (
 	"github.com/npillmayer/pagelayout/template/dsl"
 )
 
-// Test composition uses the private stages until ordinary loader integration is
-// enabled. It does not interpret equations, select anchors or supply defaults.
+// Test composition exercises the private compiler stages independently of loader
+// dispatch. It does not interpret equations, select anchors or supply defaults.
 func ca03Prepare(t *testing.T, input string, sheets ...Stylesheet) (*templateCollection, []parsedDeclaration, map[string]templateGeometry) {
 	t.Helper()
 	c := ca02Source(t, input)

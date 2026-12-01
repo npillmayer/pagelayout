@@ -23,7 +23,10 @@ func DefaultLimits() Limits {
 	return Limits{InputBytes: 64 * 1024, LineBytes: 4 * 1024, Tokens: 8192, Equations: 256, Diagnostics: 32}
 }
 
-func (l Limits) normalized() (Limits, *Diagnostic) {
+// Normalize returns a copy with zero fields filled from DefaultLimits. A negative
+// field returns zero Limits and *Error wrapping ErrOptions. It allocates no work
+// counters and can validate configuration even when there is no source to parse.
+func (l Limits) Normalize() (Limits, error) {
 	defaults := DefaultLimits()
 	for _, field := range []struct {
 		name     string
@@ -37,8 +40,8 @@ func (l Limits) normalized() (Limits, *Diagnostic) {
 		{"Diagnostics", &l.Diagnostics, defaults.Diagnostics},
 	} {
 		if *field.value < 0 {
-			return Limits{}, &Diagnostic{Kind: OptionsDiagnostic, Span: Span{Line: 1, Column: 1},
-				Limit: field.name, Maximum: *field.value, Message: fmt.Sprintf("%s must not be negative", field.name)}
+			return Limits{}, &Error{diagnostics: []Diagnostic{{Kind: OptionsDiagnostic, Span: Span{Line: 1, Column: 1},
+				Limit: field.name, Maximum: *field.value, Message: fmt.Sprintf("%s must not be negative", field.name)}}}
 		}
 		if *field.value == 0 {
 			*field.value = field.fallback

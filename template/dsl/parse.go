@@ -11,9 +11,9 @@ import "strings"
 // Parse preserves them without floating-point conversion, CSS handling or solver
 // access. Locations describe the supplied bytes, including any prior HTML repair.
 func Parse(source string, options Options) (*Document, error) {
-	limits, invalid := options.Limits.normalized()
+	limits, invalid := options.Limits.Normalize()
 	if invalid != nil {
-		return nil, &Error{diagnostics: []Diagnostic{*invalid}}
+		return nil, invalid
 	}
 	if len(source) > limits.InputBytes {
 		return nil, &Error{diagnostics: []Diagnostic{*limit(Span{Line: 1, Column: 1}, "InputBytes", limits.InputBytes)}}

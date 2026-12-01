@@ -39,7 +39,7 @@ func TestPreferredGeometryDefersArrangementChecks(t *testing.T) {
 	if len(ds) != 1 || ds[0].code != codeGeometryOverlap || ds[0].source != page.frames[1].source {
 		t.Fatalf("overlapping preferences accepted: %+v", ds)
 	}
-	if c, err := compileTemplates(v, nil, nil); c != nil || err == nil || !reflect.DeepEqual(errorDiagnostics(t, err), ds) {
+	if c, err := compileTemplates(v, nil, nil, nil); c != nil || err == nil || !reflect.DeepEqual(errorDiagnostics(t, err), ds) {
 		t.Fatalf("fixed compilation changed its overlap rejection: %v", err)
 	}
 
@@ -84,7 +84,7 @@ func TestCompileMixedGeometryFailures(t *testing.T) {
 		t.Fatalf("zero receiver preference was discarded or altered: %+v", preferred[1])
 	}
 
-	c, err := compileTemplates(v, nil, nil)
+	c, err := compileTemplates(v, nil, nil, nil)
 	if c != nil || !errors.Is(err, layout.ErrFixedContentDependency) {
 		t.Fatalf("partial publication or lost cause: %v", err)
 	}
@@ -178,7 +178,7 @@ func TestCompilePreservesGeometryCauses(t *testing.T) {
 		// stricter template authoring profile or injecting a public geometry engine.
 		v := validatedHTML(t, profileHTML("", "", ""))
 		tc.edit(&v.templates[0].frames[0])
-		c, err := compileTemplates(v, nil, nil)
+		c, err := compileTemplates(v, nil, nil, nil)
 		if c != nil || !errors.Is(err, tc.cause) {
 			t.Fatalf("partial result/lost cause: %v", err)
 		}
@@ -191,7 +191,7 @@ func TestCompilePreservesGeometryCauses(t *testing.T) {
 
 func TestCompiledDataDetachedFromInputs(t *testing.T) {
 	v := validatedHTML(t, profileHTML("", "", `padding:3px;border:2px solid`))
-	c, err := compileTemplates(v, nil, nil)
+	c, err := compileTemplates(v, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -227,7 +227,7 @@ func TestGeometryPrecisionPolicy(t *testing.T) {
 	for _, size := range []float32{0, -1, float32(math.NaN()), float32(math.Inf(1))} {
 		v := validatedHTML(t, profileHTML("", "", ""))
 		v.templates[0].page.width = size
-		if c, err := compileTemplates(v, nil, nil); c != nil || err == nil || errorDiagnostics(t, err)[0].code != codeGeometryInvalid {
+		if c, err := compileTemplates(v, nil, nil, nil); c != nil || err == nil || errorDiagnostics(t, err)[0].code != codeGeometryInvalid {
 			t.Fatal("invalid viewport published")
 		}
 	}

@@ -581,17 +581,3 @@ func TestCA00LoadingProtocolFixtureIntegrity(t *testing.T) {
 		}
 	}
 }
-
-// Until the declaration compiler is connected, loading must reject the blocks
-// rather than publish CSS-only output. Replace this admission guard with public
-// declarative assertions when implementing CA-04.
-func TestCA00DataBlocksRemainUnadmitted(t *testing.T) {
-	for _, file := range []string{"main-notes.html", "stacked.html", "alignment.html", "mixed.html"} {
-		t.Run(file, func(t *testing.T) {
-			catalog, err := Load(bytes.NewReader(ca00Bytes(t, filepath.Join(ca00Dir, file))), LoadOptions{SourceName: file})
-			if catalog != nil || !ca00HasCode(err, "collection.head-content") {
-				t.Fatal("data block must not be silently ignored", err)
-			}
-		})
-	}
-}

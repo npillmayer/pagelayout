@@ -69,7 +69,7 @@ func TestFC02AbsenceAndCallbackOrder(t *testing.T) {
 						}, nil
 					}}
 				}
-				base, err := loadConstraints(loader, in)
+				base, err := loadConstraints(loader, in, nil)
 				if base != nil || (err != nil) != (file == "stacked.html") {
 					t.Fatal("absence/missing system result", base, err)
 				}
@@ -92,7 +92,7 @@ func TestFC02AbsenceAndCallbackOrder(t *testing.T) {
 	loader := &fc02Loader{begin: func(ConstraintInput) (ConstraintSession, error) {
 		return &fc02Session{frame: func(FrameID) error { called = true; return nil }, finish: func() (*ConstraintSystem, error) { called = true; return nil, nil }}, cause
 	}}
-	if base, err := loadConstraints(loader, in); base != nil || !errors.Is(err, cause) || called {
+	if base, err := loadConstraints(loader, in, nil); base != nil || !errors.Is(err, cause) || called {
 		t.Fatal("begin error lost precedence or invoked hooks", err)
 	}
 }
@@ -141,7 +141,7 @@ func TestFC02ProtocolFixtures(t *testing.T) {
 				t.Fatalf("FC-02 fixture lacks an adapter assertion: %s", tc.ID)
 			}
 			loader := &fc02Loader{begin: func(ConstraintInput) (ConstraintSession, error) { calls = append(calls, "begin"); return session, nil }}
-			base, err := loadConstraints(loader, in)
+			base, err := loadConstraints(loader, in, nil)
 			if base != nil || err == nil || cause != nil && !errors.Is(err, cause) {
 				t.Fatal("partial result or lost cause", err)
 			}
@@ -174,7 +174,7 @@ func TestFC02SubmissionErrorStopsLoading(t *testing.T) {
 			finish: func() (*ConstraintSystem, error) { finished = true; return system, nil },
 		}, nil
 	}}
-	base, err := loadConstraints(loader, in)
+	base, err := loadConstraints(loader, in, nil)
 	if base != nil || finished || !errors.Is(err, polyn.ErrInconsistentEquation) {
 		t.Fatal("failed submission was discarded or loading continued", err)
 	}
@@ -194,7 +194,7 @@ func TestFC02ExplicitSystems(t *testing.T) {
 		if len(in.Frames()) == 0 {
 			system.Boxes = nil // Empty coverage is valid for an empty template.
 		}
-		base, err := loadConstraints(fc02Return(system), in)
+		base, err := loadConstraints(fc02Return(system), in, nil)
 		if err != nil || base == nil || len(base.boxes) != len(in.Frames()) {
 			t.Fatal("non-nil alignment-only/empty system treated as absence", err)
 		}
@@ -233,7 +233,7 @@ func TestFC02InvalidAssociations(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			system := fc02System(t, in)
 			tc.edit(system)
-			base, err := loadConstraints(fc02Return(system), in)
+			base, err := loadConstraints(fc02Return(system), in, nil)
 			if base != nil || err == nil || tc.cause != nil && !errors.Is(err, tc.cause) {
 				t.Fatal("invalid system accepted or cause lost", err)
 			}
@@ -251,7 +251,7 @@ func TestFC02InvalidAssociations(t *testing.T) {
 		system.Boxes[99], system.Boxes[9] = nil, nil
 		delete(system.Boxes, 1)
 		system.Boxes[2] = nil
-		_, err := loadConstraints(fc02Return(system), in)
+		_, err := loadConstraints(fc02Return(system), in, nil)
 		ds := errorDiagnostics(t, err)
 		if len(ds) != 4 || ds[0].message != "unexpected box association for frame 9" || ds[1].message != "unexpected box association for frame 99" || ds[2].source != in.data.geometry.frames[0].source || ds[3].source != in.data.geometry.frames[1].source || previous != "" && err.Error() != previous {
 			t.Fatal("unstable association diagnostics", err)
@@ -295,7 +295,7 @@ func TestFC02ForwardReferencesAndCloneIsolation(t *testing.T) {
 			finish: func() (*ConstraintSystem, error) { calls = append(calls, "finish"); return original, nil },
 		}, nil
 	}}
-	base, err := loadConstraints(loader, in)
+	base, err := loadConstraints(loader, in, nil)
 	if err != nil || base == nil {
 		t.Fatal(err)
 	}
@@ -365,7 +365,7 @@ func fc02RetainedBase(t *testing.T) (*constraintBase, map[string]func() bool) {
 	system.Solver.SetVariableResolver(resolver)
 	session := &fc02Session{finish: func() (*ConstraintSystem, error) { return system, nil }}
 	loader := &fc02Loader{begin: func(ConstraintInput) (ConstraintSession, error) { return session, nil }}
-	base, err := loadConstraints(loader, in)
+	base, err := loadConstraints(loader, in, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

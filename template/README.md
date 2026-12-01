@@ -129,9 +129,38 @@ caller; the loader does not fetch stylesheet URLs or `@import` resources.
 
 ## Supply frame relationships
 
-Pass a `ConstraintLoader` in `LoadOptions.Constraints`. The same option works
-with `LoadFSWithOptions` and `LoadFileWithOptions`. HTML constraint data blocks
-are rejected by these loaders; supply equations through the Go API. The
+Put one inert data block in the collection's head, associated with a template ID:
+
+```html
+<script type="application/x-pagelayout-constraints" data-template="stacked">
+main.bottom = notes.top
+</script>
+```
+
+Start with complete CSS rectangles. For this relationship, main's bottom and
+notes' top move together; all other border edges retain their resolved CSS
+positions. Mark the secondary notes frame `data-frame-sizing="content-height"`
+to let its occupied height determine the shared boundary. Its CSS height supplies
+the default. All reader and file loaders compile these blocks automatically:
+
+```go
+catalog, err := template.LoadFS(os.DirFS("."), "stacked.html")
+```
+
+Frame references use exact HTML IDs and `top`, `bottom` or `height`; mentioning
+height releases both vertical anchors, so add enough relationships to locate the
+frame. `@page` supplies viewport constants. Use one equation per line with
+absolute lengths, flat sums and literal scaling. See the
+[authoring guide](../doc/CONSTRAINT-AUTHORING.md) for a complete HTML example.
+
+Set `LoadOptions.ConstraintLimits` with `dsl.Limits` from
+`github.com/npillmayer/pagelayout/template/dsl` to bound each block independently.
+Zero fields use `dsl.DefaultLimits()`; negative fields fail even without a block.
+Limits govern declarations, not Go-authored systems. Every declaration is checked
+before any Go callback; errors return no catalog.
+
+Alternatively, pass a `ConstraintLoader` in `LoadOptions.Constraints`, including
+with `LoadFSWithOptions` and `LoadFileWithOptions`. The
 [executable example](constraints_example_test.go) defines a complete
 `stackedLoader` for a main frame above a notes frame:
 
@@ -165,8 +194,11 @@ Equations describe border rectangles in CSS pixels. Fix every horizontal
 coordinate, and supply enough vertical relationships to resolve all frames after
 secondary preferred heights are inserted. Already-implied heights take
 precedence. No implicit main-height or position defaults are supplied. A nil
-loader/session/system uses fixed CSS geometry; a content-height directive requires
-a system. You may mutate your construction solver/maps after loading returns.
+loader/session/system abstains: loading uses a declaration when present, otherwise
+fixed CSS geometry. A nonnil Go system conflicts with a declaration for the same
+template; they are never merged. Go systems receive no implicit CSS anchors.
+A content-height directive requires a system. You may mutate your construction
+solver/maps after loading returns.
 
 A frame's `min-width`/`min-height` accepts a nonnegative absolute length or `auto`;
 `max-width`/`max-height` accepts a nonnegative absolute length or `none`. These

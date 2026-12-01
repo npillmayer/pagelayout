@@ -31,15 +31,17 @@ repositories. Success prints the file name and template count to stdout.
 Failure prints diagnostics to stdout and exits with status 1. One invalid
 page definition rejects the entire collection.
 
-Diagnostics identify template IDs, source-node paths, CSS locations and error
-codes when available. CSS line/column values refer to CSS text, not HTML file
-lines. The heading shows the input path; diagnostic source names are relative
-to its containing directory.
+Diagnostics identify template IDs, source-node paths, CSS/DSL locations and error
+codes when available. CSS and DSL line/column values refer to their respective
+text blocks, not HTML file lines. The heading shows the input path; diagnostic
+source names are relative to its containing directory.
 
-Collections requiring a Go `ConstraintLoader` must be loaded through the
+Embedded [constraint declarations](../doc/CONSTRAINT-AUTHORING.md) load
+automatically. Collections requiring a Go `ConstraintLoader` must be loaded through the
 [template API](../template/README.md#supply-frame-relationships). These commands
 cannot instantiate an application loader; a `data-frame-sizing="content-height"`
-directive without one reports `constraints.missing`. Use the
+directive without either a declaration or a Go contribution reports
+`constraints.missing`. Use the
 [constrained-page example](../examples/constraints/README.md) to load and paginate
 such a collection programmatically.
 
