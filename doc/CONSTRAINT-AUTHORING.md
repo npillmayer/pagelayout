@@ -7,8 +7,10 @@ replace those defaults only for the edges they mention.
 
 **Status:** the authoring, parsing and integration contracts below are adopted.
 The standalone [template/dsl parser](../template/dsl/README.md) is implemented.
-HTML data-block discovery, semantic binding, declarative loading and the new
-frame-ID validation rule are not implemented.
+Frame-ID validation applies to all collection loads. Private source discovery
+retains and associates HTML data blocks, and parsing maps their diagnostics to
+detached block locations. Semantic binding and declarative loading remain
+unimplemented; public loading rejects blocks before styling or callbacks.
 Contract fixtures and independent reference checks are available for
 [DSL inputs](../template/dsl/testdata/README.md) and
 [HTML collections](../template/testdata/constraint-authoring/README.md).
@@ -132,6 +134,10 @@ type and association attribute:
 </script>
 ```
 
+The MIME type is ASCII-case-insensitive; surrounding HTML whitespace is ignored.
+Only this bare type is accepted, without parameters. The `data-template` value
+is exact: it is neither trimmed nor case-normalized.
+
 This short fragment illustrates the carrier, not a complete constraint system.
 HTML supports inline data blocks using `script` with a valid non-JavaScript MIME
 type. The browser does not execute this block or apply its equations; another
@@ -152,11 +158,17 @@ and authors should be able to use comments as explanations without changing the
 layout. Equations are also not executable JavaScript. No script execution,
 external `src`, imports or implicit resource fetching is introduced.
 
-The collection validator needs an explicit allowance for the designated data
-block. Its contents must be collected as data and kept out of active styling and
-frame discovery. Ordinary executable scripts remain outside the collection
-profile. The HTML raw-text rules still apply, including termination at a script
-end tag; the DSL cannot redefine those rules.
+Private source discovery collects the designated blocks as data and keeps them
+out of active styling and frame discovery. The public loader rejects these
+blocks until compilation is connected; it cannot publish CSS-only geometry while
+ignoring equations. Ordinary executable scripts remain outside the active
+collection profile. Constraint blocks outside the direct head, including inside
+inert storage templates, are rejected.
+
+HTML raw-text rules apply before DSL parsing. A script end tag terminates the
+block, including inside a DSL comment. The HTML parser normalizes newlines and
+replaces NUL characters; diagnostics refer to that parsed text. Character
+references such as `&amp;` remain literal raw text and are not decoded again.
 
 ## Example: notes beside the first main receiver
 
@@ -561,7 +573,7 @@ The loading boundary distinguishes these DSL diagnostic categories:
 | `constraints.dsl.syntax` | Invalid tokens or statement syntax. |
 | `constraints.dsl.reference` | Unknown frame/page references or geometry properties. |
 | `constraints.dsl.dimension` | Invalid units or dimensionally invalid terms. |
-| `constraints.dsl.limit` | Declarative loading exceeds a work limit. |
+| `constraints.dsl.limit` | Invalid declarative work-limit configuration or exhausted limit. |
 
 Unsupported products, division, unary operators and parentheses use the syntax
 category. No separate nonlinear-expression diagnostic is needed for this flat
@@ -570,6 +582,15 @@ retained.
 
 Syntax diagnostics originate in the independent parser; `template` supplies the
 loading-category mapping and semantic diagnostics.
+
+`Diagnostic.DSL` is a detached `DSLLocation` value with half-open `Start`/`End`
+byte offsets and one-based `Line`/`Column` coordinates in the parsed block text.
+Carrier and association errors leave it zero; they identify the HTML node without
+inventing a DSL location. Mapped parser errors unwrap to the original
+`dsl.Diagnostic`, including syntax/limit categories and limit metadata. Diagnostic
+copies, formatted errors and file-loader wrapping preserve these locations and
+causes. Within one HTML node, non-DSL diagnostics precede DSL diagnostics;
+existing HTML/CSS and additional-sheet ordering remains unchanged.
 
 ## Work limits
 

@@ -34,6 +34,11 @@ receivers and flowing content inside a collection are outside the profile.
 Collection structure is checked after HTML parsing, so identities describe the
 parsed tree, including HTML repairs.
 
+Frame HTML IDs are optional. Every present frame ID must match
+`^[A-Za-z]+[0-9]*$`, even without equations: one or more ASCII letters followed
+only by optional digits. Other identity domains, including template IDs,
+page-root IDs and flow names, keep their own rules.
+
 Each definition gets an isolated active document containing copied html/body
 attributes, its page and its frames. The storage template and other definitions
 are absent from selector ancestry. Original source mappings are retained, while
@@ -176,6 +181,13 @@ rule/declaration/line/column when known. Additional stylesheet diagnostics use
 the sheet label and CSS location without inventing an HTML identity. Geometry
 failures identify the source HTML box. Ordering follows HTML source order, then
 additional sheet order; stable ties preserve check order.
+
+`Diagnostic.DSL` carries separate, detached byte offsets and one-based
+line/byte-column coordinates in parsed constraint-block text. Carrier errors
+leave this location zero. Within a block, DSL diagnostics follow source span
+order; non-DSL diagnostics precede them at the same HTML node. Public loading
+rejects constraint data blocks before styling or callbacks; discovery and
+location handling are described in [CONSTRAINT-AUTHORING.md](CONSTRAINT-AUTHORING.md).
 
 ## Examples and validation
 

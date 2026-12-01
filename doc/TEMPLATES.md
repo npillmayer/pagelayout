@@ -24,6 +24,10 @@ a region chain in source order; their widths may differ. Do not reorder the DOM
 merely to make its order follow screen coordinates unless that is the intended
 flow sequence.
 
+Frame HTML IDs are optional. If supplied, use one or more ASCII letters followed
+only by optional digits, such as `main1` or `notes`. Template IDs, page-root IDs
+and flow names are not subject to this spelling rule.
+
 The page is the fixed-position viewport. A frame's border box must lie within it
 and cannot overlap another frame. Padding and borders reduce its content area.
 Use compiled `ContentBox` coordinates for fitting; their origins already include

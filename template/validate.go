@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"maps"
 
+	"github.com/npillmayer/pagelayout/template/dsl"
+
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 )
@@ -12,13 +14,26 @@ type sourceValidator struct {
 	collection  *templateCollection
 	diagnostics []diagnostic
 	contextIDs  map[string]*html.Node
+	templateIDs map[string]*html.Node // Includes named definitions with structural errors.
+	reported    map[sourceNodeID]bool
 }
 
 func (v *sourceValidator) report(stage loadStage, code diagnosticCode, n *html.Node, format string, args ...any) {
+	ref := v.collection.sources[n]
+	// An association is explicit metadata, not inherited template ancestry.
+	if n.Type == html.ElementNode && n.Data == "script" {
+		if id, present := attribute(n, "data-template"); present {
+			ref.templateID = id
+		}
+	}
 	v.diagnostics = append(v.diagnostics, diagnostic{
-		stage: stage, code: code, source: v.collection.sources[n],
+		stage: stage, code: code, source: ref,
 		message: fmt.Sprintf(format, args...),
 	})
+	if v.reported == nil {
+		v.reported = make(map[sourceNodeID]bool)
+	}
+	v.reported[ref.nodeID] = true
 }
 
 func (v *sourceValidator) validateDocument() bool {
@@ -38,6 +53,8 @@ func (v *sourceValidator) validateDocument() bool {
 		case isFormatting(n), isElement(n, atom.Meta), isElement(n, atom.Title):
 		case isElement(n, atom.Style):
 			c.styles = append(c.styles, n)
+		case isConstraintDataBlock(n):
+			v.collectDeclaration(n)
 		case isPageTemplate(n):
 			// Discovery diagnoses marked templates outside the body at any depth.
 		default:
@@ -56,9 +73,17 @@ func (v *sourceValidator) validateDocument() bool {
 func (v *sourceValidator) discoverTemplates() {
 	c := v.collection
 	seen := make(map[string]*html.Node)
+	v.templateIDs = seen
 	marked := 0
 	var visit func(*html.Node)
 	visit = func(n *html.Node) {
+		if isConstraintDataBlock(n) && (n.Parent != c.head || !isElement(n, atom.Script)) {
+			// Even ignored storage cannot hide a misplaced declaration. Other
+			// structural checks may already have diagnosed this exact node.
+			if !v.reported[c.sources[n].nodeID] {
+				v.report(stageStructure, codeBodyContent, n, "constraint data blocks must be direct HTML head children")
+			}
+		}
 		if isPageTemplate(n) {
 			marked++
 			if n.Parent != c.body {
@@ -140,7 +165,11 @@ func (v *sourceValidator) validateTemplate(n *html.Node) *templateSource {
 			v.report(stageStructure, codeFrameElement, child, "frame must be a direct HTML DIV child of the page")
 			continue
 		}
-		v.validateElementID(child, ids)
+		if id, exists := attribute(child, "id"); exists && !dsl.ValidFrameID(id) {
+			v.report(stageStructure, codeInvalidElementID, child, "frame id must match [A-Za-z]+[0-9]*")
+		} else {
+			v.validateElementID(child, ids)
+		}
 		t.frames = append(t.frames, frameSource{id: frameID(len(t.frames) + 1), element: child})
 		for content := child.FirstChild; content != nil; content = content.NextSibling {
 			if !isFormatting(content) {

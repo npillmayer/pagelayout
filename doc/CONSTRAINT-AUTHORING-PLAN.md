@@ -5,9 +5,10 @@ This plan implements the adopted contracts in
 that carries its frame equations in an inert HTML data block and loads through
 ordinary `template` APIs and `pgtmpl`, without a client-written Go loader.
 
-**Status:** CA-00 fixtures/reference checks and the CA-01 standalone parser are
-complete. HTML discovery, binding and declarative loading remain pending,
-starting with CA-02.
+**Status:** CA-00 fixtures/reference checks, CA-01 standalone parsing and CA-02
+HTML discovery, locations and frame-ID validation are complete. Binding and
+declarative loading remain pending, starting with CA-03. Public data-block
+admission remains closed until complete compilation is connected to loading.
 The authoring decisions are settled; numerical work limits remain working
 hypotheses. Work packages below are ordered
 implementation and validation units, not additional language proposals. No git
@@ -231,6 +232,15 @@ no numeric conversion that loses spelling or error context.
 **Files:** `template/source.go`, `validate.go`, `diagnostic.go`, source tests and
 new declaration helpers. Keep public data-block admission unwired until CA-04.
 
+**Available evidence:** private discovery and syntax-preflight helpers in
+`template/declaration.go` retain raw block text, explicit template associations
+and detached DSL locations. `go test ./template -run '^TestCA02' -count=1`
+checks carrier/profile fixtures, HTML raw-text repair, source-order diagnostics,
+copied errors and original causes, file wrapping, independent per-block limits,
+isolated styling and the public admission guard. The HTML validator and parser
+share `dsl.ValidFrameID`; unnamed frames and other identity domains retain their
+rules. These helpers construct no solver system or catalog.
+
 1. Discover only direct-head inline blocks with the designated MIME type and
    `data-template` association. Reject forbidden placement, external `src`,
    missing/unknown associations, duplicate blocks and unsupported script forms.
@@ -252,13 +262,11 @@ new declaration helpers. Keep public data-block admission unwired until CA-04.
    enter `activateTemplate`, CSS registration or selector ancestry. Continue
    auditing all CSS declarations, including losing/nonmatching declarations.
 
-One known fixture migration is
-`template/testdata/constraints/unresolved_err.html`: rename `main-a`/`main-b` to
-valid IDs and update their CSS selectors and replacements in
-`template/geometry_test.go` and `template/constraint_loading_test.go`. Preserve
-the intended incomplete-geometry failure instead of letting ID validation mask
-it. Inventory other fixture strings at implementation time; do not rename
-hyphenated template IDs, content IDs or viewer control IDs.
+`template/testdata/constraints/unresolved_err.html` uses `main1`/`main2`, with
+matching selectors and replacement hooks in `template/geometry_test.go` and
+`template/constraint_loading_test.go`. Its regressions still exercise incomplete
+geometry. Hyphenated template IDs, content IDs and viewer control IDs retain
+their existing meaning.
 
 **Acceptance:** source/location and ID tests pass, unchanged collections retain
 their behavior apart from the adopted frame-ID restriction, and no public load

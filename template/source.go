@@ -1,10 +1,8 @@
 package template
 
 import (
-	"cmp"
 	"fmt"
 	"io"
-	"slices"
 	"strings"
 
 	"golang.org/x/net/html"
@@ -30,14 +28,15 @@ type frameID uint64
 // It owns the parse tree and its indices. Treat every node, attribute and slice
 // as read-only after publication; later styling must clone active documents.
 type templateCollection struct {
-	document  *html.Node
-	html      *html.Node
-	head      *html.Node
-	body      *html.Node
-	styles    []*html.Node // Direct head styles, unparsed and in source order.
-	templates []*templateSource
-	byID      map[string]*templateSource
-	sources   map[*html.Node]sourceRef
+	document     *html.Node
+	html         *html.Node
+	head         *html.Node
+	body         *html.Node
+	styles       []*html.Node            // Direct head styles, unparsed and in source order.
+	declarations []constraintDeclaration // Direct head data blocks, in source order.
+	templates    []*templateSource
+	byID         map[string]*templateSource
+	sources      map[*html.Node]sourceRef
 }
 
 type templateSource struct {
@@ -52,10 +51,29 @@ type frameSource struct {
 	element *html.Node
 }
 
-// parseTemplateCollection parses HTML and validates only the structural profile.
-// CSS text and style attributes remain uninterpreted. On failure it returns no
-// partial collection; diagnostics are ordered by source node, then check order.
+// parseTemplateCollection applies the public admission boundary to discovered
+// source. Data blocks remain rejected until their compiler is connected: accepting
+// their CSS while ignoring their equations would publish the wrong arrangement.
 func parseTemplateCollection(r io.Reader, sourceName string) (*templateCollection, error) {
+	c, err := discoverTemplateCollection(r, sourceName)
+	if err != nil {
+		return nil, err
+	}
+	if len(c.declarations) != 0 {
+		var ds []diagnostic
+		for _, declaration := range c.declarations {
+			ds = append(ds, diagnostic{stage: stageStructure, code: codeHeadContent, source: declaration.source,
+				message: "constraint data blocks require declarative compilation and are not accepted by this loader"})
+		}
+		return nil, orderedSourceError(ds)
+	}
+	return c, nil
+}
+
+// discoverTemplateCollection parses and validates source structure, including
+// declaration carriers and their associations. It does not interpret equations
+// or CSS, and is not a public loading path. Failures return no partial source.
+func discoverTemplateCollection(r io.Reader, sourceName string) (*templateCollection, error) {
 	input := sourceRef{name: sourceName}
 	if r == nil {
 		return nil, newLoadError([]diagnostic{{
@@ -83,12 +101,10 @@ func parseTemplateCollection(r io.Reader, sourceName string) (*templateCollectio
 	v := sourceValidator{collection: c}
 	if v.validateDocument() {
 		v.discoverTemplates()
+		v.associateDeclarations()
 	}
 	if len(v.diagnostics) != 0 {
-		slices.SortStableFunc(v.diagnostics, func(a, b diagnostic) int {
-			return cmp.Compare(a.source.nodeID, b.source.nodeID)
-		})
-		return nil, newLoadError(v.diagnostics)
+		return nil, orderedSourceError(v.diagnostics)
 	}
 	return c, nil
 }

@@ -1,9 +1,7 @@
 package template
 
 import (
-	"cmp"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/npillmayer/w3c-dom/style/cssom"
@@ -78,7 +76,7 @@ func styleTemplateCollection(source *templateCollection, extra ...Stylesheet) (*
 		result.byID[definition.id] = t
 	}
 	if len(diagnostics) != 0 {
-		return nil, orderedStyleError(diagnostics)
+		return nil, orderedSourceError(diagnostics)
 	}
 	return result, nil
 }
@@ -151,7 +149,7 @@ func collectStyles(c *templateCollection, extra ...Stylesheet) (*collectionStyle
 		}
 	}
 	if len(diagnostics) != 0 {
-		return nil, orderedStyleError(diagnostics)
+		return nil, orderedSourceError(diagnostics)
 	}
 	return result, nil
 }
@@ -160,14 +158,4 @@ func cssDiagnostic(source sourceRef, d cssom.Diagnostic, inline bool) diagnostic
 	return diagnostic{stage: stageCSS, code: diagnosticCode(d.Code), source: source,
 		css:     cssLocation{rule: d.Rule, declaration: d.Declaration, line: d.Line, column: d.Column, property: d.Property, inline: inline},
 		message: "CSS source inspection failed", cause: d}
-}
-
-func orderedStyleError(ds []diagnostic) error {
-	slices.SortStableFunc(ds, func(a, b diagnostic) int {
-		if order := cmp.Compare(a.source.stylesheet, b.source.stylesheet); order != 0 {
-			return order
-		}
-		return cmp.Compare(a.source.nodeID, b.source.nodeID)
-	})
-	return newLoadError(ds)
 }

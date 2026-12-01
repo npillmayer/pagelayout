@@ -88,7 +88,7 @@ func missingConstraintSystem(frames []frameGeometry) error {
 		}
 	}
 	if len(ds) != 0 {
-		return orderedStyleError(ds)
+		return orderedSourceError(ds)
 	}
 	return nil
 }
@@ -136,7 +136,7 @@ func snapshotConstraints(system *ConstraintSystem, frames []frameGeometry, ref s
 		}
 	}
 	if len(ds) != 0 {
-		return nil, orderedStyleError(ds)
+		return nil, orderedSourceError(ds)
 	}
 	return base, nil
 }

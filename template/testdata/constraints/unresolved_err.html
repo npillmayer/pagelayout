@@ -2,13 +2,13 @@
 <html><head><style>
 .page { width:100px; height:100px }
 .frame { position:fixed; left:0; width:100px }
-#main-a { top:0; height:30px; flow-from:main }
-#main-b { top:30px; height:30px; flow-from:main }
+#main1 { top:0; height:30px; flow-from:main }
+#main2 { top:30px; height:30px; flow-from:main }
 #notes { top:60px; height:40px; flow-from:notes }
 </style></head><body>
 <!-- The incomplete Go program fixes their total, but not each main height. -->
 <template id="unresolved" data-type="page"><div class="page">
-<div id="main-a" class="frame"></div><div id="main-b" class="frame"></div>
+<div id="main1" class="frame"></div><div id="main2" class="frame"></div>
 <div id="notes" class="frame" data-frame-sizing="content-height"></div>
 </div></template>
 </body></html>

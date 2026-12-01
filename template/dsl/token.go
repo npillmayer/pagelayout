@@ -164,7 +164,10 @@ func (l *lexer) number() (tokenKind, int, string) {
 	return tokNumber, numberEnd, ""
 }
 
-func validFrameName(name string) bool {
+// ValidFrameID reports whether name consists of one or more ASCII letters
+// followed by optional digits. Empty strings are invalid. This checks an
+// identifier's spelling, not its existence in a template.
+func ValidFrameID(name string) bool {
 	digits := false
 	for i := 0; i < len(name); i++ {
 		if digit(name[i]) {

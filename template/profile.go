@@ -58,7 +58,7 @@ func validateProfileSources(c *styledCollection) error {
 		}
 	}
 	if len(ds) > 0 {
-		return orderedStyleError(ds)
+		return orderedSourceError(ds)
 	}
 	return nil
 }

@@ -130,7 +130,8 @@ caller; the loader does not fetch stylesheet URLs or `@import` resources.
 ## Supply frame relationships
 
 Pass a `ConstraintLoader` in `LoadOptions.Constraints`. The same option works
-with `LoadFSWithOptions` and `LoadFileWithOptions`. The
+with `LoadFSWithOptions` and `LoadFileWithOptions`. HTML constraint data blocks
+are rejected by these loaders; supply equations through the Go API. The
 [executable example](constraints_example_test.go) defines a complete
 `stackedLoader` for a main frame above a notes frame:
 
@@ -251,7 +252,7 @@ to selectors. Keep flowing content in a separate document.
 | --- | --- |
 | Storage template | Unique, nonempty, whitespace-free ID; exactly one page DIV. A collection needs at least one definition. |
 | Page DIV | Positive absolute width and height; static block layout; zero margins, padding and effective borders. A page may have no frames. |
-| Frame DIV | Direct, empty child of the page; `position:fixed`, block layout and content-box sizing; a `flow-from` name; zero margins. |
+| Frame DIV | Direct, empty child of the page; `position:fixed`, block layout and content-box sizing; a `flow-from` name; zero margins. Optional HTML ID matching `^[A-Za-z]+[0-9]*$`. |
 | Frame preferences | Enough absolute dimensions/insets to resolve both axes. Auto size requires opposing insets. Fixed templates use these rectangles directly; constrained templates validate the equation-resolved defaults. |
 | Final geometry | Positive content width and height; content bounds, page containment and nonoverlap must hold. |
 | Edges and paint | Nonnegative padding and border widths; solid/none/hidden borders and solid background colors. |
@@ -260,6 +261,10 @@ Lengths accept `px`, `pt`, `in`, `cm`, `mm`, `pc`, `Q` and unitless zero. Percen
 font-relative lengths are not supported for template geometry. Frame border
 boxes must stay within the page and must not overlap; touching edges are allowed.
 Nested frames, floats, transforms and external image resources are unsupported.
+
+Frame IDs start with one or more ASCII letters, followed only by optional digits
+(for example `main1` or `notes`). Unnamed frames are valid. This spelling rule
+does not restrict template IDs, page-root IDs or flow names.
 
 The [example collections](../examples/README.md) show complete inputs, including
 auto-sized frames, multiple flow channels and stylesheet overrides. Use
@@ -279,8 +284,10 @@ if errors.As(err, &loadErr) {
 ```
 
 Import `errors` and `fmt` for this error-handling snippet. Each diagnostic
-provides `Stage`, `Code`, `Message`, `Source` and `CSS`. `Source.Path` is a path
+provides `Stage`, `Code`, `Message`, `Source`, `CSS` and `DSL`. `Source.Path` is a path
 in the parsed HTML tree; CSS line/column values refer to CSS text, not HTML file
 lines. Additional stylesheet diagnostics use their sheet label without an HTML
-node identity. `errors.Is` and `errors.As` also reach the original I/O or parsing
-cause through the load error.
+node identity. `DSL` locations use half-open byte offsets and one-based
+line/byte-column coordinates in parsed constraint-block text. An unavailable
+location is zero; it is never an invented HTML-file offset. `errors.Is` and
+`errors.As` also reach the original I/O or parsing cause through the load error.

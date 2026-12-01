@@ -8,6 +8,8 @@
 // size; frames use position:fixed and flow-from. Source order determines template
 // order and each channel's receiver chain. The storage template is absent from
 // the instantiated page's selector ancestry; html/body attributes are preserved.
+// Frame HTML IDs are optional; when present they match [A-Za-z]+[0-9]*.
+// This spelling rule does not apply to template IDs, page IDs or flow names.
 //
 // [Load] reads caller-owned HTML, validates the repaired tree and all retained CSS
 // declarations, then compiles every definition atomically. Losing and nonmatching
@@ -35,6 +37,8 @@
 // original source handles and copied CSS preferences, and returns a per-template
 // system of border-box equations in CSS pixels. Loading snapshots that system;
 // callers may change their construction state after loading returns.
+// HTML constraint data blocks are rejected; equations must be supplied through
+// the Go loader API.
 //
 // Horizontal coordinates must be fixed by the contributed equations. A secondary
 // frame marked data-frame-sizing="content-height" receives its preferred CSS

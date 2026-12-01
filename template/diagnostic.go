@@ -1,6 +1,7 @@
 package template
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -25,59 +26,62 @@ const (
 type diagnosticCode string
 
 const (
-	codeInputPath             diagnosticCode = "input.path"
-	codeInputOpen             diagnosticCode = "input.open"
-	codeInputClose            diagnosticCode = "input.close"
-	codeNilInput              diagnosticCode = "input.nil"
-	codeParseFailure          diagnosticCode = "input.parse"
-	codeDocumentStructure     diagnosticCode = "collection.document-structure"
-	codeEmptyCollection       diagnosticCode = "collection.empty"
-	codeHeadContent           diagnosticCode = "collection.head-content"
-	codeBodyContent           diagnosticCode = "collection.body-content"
-	codeTemplateLocation      diagnosticCode = "template.location"
-	codeMissingTemplateID     diagnosticCode = "template.id-missing"
-	codeInvalidTemplateID     diagnosticCode = "template.id-invalid"
-	codeDuplicateTemplateID   diagnosticCode = "template.id-duplicate"
-	codeTemplateContent       diagnosticCode = "template.content"
-	codeMissingPage           diagnosticCode = "template.page-missing"
-	codeMultiplePages         diagnosticCode = "template.page-multiple"
-	codePageElement           diagnosticCode = "template.page-element"
-	codePageContent           diagnosticCode = "page.content"
-	codeFrameElement          diagnosticCode = "frame.element"
-	codeFrameContent          diagnosticCode = "frame.content"
-	codeInvalidElementID      diagnosticCode = "element.id-invalid"
-	codeDuplicateElementID    diagnosticCode = "element.id-duplicate"
-	codeStyleAttribute        diagnosticCode = "css.style-attribute"
-	codeStyleRegistration     diagnosticCode = "css.registration"
-	codeStyleFailure          diagnosticCode = "css.styling"
-	codeProfileProperty       diagnosticCode = "profile.property"
-	codeProfileValue          diagnosticCode = "profile.value"
-	codeProfileBox            diagnosticCode = "profile.box"
-	codeProfileSizing         diagnosticCode = "profile.sizing"
-	codeProfileFlow           diagnosticCode = "profile.flow"
-	codeProfileFrameSizing    diagnosticCode = "profile.frame-sizing"
-	codeProfileSizeBounds     diagnosticCode = "profile.size-bounds"
-	codeConstraintsLoader     diagnosticCode = "constraints.loader"
-	codeConstraintsSystem     diagnosticCode = "constraints.system"
-	codeConstraintsMissing    diagnosticCode = "constraints.missing"
-	codeConstraintsHorizontal diagnosticCode = "constraints.horizontal"
-	codeConstraintsIncomplete diagnosticCode = "constraints.incomplete"
-	codeConstraintsDefault    diagnosticCode = "constraints.default"
-	codeConstraintsNumeric    diagnosticCode = "constraints.numeric"
-	codeGeometryRequest       diagnosticCode = "geometry.request"
-	codeGeometrySystem        diagnosticCode = "geometry.system"
-	codeGeometryIncomplete    diagnosticCode = "geometry.incomplete"
-	codeGeometryNumeric       diagnosticCode = "geometry.numeric"
-	codeGeometryCancelled     diagnosticCode = "geometry.cancelled"
-	codeGeometryConstraints   diagnosticCode = "geometry.constraints"
-	codeGeometryInvalid       diagnosticCode = "geometry.invalid"
-	codeGeometryResolve       diagnosticCode = "geometry.resolve"
-	codeGeometryContent       diagnosticCode = "geometry.content-dependent"
-	codeGeometryPosition      diagnosticCode = "geometry.position"
-	codeGeometryReceiving     diagnosticCode = "geometry.receiving-size"
-	codeGeometryBounds        diagnosticCode = "geometry.bounds"
-	codeGeometryOverlap       diagnosticCode = "geometry.overlap"
-	codeGeometrySizeBounds    diagnosticCode = "geometry.size-bounds"
+	codeInputPath               diagnosticCode = "input.path"
+	codeInputOpen               diagnosticCode = "input.open"
+	codeInputClose              diagnosticCode = "input.close"
+	codeNilInput                diagnosticCode = "input.nil"
+	codeParseFailure            diagnosticCode = "input.parse"
+	codeDocumentStructure       diagnosticCode = "collection.document-structure"
+	codeEmptyCollection         diagnosticCode = "collection.empty"
+	codeHeadContent             diagnosticCode = "collection.head-content"
+	codeBodyContent             diagnosticCode = "collection.body-content"
+	codeTemplateLocation        diagnosticCode = "template.location"
+	codeMissingTemplateID       diagnosticCode = "template.id-missing"
+	codeInvalidTemplateID       diagnosticCode = "template.id-invalid"
+	codeDuplicateTemplateID     diagnosticCode = "template.id-duplicate"
+	codeTemplateContent         diagnosticCode = "template.content"
+	codeMissingPage             diagnosticCode = "template.page-missing"
+	codeMultiplePages           diagnosticCode = "template.page-multiple"
+	codePageElement             diagnosticCode = "template.page-element"
+	codePageContent             diagnosticCode = "page.content"
+	codeFrameElement            diagnosticCode = "frame.element"
+	codeFrameContent            diagnosticCode = "frame.content"
+	codeInvalidElementID        diagnosticCode = "element.id-invalid"
+	codeDuplicateElementID      diagnosticCode = "element.id-duplicate"
+	codeStyleAttribute          diagnosticCode = "css.style-attribute"
+	codeStyleRegistration       diagnosticCode = "css.registration"
+	codeStyleFailure            diagnosticCode = "css.styling"
+	codeProfileProperty         diagnosticCode = "profile.property"
+	codeProfileValue            diagnosticCode = "profile.value"
+	codeProfileBox              diagnosticCode = "profile.box"
+	codeProfileSizing           diagnosticCode = "profile.sizing"
+	codeProfileFlow             diagnosticCode = "profile.flow"
+	codeProfileFrameSizing      diagnosticCode = "profile.frame-sizing"
+	codeProfileSizeBounds       diagnosticCode = "profile.size-bounds"
+	codeConstraintsLoader       diagnosticCode = "constraints.loader"
+	codeConstraintsSystem       diagnosticCode = "constraints.system"
+	codeConstraintsMissing      diagnosticCode = "constraints.missing"
+	codeConstraintsHorizontal   diagnosticCode = "constraints.horizontal"
+	codeConstraintsIncomplete   diagnosticCode = "constraints.incomplete"
+	codeConstraintsDefault      diagnosticCode = "constraints.default"
+	codeConstraintsNumeric      diagnosticCode = "constraints.numeric"
+	codeConstraintsDSLSyntax    diagnosticCode = "constraints.dsl.syntax"
+	codeConstraintsDSLReference diagnosticCode = "constraints.dsl.reference"
+	codeConstraintsDSLLimit     diagnosticCode = "constraints.dsl.limit"
+	codeGeometryRequest         diagnosticCode = "geometry.request"
+	codeGeometrySystem          diagnosticCode = "geometry.system"
+	codeGeometryIncomplete      diagnosticCode = "geometry.incomplete"
+	codeGeometryNumeric         diagnosticCode = "geometry.numeric"
+	codeGeometryCancelled       diagnosticCode = "geometry.cancelled"
+	codeGeometryConstraints     diagnosticCode = "geometry.constraints"
+	codeGeometryInvalid         diagnosticCode = "geometry.invalid"
+	codeGeometryResolve         diagnosticCode = "geometry.resolve"
+	codeGeometryContent         diagnosticCode = "geometry.content-dependent"
+	codeGeometryPosition        diagnosticCode = "geometry.position"
+	codeGeometryReceiving       diagnosticCode = "geometry.receiving-size"
+	codeGeometryBounds          diagnosticCode = "geometry.bounds"
+	codeGeometryOverlap         diagnosticCode = "geometry.overlap"
+	codeGeometrySizeBounds      diagnosticCode = "geometry.size-bounds"
 )
 
 // CSS locations refer to a stylesheet's text or style attribute value.
@@ -94,6 +98,7 @@ type diagnostic struct {
 	code    diagnosticCode
 	source  sourceRef
 	css     cssLocation
+	dsl     DSLLocation
 	message string
 	cause   error
 }
@@ -125,6 +130,9 @@ func (d diagnostic) Error() string {
 	} else if d.css.property != "" {
 		where += fmt.Sprintf(" (CSS property %q)", d.css.property)
 	}
+	if d.dsl.Line != 0 {
+		where += fmt.Sprintf(" (DSL %d:%d)", d.dsl.Line, d.dsl.Column)
+	}
 	message := fmt.Sprintf("%s [%s/%s]: %s", where, d.stage, d.code, d.message)
 	if d.cause != nil {
 		message += ": " + d.cause.Error()
@@ -144,6 +152,15 @@ type CSSLocation struct {
 	Inline                          bool
 }
 
+// DSLLocation is a half-open byte range within a constraint data block's parsed
+// text. Line and Column are one-based UTF-8-byte coordinates; CRLF counts as one
+// newline. These are not whole-file HTML offsets. A zero value means unavailable;
+// EOF locations have Start == End and positive Line/Column values.
+type DSLLocation struct {
+	Start, End   int
+	Line, Column int
+}
+
 // Diagnostic is a value snapshot of one load failure. Stage and Code are stable
 // machine-readable identifiers; Message is descriptive text. Unwrap preserves
 // the original cause when available. Mutating a snapshot does not change its error.
@@ -151,21 +168,22 @@ type Diagnostic struct {
 	Stage, Code string
 	Source      SourceRef
 	CSS         CSSLocation
+	DSL         DSLLocation
 	Message     string
 	cause       error
 }
 
 func (d diagnostic) public() Diagnostic {
 	return Diagnostic{Stage: string(d.stage), Code: string(d.code), Source: publicSource(d.source),
-		CSS:     CSSLocation{Rule: d.css.rule, Declaration: d.css.declaration, Line: d.css.line, Column: d.css.column, Property: d.css.property, Inline: d.css.inline},
-		Message: d.message, cause: d.cause}
+		CSS: CSSLocation{Rule: d.css.rule, Declaration: d.css.declaration, Line: d.css.line, Column: d.css.column, Property: d.css.property, Inline: d.css.inline},
+		DSL: d.dsl, Message: d.message, cause: d.cause}
 }
 
 // Error formats this diagnostic with source context and its original cause.
 func (d Diagnostic) Error() string {
 	return (diagnostic{stage: loadStage(d.Stage), code: diagnosticCode(d.Code),
 		source: sourceRef{name: d.Source.Name, templateID: d.Source.TemplateID, path: d.Source.Path, nodeID: sourceNodeID(d.Source.NodeID)},
-		css:    cssLocation{rule: d.CSS.Rule, declaration: d.CSS.Declaration, line: d.CSS.Line, column: d.CSS.Column, property: d.CSS.Property, inline: d.CSS.Inline}, message: d.Message, cause: d.cause}).Error()
+		css:    cssLocation{rule: d.CSS.Rule, declaration: d.CSS.Declaration, line: d.CSS.Line, column: d.CSS.Column, property: d.CSS.Property, inline: d.CSS.Inline}, dsl: d.DSL, message: d.Message, cause: d.cause}).Error()
 }
 
 // Unwrap returns the original filesystem, parser, reader, styling or geometry
@@ -181,6 +199,33 @@ type LoadError struct {
 
 func newLoadError(items []diagnostic) *LoadError {
 	return &LoadError{items: slices.Clone(items)}
+}
+
+// Keep HTML/CSS order stable, with supplied sheets following HTML sources.
+// Only diagnostics with DSL locations use span order within their source node.
+func orderedSourceError(ds []diagnostic) error {
+	slices.SortStableFunc(ds, func(a, b diagnostic) int {
+		if order := cmp.Compare(a.source.stylesheet, b.source.stylesheet); order != 0 {
+			return order
+		}
+		if order := cmp.Compare(a.source.nodeID, b.source.nodeID); order != 0 {
+			return order
+		}
+		if (a.dsl.Line != 0) != (b.dsl.Line != 0) {
+			if a.dsl.Line != 0 {
+				return 1
+			}
+			return -1
+		}
+		if a.dsl.Line != 0 {
+			if order := cmp.Compare(a.dsl.Start, b.dsl.Start); order != 0 {
+				return order
+			}
+			return cmp.Compare(a.dsl.End, b.dsl.End)
+		}
+		return 0
+	})
+	return newLoadError(ds)
 }
 
 // Error formats diagnostics in source order, or search order for file lookup.

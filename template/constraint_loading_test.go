@@ -245,7 +245,7 @@ func TestFC03SourceOrderedCoupledDefaults(t *testing.T) {
 	// The first secondary preference determines the second height. Submitting
 	// both preferences (30 + 40) would contradict their authored total of 60.
 	source := strings.ReplaceAll(fc02Source(t, "unresolved_err.html"), "flow-from:main", "flow-from:notes")
-	source = strings.Replace(source, `<div id="main-b" class="frame">`, `<div id="main-b" class="frame" data-frame-sizing="content-height">`, 1)
+	source = strings.Replace(source, `<div id="main2" class="frame">`, `<div id="main2" class="frame" data-frame-sizing="content-height">`, 1)
 	loader := fc03Loader(t, 0, nil, func(s *ConstraintSystem) { fc00Chain(t, s.Boxes[1].Constrain().Height(40)) })
 	c, err := Load(strings.NewReader(source), LoadOptions{Constraints: loader})
 	if err != nil {

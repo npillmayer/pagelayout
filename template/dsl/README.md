@@ -57,6 +57,10 @@ Frame names use ASCII letters followed by optional digits; `@page` is a distinct
 namespace. A numeric unit must be adjacent to its number. Exponent signs belong
 to the number, so `1e-2mm` is a single dimension.
 
+Use `dsl.ValidFrameID(name)` to check a frame ID's spelling without parsing an
+equation. It accepts nonempty names matching `^[A-Za-z]+[0-9]*$`; it does not
+check whether a frame exists in your collection.
+
 Blank lines and `#` comments are accepted. LF, CR and CRLF end a statement;
 CRLF advances one line. EOF can end the final statement without a newline.
 Comments may contain UTF-8; invalid encoding is rejected even inside comments.

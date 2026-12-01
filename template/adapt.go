@@ -89,7 +89,7 @@ func validateTemplateCollection(c *styledCollection) (*validatedCollection, erro
 		out.byID[result.id] = result
 	}
 	if len(ds) > 0 {
-		return nil, orderedStyleError(ds)
+		return nil, orderedSourceError(ds)
 	}
 	return out, nil
 }

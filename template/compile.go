@@ -65,7 +65,7 @@ func compileTemplates(input *validatedCollection, source *templateCollection, lo
 			if err != nil {
 				// A loader error stops callbacks, including later definitions.
 				ds = append(ds, err.(*LoadError).diagnostics()...)
-				return nil, orderedStyleError(ds)
+				return nil, orderedSourceError(ds)
 			}
 		} else if err := missingConstraintSystem(frames); err != nil {
 			ds = append(ds, err.(*LoadError).diagnostics()...)
@@ -80,7 +80,7 @@ func compileTemplates(input *validatedCollection, source *templateCollection, lo
 		compiled = append(compiled, catalogInput{geometry: geometry, preferred: frames, base: base})
 	}
 	if len(ds) > 0 {
-		return nil, orderedStyleError(ds)
+		return nil, orderedSourceError(ds)
 	}
 	return buildCatalog(compiled), nil
 }

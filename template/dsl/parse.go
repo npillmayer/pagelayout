@@ -232,7 +232,7 @@ func (p *lineParser) quantity() (Quantity, *Diagnostic) {
 	if name.kind != tokName && name.kind != tokPage {
 		return Quantity{}, p.problem(name, "expected a frame or page quantity")
 	}
-	if name.kind == tokName && !validFrameName(name.text) {
+	if name.kind == tokName && !ValidFrameID(name.text) {
 		return Quantity{}, p.problem(name, "a frame ID must be ASCII letters followed by optional digits")
 	}
 	p.take()
