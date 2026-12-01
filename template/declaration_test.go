@@ -50,7 +50,10 @@ func TestCA02DeclarationOrderAndAssociation(t *testing.T) {
 		t.Fatal("source inventories")
 	}
 	before := renderHTML(t, c.document)
-	parsed, err := parseDeclarations(c, dsl.Options{})
+	// Each block fits these caps individually; their combined input, token and
+	// equality counts do not. Counters belong to a block, not the collection.
+	options := dsl.Options{Limits: dsl.Limits{InputBytes: len(c.declarations[0].text), Tokens: 6, Equations: 1}}
+	parsed, err := parseDeclarations(c, options)
 	if err != nil || len(parsed) != 2 {
 		t.Fatal(err)
 	}

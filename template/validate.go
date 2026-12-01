@@ -58,7 +58,7 @@ func (v *sourceValidator) validateDocument() bool {
 		case isPageTemplate(n):
 			// Discovery diagnoses marked templates outside the body at any depth.
 		default:
-			v.report(stageStructure, codeHeadContent, n, "head accepts only metadata (title/meta) and direct style elements")
+			v.report(stageStructure, codeHeadContent, n, "head accepts only metadata (title/meta), direct style elements and inline constraint data blocks")
 		}
 	}
 	for n := c.body.FirstChild; n != nil; n = n.NextSibling {

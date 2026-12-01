@@ -56,7 +56,7 @@ are required by the adopted design.
 | Module/package | Existing capability | Required work |
 | --- | --- | --- |
 | `pagelayout/template` | Structural validation, isolated CSS, checked preferences, Go-loader lifecycle, snapshot/default/runtime resolution and value diagnostics. | Implement declaration discovery, DSL integration, exception collection, CSS anchors, contribution selection, frame-ID validation and block-relative diagnostics. |
-| `pagelayout/template/dsl` | New package. | Implement tokenizer, iterative parser, owned flat statements, source spans, structured syntax errors and limits. |
+| `pagelayout/template/dsl` | Standard-library tokenizer, flat parser, owned statements, source spans, structured errors and limits. | Reuse `Parse` and `ValidFrameID`; keep HTML, binding and solver concerns outside the package. |
 | `pagelayout/pgtmpl` | `load`, `serve` and `find` delegate to ordinary template loading; the viewer uses compiled catalog geometry. | Add declarative-path tests and examples; update usage documentation. No new CLI flag or parser in the CLI is required. |
 | `arithm/boxeq` | `NewBox`, six edge/dimension accessors, one solver namespace and `Rebind`. | Reuse unchanged. Allocate every frame box before translating references. |
 | `arithm/polyn` | Immutable `Const`/`Add`/`Subtract`/`Times`, checked `AddEqualities`, `Evaluate` and `Clone`. | Reuse unchanged. Keep CSS units, HTML names, diagnostics and type checking in `pagelayout`. |
