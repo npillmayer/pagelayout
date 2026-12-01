@@ -5,8 +5,9 @@ This plan implements the adopted contracts in
 that carries its frame equations in an inert HTML data block and loads through
 ordinary `template` APIs and `pgtmpl`, without a client-written Go loader.
 
-**Status:** CA-00 fixtures and independent reference checks are complete. Parser
-and declarative-loading implementation remain pending, starting with CA-01.
+**Status:** CA-00 fixtures/reference checks and the CA-01 standalone parser are
+complete. HTML discovery, binding and declarative loading remain pending,
+starting with CA-02.
 The authoring decisions are settled; numerical work limits remain working
 hypotheses. Work packages below are ordered
 implementation and validation units, not additional language proposals. No git
@@ -100,9 +101,10 @@ and output cases before implementing the parser or compiler.
 syntax, spelling, spans, recovery and limit recipes. [Collection fixtures](../template/testdata/constraint-authoring/README.md)
 pin declarations, CSS exceptions/anchors, reference geometry, overrides and loader
 protocols. `go test ./template -run '^TestCA00' -count=1` checks fixture integrity
-and independent Go-authored geometry through the existing loader. Parser and
-declarative callback assertions remain assigned to their implementation stages;
-the current public loader still rejects data blocks.
+and independent Go-authored geometry through the existing loader. The standalone
+parser also executes the DSL fixtures. Declarative callback assertions remain
+assigned to loading integration; the current public loader still rejects data
+blocks.
 
 1. Establish fixture groups for standalone DSL syntax and complete HTML
    collections, for example `template/dsl/testdata/` and
@@ -170,6 +172,13 @@ refreshes its own expected output from production results.
 ## CA-01: standalone tokenizer and flat parser
 
 **Files:** new `template/dsl` package, its tests, `doc.go` and client README.
+
+**Available evidence:** [the parser](../template/dsl/README.md) implements the
+flat owned representation, checked limits, one-error-per-line recovery and
+detached diagnostics. Its tests execute the unchanged syntax/limit fixtures,
+exercise invalid UTF-8 and independent ownership, and provide bounded parser-only
+fuzz coverage. Production imports, including transitive dependencies, are Go
+standard library only. No HTML admission or semantic binding is enabled here.
 
 Implement `Parse(source string, options Options) (*Document, error)` with the
 adopted owned result and nil-on-error contract. Represent a statement as ordered

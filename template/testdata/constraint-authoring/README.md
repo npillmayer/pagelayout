@@ -91,7 +91,9 @@ resolution against hand-authored rectangles. The test builder does not parse DSL
 text or infer released anchors. Its anchor lists are supplied by the manifest.
 
 The public-loader admission guard verifies that blocks remain rejected until
-declarative integration is complete. Protocol trace and parser/compiler outcomes
-are expected results for the subsequent implementation tests, not assertions
-already executed by these integrity checks. Consume the same manifests when
-adding those tests; do not regenerate expectations from production output.
+declarative integration is complete. Protocol traces and compiler outcomes are
+expected results for the loading implementation tests, not assertions already
+executed by these integrity checks. The standalone parser executes the
+[DSL fixtures](../../dsl/testdata/README.md) in its own package tests. Consume
+the same manifests when adding binding and loading tests; do not regenerate
+expectations from production output.

@@ -6,7 +6,9 @@ block. Unmentioned edges retain their resolved CSS positions. The equations
 replace those defaults only for the edges they mention.
 
 **Status:** the authoring, parsing and integration contracts below are adopted.
-Declarative constraint loading and the new validation rules are not implemented.
+The standalone [template/dsl parser](../template/dsl/README.md) is implemented.
+HTML data-block discovery, semantic binding, declarative loading and the new
+frame-ID validation rule are not implemented.
 Contract fixtures and independent reference checks are available for
 [DSL inputs](../template/dsl/testdata/README.md) and
 [HTML collections](../template/testdata/constraint-authoring/README.md).
@@ -462,6 +464,13 @@ A term is a literal length/zero or a quantity with an optional literal
 coefficient. Preserve original spelling and source spans, including both
 coefficient orders. No nested expression nodes, semantic/solver callbacks or
 parent-package types enter the API.
+
+The public representation uses `Statement.Sums`, `Sum.Terms` and tagged `Term`
+values, with separate quantity/literal fields and an optional literal coefficient.
+`Statement.Equals` retains separator spans. `*dsl.Error` exposes copied
+diagnostics and unwraps syntax, work-limit or option errors. Its locations refer
+only to the supplied string; invalid UTF-8 in that string, including comments,
+is rejected without claiming to recover bytes changed by HTML parsing.
 
 The parsed representation describes syntax, not another solver or catalog policy.
 Compilation preserves term, statement and adjacent-equality order. The existing

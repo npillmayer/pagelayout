@@ -6,6 +6,7 @@
 | --- | --- |
 | [pagelayout](../README.md) | Plans, page attempts, search, document pagination and selected-page delivery. |
 | [template](../template/README.md) | Loading, selection, compiled geometry, CSS overrides and diagnostics. |
+| [constraint DSL](../template/dsl/README.md) | Parsing equation text, inspecting flat terms and spans, handling diagnostics and setting work limits. |
 | [content](../content/README.md) | Source styles, routing, registers, inspection and neutral preparation/fitting. |
 | [typography preparation](../preparation/typography/README.md) | Explicit services, preparation reuse, measurement, layout and exact fitting. |
 | [paint traversal](../paint/README.md) | Neutral page/frame/box ordering, continued decorations and call-scoped atomic interiors. |

@@ -23,7 +23,8 @@ import (
 const ca00Dir = "testdata/constraint-authoring"
 
 // These manifests describe the authoring contract independently of a parser or
-// compiler. Integrity checks must not be mistaken for executing that future API.
+// compiler. These checks verify fixture integrity; dsl tests execute parsing,
+// while declaration binding and loading have separate integration assertions.
 func ca00Read(t *testing.T, name string, out any) {
 	t.Helper()
 	data := ca00Bytes(t, name)
