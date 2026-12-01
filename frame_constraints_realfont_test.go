@@ -99,10 +99,22 @@ type fc09Retained struct {
 // separate ownership case: they intentionally retain source and continuations.
 func makeFC09RealProof(t *testing.T, columns int, transitive, compete bool) fc09Retained {
 	t.Helper()
+	checks := map[string]func() bool{}
+	loader := &fc09ObservedLoader{checks}
+	watch(checks, "loader", loader)
+	out := constrainedRealProof(t, fc09Source(transitive), fc09Collection(columns, transitive), loader, checks, compete)
+	if len(out.pages) != 4 {
+		t.Fatal("real-font page count changed", len(out.pages))
+	}
+	return out
+}
+
+func constrainedRealProof(t *testing.T, source, collection string, loader template.ConstraintLoader, checks map[string]func() bool, compete bool) fc09Retained {
+	t.Helper()
 	recipe := &proofRecipe{}
 	backend := pinnedProofBackend(t, recipe)
 	preparer := &proofPreparer{inner: backend}
-	doc, err := content.Load(strings.NewReader(fc09Source(transitive)), content.LoadOptions{SourceName: "constrained-proof.html"})
+	doc, err := content.Load(strings.NewReader(source), content.LoadOptions{SourceName: "constrained-proof.html"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,9 +127,8 @@ func makeFC09RealProof(t *testing.T, columns int, transitive, compete bool) fc09
 		t.Fatal(err)
 	}
 	defer session.Close()
-	out := fc09Retained{retainedShipProof: retainedShipProof{collected: map[string]func() bool{}}}
-	loader := &fc09ObservedLoader{out.collected}
-	catalog, err := template.Load(strings.NewReader(fc09Collection(columns, transitive)), template.LoadOptions{SourceName: "constrained.html", Constraints: loader})
+	out := fc09Retained{retainedShipProof: retainedShipProof{collected: checks}}
+	catalog, err := template.Load(strings.NewReader(collection), template.LoadOptions{SourceName: "constrained.html", Constraints: loader})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +143,6 @@ func makeFC09RealProof(t *testing.T, columns int, transitive, compete bool) fc09
 	watch(out.collected, "session", session)
 	watch(out.collected, "catalog handle", catalog)
 	watch(out.collected, "template handle", tpl)
-	watch(out.collected, "loader", loader)
 	watch(out.collected, "preparer", preparer)
 	watch(out.collected, "backend", backend)
 	watch(out.collected, "factory", recipe)
@@ -177,12 +187,20 @@ func makeFC09RealProof(t *testing.T, columns int, transitive, compete bool) fc09
 	}
 	ends := map[content.Box]paragraph.LogicalPosition{}
 	events := map[content.SourceRef]int{}
+	targets := map[content.SourceRef]page.BranchID{}
+	activated := map[page.BranchID]bool{}
+	for _, anchor := range plan.Anchors() {
+		targets[anchor.Source] = anchor.Target
+	}
 	ligature := false
 	splitNote := false
 	changedGeometry := false
 	for _, span := range result.Spans() {
+		out.record.SpanLoss = append(out.record.SpanLoss, span.Selected().Loss().Info().Units)
 		for _, candidate := range span.Selected().Pages() {
 			p := candidate.Page()
+			facts := proofPageRecord{Number: p.Number(), Template: p.Template(), Span: candidate.Origin().Info().Span, Score: candidate.Score(), Activated: candidate.Successor().Info().Activated, Pending: candidate.Successor().Info().Pending}
+			out.record.Pages = append(out.record.Pages, facts)
 			record := fc09PageRecord{}
 			for i, f := range p.Frames() {
 				record.Frames = append(record.Frames, f.Frame)
@@ -225,11 +243,28 @@ func makeFC09RealProof(t *testing.T, columns int, transitive, compete bool) fc09
 						ends[g.Input.Group] = g.Info.To
 						for _, e := range g.Events {
 							events[e.Event.Source]++
+							if target := targets[e.Event.Source]; target != 0 {
+								activated[target] = true
+							}
 							if f.Frame.Flow == "main" && e.HasCoverage && e.Coverage.Source.End-e.Coverage.Source.Start > 1 {
 								ligature = true
 							}
 						}
 						record.Groups = append(record.Groups, proofGroupRecord{info.Tree, info.ID, g.Input.Source, g.Info.From.Offset, g.Info.To.Offset, g.Info.Lines, false, g.X, g.Y, float32(g.Info.Width * 4 / 3), float32(g.Info.Height * 4 / 3)})
+					}
+				}
+			}
+			// Check after visiting all receivers: a target may precede its owner
+			// in template source order, but activation requires placed coverage.
+			for _, branch := range plan.Branches() {
+				if slices.Contains(facts.Activated, branch.ID) != activated[branch.ID] {
+					t.Fatal("activation without factual anchor coverage", facts, branch.ID)
+				}
+				for _, frame := range p.Frames() {
+					for _, part := range frame.Fragments() {
+						if frame.Frame.Flow != "main" && part.Root() == branch.Material.Root && !activated[branch.ID] {
+							t.Fatal("unowned secondary placed", branch.ID)
+						}
 					}
 				}
 			}
@@ -270,10 +305,7 @@ func makeFC09RealProof(t *testing.T, columns int, transitive, compete bool) fc09
 	for i, w := range recipe.streams {
 		out.collected[fmt.Sprint("stream", i)] = func() bool { return w.Value() == nil }
 	}
-	if len(out.pages) != 4 {
-		t.Fatal("real-font page count changed", len(out.pages))
-	}
-	t.Logf("columns=%d transitive=%v pages=%d groups=%d fits=%d alternatives=%d shapes=%d", columns, transitive, len(out.pages), preparer.calls, adapter.calls, adapter.choices, recipe.shapes)
+	t.Logf("pages=%d groups=%d fits=%d alternatives=%d shapes=%d", len(out.pages), preparer.calls, adapter.calls, adapter.choices, recipe.shapes)
 	return out
 }
 

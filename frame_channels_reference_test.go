@@ -137,10 +137,18 @@ func (l fc08Loader) BeginTemplate(in template.ConstraintInput) (template.Constra
 }
 func fc08Catalog(t *testing.T, s fc08Scenario) *template.Catalog {
 	t.Helper()
+	catalog, err := template.Load(strings.NewReader(fc08Collection(s)), template.LoadOptions{Constraints: fc08Loader{s.Receivers}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return catalog
+}
+
+func fc08Collection(s fc08Scenario) string {
 	var main, secondary strings.Builder
 	x := float32(0)
-	for _, width := range s.Widths {
-		fmt.Fprintf(&main, `<div style="position:fixed;left:%gpx;top:0;width:%gpx;height:10px;flow-from:main"></div>`, x, width)
+	for i, width := range s.Widths {
+		fmt.Fprintf(&main, `<div id="main%d" style="position:fixed;left:%gpx;top:0;width:%gpx;height:10px;flow-from:main"></div>`, i+1, x, width)
 		x += width + 10
 	}
 	rs := slices.Clone(s.Receivers)
@@ -155,7 +163,7 @@ func fc08Catalog(t *testing.T, s fc08Scenario) *template.Catalog {
 		if r.Maximum > 0 {
 			maxCSS = fmt.Sprintf("max-height:%gpx;", r.Maximum)
 		}
-		fmt.Fprintf(&secondary, `<div%s style="position:fixed;left:0;top:0;width:%gpx;height:%gpx;min-height:%gpx;padding-bottom:%gpx;%sflow-from:%s"></div>`, attr, r.Width, r.Preferred, r.Minimum, r.Edges, maxCSS, r.Channel)
+		fmt.Fprintf(&secondary, `<div id="%s"%s style="position:fixed;left:0;top:0;width:%gpx;height:%gpx;min-height:%gpx;padding-bottom:%gpx;%sflow-from:%s"></div>`, r.Channel, attr, r.Width, r.Preferred, r.Minimum, r.Edges, maxCSS, r.Channel)
 	}
 	frames := main.String() + secondary.String()
 	if s.SecondaryFirst {
@@ -165,12 +173,7 @@ func fc08Catalog(t *testing.T, s fc08Scenario) *template.Catalog {
 	for _, r := range s.Receivers {
 		pageWidth = max(pageWidth, r.Width)
 	}
-	source := fmt.Sprintf(`<body><template id="cross" data-type="page"><div style="width:%gpx;height:%gpx">%s</div></template>`, pageWidth, s.Height, frames)
-	catalog, err := template.Load(strings.NewReader(source), template.LoadOptions{Constraints: fc08Loader{s.Receivers}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return catalog
+	return fmt.Sprintf(`<body><template id="cross" data-type="page"><div style="width:%gpx;height:%gpx">%s</div></template>`, pageWidth, s.Height, frames)
 }
 func fc08RunSource(t *testing.T, s fc08Scenario, source string) (*Pagination, *template.Template, *pageBackend) {
 	t.Helper()

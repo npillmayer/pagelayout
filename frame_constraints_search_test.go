@@ -22,6 +22,11 @@ type fc09QualityCase struct {
 
 func fc09QualityRun(t *testing.T, c fc09QualityCase) *Pagination {
 	t.Helper()
+	return fc09QualityAuthoringRun(t, c, false)
+}
+
+func fc09QualityAuthoringRun(t *testing.T, c fc09QualityCase, declarative bool) *Pagination {
+	t.Helper()
 	source := `<body style="hyphens:none"><a href="#n" data-flow-anchor>A</a>BCDEFG<aside id="n" style="flow-into:notes">a</aside></body>`
 	receivers := []fc08Receiver{{Channel: "notes"}}
 	if c.transitive {
@@ -43,6 +48,13 @@ func fc09QualityRun(t *testing.T, c fc09QualityCase) *Pagination {
 	}
 	t.Cleanup(func() { session.Close() })
 	var collection strings.Builder
+	if declarative {
+		var ids []string
+		for i := range c.heights {
+			ids = append(ids, fmt.Sprintf("t%d", i))
+		}
+		collection.WriteString(ca06ChannelBlocks(ids, len(c.widths), receivers))
+	}
 	collection.WriteString(`<body>`)
 	for i, h := range c.heights {
 		pageWidth := -10
@@ -51,19 +63,23 @@ func fc09QualityRun(t *testing.T, c fc09QualityCase) *Pagination {
 		}
 		fmt.Fprintf(&collection, `<template id="t%d" data-type="page"><div style="width:%dpx;height:%dpx">`, i, pageWidth, h)
 		x := 0
-		for _, w := range c.widths {
-			fmt.Fprintf(&collection, `<div style="position:fixed;left:%dpx;top:0;width:%dpx;height:10px;flow-from:main"></div>`, x, w)
+		for j, w := range c.widths {
+			fmt.Fprintf(&collection, `<div id="main%d" style="position:fixed;left:%dpx;top:0;width:%dpx;height:10px;flow-from:main"></div>`, j+1, x, w)
 			x += w + 10
 		}
 		// Target receiver precedes its owner in source; the loader retains the
 		// intended visual stack. This must not change factual activation.
 		for _, r := range slices.Backward(receivers) {
-			fmt.Fprintf(&collection, `<div data-frame-sizing="content-height" style="position:fixed;left:0;top:0;width:50px;height:10px;min-height:10px;flow-from:%s"></div>`, r.Channel)
+			fmt.Fprintf(&collection, `<div id="%s" data-frame-sizing="content-height" style="position:fixed;left:0;top:0;width:50px;height:10px;min-height:10px;flow-from:%s"></div>`, r.Channel, r.Channel)
 		}
 		collection.WriteString(`</div></template>`)
 	}
 	collection.WriteString(`</body>`)
-	catalog, err := template.Load(strings.NewReader(collection.String()), template.LoadOptions{Constraints: fc08Loader{receivers}})
+	opts := template.LoadOptions{}
+	if !declarative {
+		opts.Constraints = fc08Loader{receivers}
+	}
+	catalog, err := template.Load(strings.NewReader(collection.String()), opts)
 	if err != nil {
 		t.Fatal(err)
 	}

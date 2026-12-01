@@ -5,10 +5,11 @@ This plan implements the adopted contracts in
 that carries its frame equations in an inert HTML data block and loads through
 ordinary `template` APIs and `pgtmpl`, without a client-written Go loader.
 
-**Status:** CA-00 through CA-05 are complete: fixtures/reference checks,
+**Status:** CA-00 through CA-06 are complete: fixtures/reference checks,
 standalone parsing, HTML discovery/locations/frame IDs, exception collection,
 CSS anchors, linear compilation, ordinary loader dispatch/publication and CLI
-behavior/examples. CA-06 pagination proofs and CA-07 measurements remain pending.
+behavior/examples, plus pagination equivalence, isolation and lifetime proofs.
+CA-07 measurements and documentation completion remain pending.
 Public reader and file loaders accept declarative collections.
 The authoring decisions are settled; numerical work limits remain working
 hypotheses. Work packages below are ordered
@@ -55,7 +56,7 @@ are required by the adopted design.
 
 | Module/package | Existing capability | Required work |
 | --- | --- | --- |
-| `pagelayout/template` | Structural validation, isolated CSS, checked preferences, declaration preflight, contribution selection, Go-loader lifecycle, snapshot/default/runtime resolution and value diagnostics. | Add pagination/lifetime proofs and representative measurements. |
+| `pagelayout/template` | Structural validation, isolated CSS, checked preferences, declaration preflight, contribution selection, Go-loader lifecycle, snapshot/default/runtime resolution and value diagnostics; declarative equivalence/isolation/lifetime proofs. | Add representative measurements. |
 | `pagelayout/template/dsl` | Standard-library tokenizer, flat parser, owned statements, source spans, structured errors and limits. | Reuse `Parse`, `Limits.Normalize` and `ValidFrameID`; keep HTML, binding and solver concerns outside the package. |
 | `pagelayout/pgtmpl` | `load`, `serve` and `find` delegate to ordinary template loading; declarative-path tests cover command output/status, default SVG geometry, snapshot navigation and search fallback. | Preserve the startup snapshot and ordinary loading path. No new CLI flag or parser in the CLI is required. |
 | `arithm/boxeq` | `NewBox`, six edge/dimension accessors, one solver namespace and `Rebind`. | Reuse unchanged. Allocate every frame box before translating references. |
@@ -426,6 +427,27 @@ usage guides. Keep existing Go-loader examples useful as examples of that API.
 all three commands use the same validated catalog behavior as library clients.
 
 ## CA-06: pagination, isolation and lifetime proofs
+
+**Status:** complete. [Geometry and real-font proofs](../constraint_authoring_proof_test.go)
+compare ordinary declarative loading with explicit Go reference systems, including
+overrides, border/content geometry, rejection, malformed requests and cancellation.
+The two-main/notes and transitive fixtures use the pinned font adapter; fresh and
+reused preparation preserve selected rectangles, glyphs, source coverage, factual
+activation, component scores and span loss. Frozen pages paint after session
+closure and release execution/loading ownership.
+
+[Enumeration/search proofs](../constraint_authoring_search_test.go) run all eleven
+multi-channel fixtures against the independent scalar oracle, preserve reviewed
+work counts, compare beam widths 8/32/128 with exhaustive template-sequence search,
+and retain the unsupported-content guard. [Template proofs](../template/declaration_proof_test.go)
+check default-failure equivalence, independent sources/options/overrides, parsed
+allocation and raw-block-text collection, compiler-workspace exclusion and detached
+geometry lifetime. Private weak references and reachability checks cover both the
+snapshot boundary and the public loading path without API instrumentation.
+
+Run `go test . ./template -run '^TestCA06' -count=1`. The existing real-font and
+independent enumeration/search regressions remain applicable. No production
+sibling changes or pagination/profile changes are required.
 
 **Files:** focused additions to template integration/lifetime tests and root
 frame-constraint proofs; use the existing pinned-font test adapters.

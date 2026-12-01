@@ -4,6 +4,45 @@ These inputs accompany the
 [frame-constraints design](../../doc/FRAME-CONSTRAINTS.md) and the
 [template collections](../../template/testdata/constraints/README.md).
 
+## Declarative pagination collections
+
+[declarative-main-notes.html](declarative-main-notes.html) puts notes beside the
+first main receiver and above the full-width second receiver. Main widths are
+160px and 270px. Notes has 104px content width, 2px padding and a 1px border on
+each side. For an admitted occupied content height `h`, its border height and
+the shared edge are `h + 6`; the lower main height is `104 - h`. The default
+`h = 44` gives a shared edge of 50px on the 110px-high page.
+
+[declarative-transitive.html](declarative-transitive.html) has unequal main
+columns above notes above figures. The figures receiver comes first in HTML,
+before its owning notes receiver. Main owns a note which owns a caption in the
+real-font content. Only the two secondary receivers opt in to content-height
+sizing. For content heights `n` and `f`, figures starts at `110 - f`, notes at
+`109 - f - n`, and both main receivers end at notes' top. Notes has a 1px top
+border. Defaults `n = 36` and `f = 20` give main height 53px.
+
+Load either collection with ordinary `template.LoadFS`; the head data block is
+compiled automatically. The [equivalence checks](../../constraint_authoring_proof_test.go)
+also remove the block from a private copy and load explicit Go equations with
+the same CSS anchors. Comparisons include default and selected border/content
+rectangles, paint, invalid requests, size rejection and cancellation. The
+real-font cases check unequal-width continuation, source conservation, actual
+anchor coverage, split decoration edges, page/span loss and glyph output. They
+close preparation before painting and retain only frozen output for GC checks.
+
+The [declarative enumeration checks](../../constraint_authoring_search_test.go)
+reuse every case in `channels.json`, including unmarked secondary sizing, FIFO
+obstruction, zero-height owners and non-fit. They compare complete candidate
+sets with the scalar oracle and retain the same work counts. Search uses the
+independent exhaustive reference at beam widths 8, 32 and 128. These tests do
+not expand the admitted dynamic content profile.
+
+```sh
+go test . ./template -run '^TestCA06' -count=1
+```
+
+## Content inputs
+
 Load the content files with `content.Load` and inspect ownership with
 `pagelayout.Plan`:
 

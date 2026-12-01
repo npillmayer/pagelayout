@@ -86,6 +86,7 @@ go test ./template -run '^TestCA00' -count=1
 go test ./template -run '^TestCA02' -count=1
 go test ./template -run '^TestCA03' -count=1
 go test ./template -run '^TestCA04' -count=1
+go test ./template -run '^TestCA06' -count=1
 ```
 
 The checks validate manifests, byte spans, HTML source paths and referenced files.
@@ -110,3 +111,12 @@ reader/file APIs, including options, source locations, close errors and immutabl
 publication. The standalone parser executes the
 [DSL fixtures](../../dsl/testdata/README.md) in its own package tests. Do not
 regenerate expectations from production output.
+
+The isolation/lifetime checks retain catalogs across distinct source documents,
+stylesheets, parser budgets and failed reloads, then interleave independent
+height queries. They watch parsed slices, block-text storage, DOM/source objects
+and construction solvers at private loading boundaries. Published catalogs retain
+a private cloned equation system instead of loading workspace; detached geometry
+releases that base as well.
+The [pagination fixtures](../../../testdata/frame-constraints/README.md#declarative-pagination-collections)
+add real-font, border/content-geometry, transitive activation and search comparisons.

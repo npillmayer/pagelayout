@@ -1,0 +1,21 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+.page { width:270px; height:110px; }
+.frame { position:fixed; }
+#figures { left:0; top:90px; width:270px; height:20px; min-height:8px; max-height:40px; flow-from:figures; }
+#main1 { left:0; top:0; width:100px; height:53px; flow-from:main; }
+#main2 { left:110px; top:0; width:160px; height:53px; flow-from:main; }
+#notes { left:0; top:53px; width:270px; height:36px; border-top:1px solid #9a3412;
+         min-height:8px; max-height:65px; flow-from:notes; }
+</style><script type="application/x-pagelayout-constraints" data-template="dynamic">
+main1.bottom = main2.bottom = notes.top
+notes.bottom = figures.top
+</script></head><body>
+<template id="dynamic" data-type="page"><div class="page">
+  <!-- The transitive target receiver precedes its owner in source order. -->
+  <div id="figures" class="frame" data-frame-sizing="content-height"></div>
+  <div id="main1" class="frame"></div>
+  <div id="main2" class="frame"></div>
+  <div id="notes" class="frame" data-frame-sizing="content-height"></div>
+</div></template>
+</body></html>
