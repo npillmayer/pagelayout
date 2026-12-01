@@ -1,0 +1,1359 @@
+{
+  "binding_frames": ["frameA", "frameB", "main1", "main2", "Main2", "notes", "page"],
+  "cases": [
+    {
+      "id": "chain-no-final-newline",
+      "source": "main1.bottom = notes.bottom = main2.top",
+      "parse": "success",
+      "equalities": 2,
+      "statements": [
+        {
+          "sums": [
+            [
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "main1.bottom",
+                "value": "main1.bottom",
+                "span": {"bytes": [0, 12], "line": 1, "column": 1}
+              }
+            ],
+            [
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "notes.bottom",
+                "value": "notes.bottom",
+                "span": {"bytes": [15, 27], "line": 1, "column": 16}
+              }
+            ],
+            [
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "main2.top",
+                "value": "main2.top",
+                "span": {"bytes": [30, 39], "line": 1, "column": 31}
+              }
+            ]
+          ]
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "scaled-sums",
+      "source": "frameA.top = 2 * notes.height + main1.bottom * .5 - 1e-2mm\n",
+      "parse": "success",
+      "equalities": 1,
+      "statements": [
+        {
+          "sums": [
+            [
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "frameA.top",
+                "value": "frameA.top",
+                "span": {"bytes": [0, 10], "line": 1, "column": 1}
+              }
+            ],
+            [
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "2 * notes.height",
+                "value": "notes.height",
+                "span": {"bytes": [13, 29], "line": 1, "column": 14},
+                "coefficient": "2",
+                "coefficient_side": "left"
+              },
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "main1.bottom * .5",
+                "value": "main1.bottom",
+                "span": {"bytes": [32, 49], "line": 1, "column": 33},
+                "coefficient": ".5",
+                "coefficient_side": "right"
+              },
+              {
+                "op": "-",
+                "kind": "length",
+                "text": "1e-2mm",
+                "value": "1e-2mm",
+                "span": {"bytes": [52, 58], "line": 1, "column": 53}
+              }
+            ]
+          ]
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "negative-binary",
+      "source": "frameA.top = 0px - @page.height + @page.bottom\n",
+      "parse": "success",
+      "equalities": 1,
+      "statements": [
+        {
+          "sums": [
+            [
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "frameA.top",
+                "value": "frameA.top",
+                "span": {"bytes": [0, 10], "line": 1, "column": 1}
+              }
+            ],
+            [
+              {
+                "op": "+",
+                "kind": "length",
+                "text": "0px",
+                "value": "0px",
+                "span": {"bytes": [13, 16], "line": 1, "column": 14}
+              },
+              {
+                "op": "-",
+                "kind": "quantity",
+                "text": "@page.height",
+                "value": "@page.height",
+                "span": {"bytes": [19, 31], "line": 1, "column": 20}
+              },
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "@page.bottom",
+                "value": "@page.bottom",
+                "span": {"bytes": [34, 46], "line": 1, "column": 35}
+              }
+            ]
+          ]
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "zero-spellings",
+      "source": "frameA.top = 0 + .0 - 0e-999\n",
+      "parse": "success",
+      "equalities": 1,
+      "statements": [
+        {
+          "sums": [
+            [
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "frameA.top",
+                "value": "frameA.top",
+                "span": {"bytes": [0, 10], "line": 1, "column": 1}
+              }
+            ],
+            [
+              {
+                "op": "+",
+                "kind": "zero",
+                "text": "0",
+                "value": "0",
+                "span": {"bytes": [13, 14], "line": 1, "column": 14}
+              },
+              {
+                "op": "+",
+                "kind": "zero",
+                "text": ".0",
+                "value": ".0",
+                "span": {"bytes": [17, 19], "line": 1, "column": 18}
+              },
+              {
+                "op": "-",
+                "kind": "zero",
+                "text": "0e-999",
+                "value": "0e-999",
+                "span": {"bytes": [22, 28], "line": 1, "column": 23}
+              }
+            ]
+          ]
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "comments-and-tabs",
+      "source": "# Höhe\n\tMain2.top = main1.bottom # café\n\n",
+      "parse": "success",
+      "equalities": 1,
+      "statements": [
+        {
+          "sums": [
+            [
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "Main2.top",
+                "value": "Main2.top",
+                "span": {"bytes": [9, 18], "line": 2, "column": 2}
+              }
+            ],
+            [
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "main1.bottom",
+                "value": "main1.bottom",
+                "span": {"bytes": [21, 33], "line": 2, "column": 14}
+              }
+            ]
+          ]
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "lf",
+      "source": "frameA.top = 10px\nframeA.bottom = 200px\n",
+      "parse": "success",
+      "equalities": 2,
+      "statements": [
+        {
+          "sums": [
+            [
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "frameA.top",
+                "value": "frameA.top",
+                "span": {"bytes": [0, 10], "line": 1, "column": 1}
+              }
+            ],
+            [
+              {
+                "op": "+",
+                "kind": "length",
+                "text": "10px",
+                "value": "10px",
+                "span": {"bytes": [13, 17], "line": 1, "column": 14}
+              }
+            ]
+          ]
+        },
+        {
+          "sums": [
+            [
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "frameA.bottom",
+                "value": "frameA.bottom",
+                "span": {"bytes": [18, 31], "line": 2, "column": 1}
+              }
+            ],
+            [
+              {
+                "op": "+",
+                "kind": "length",
+                "text": "200px",
+                "value": "200px",
+                "span": {"bytes": [34, 39], "line": 2, "column": 17}
+              }
+            ]
+          ]
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "crlf",
+      "source": "frameA.top = 10px\r\nframeA.bottom = 200px\r\n",
+      "parse": "success",
+      "equalities": 2,
+      "statements": [
+        {
+          "sums": [
+            [
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "frameA.top",
+                "value": "frameA.top",
+                "span": {"bytes": [0, 10], "line": 1, "column": 1}
+              }
+            ],
+            [
+              {
+                "op": "+",
+                "kind": "length",
+                "text": "10px",
+                "value": "10px",
+                "span": {"bytes": [13, 17], "line": 1, "column": 14}
+              }
+            ]
+          ]
+        },
+        {
+          "sums": [
+            [
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "frameA.bottom",
+                "value": "frameA.bottom",
+                "span": {"bytes": [19, 32], "line": 2, "column": 1}
+              }
+            ],
+            [
+              {
+                "op": "+",
+                "kind": "length",
+                "text": "200px",
+                "value": "200px",
+                "span": {"bytes": [35, 40], "line": 2, "column": 17}
+              }
+            ]
+          ]
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "cr",
+      "source": "frameA.top = 10px\rframeA.bottom = 200px\r",
+      "parse": "success",
+      "equalities": 2,
+      "statements": [
+        {
+          "sums": [
+            [
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "frameA.top",
+                "value": "frameA.top",
+                "span": {"bytes": [0, 10], "line": 1, "column": 1}
+              }
+            ],
+            [
+              {
+                "op": "+",
+                "kind": "length",
+                "text": "10px",
+                "value": "10px",
+                "span": {"bytes": [13, 17], "line": 1, "column": 14}
+              }
+            ]
+          ]
+        },
+        {
+          "sums": [
+            [
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "frameA.bottom",
+                "value": "frameA.bottom",
+                "span": {"bytes": [18, 31], "line": 2, "column": 1}
+              }
+            ],
+            [
+              {
+                "op": "+",
+                "kind": "length",
+                "text": "200px",
+                "value": "200px",
+                "span": {"bytes": [34, 39], "line": 2, "column": 17}
+              }
+            ]
+          ]
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "absolute-units",
+      "source": "frameA.height = 1px + 2PT + 3pc + 4in + 5cm + 6mm + 7Q\n",
+      "parse": "success",
+      "equalities": 1,
+      "statements": [
+        {
+          "sums": [
+            [
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "frameA.height",
+                "value": "frameA.height",
+                "span": {"bytes": [0, 13], "line": 1, "column": 1}
+              }
+            ],
+            [
+              {
+                "op": "+",
+                "kind": "length",
+                "text": "1px",
+                "value": "1px",
+                "span": {"bytes": [16, 19], "line": 1, "column": 17}
+              },
+              {
+                "op": "+",
+                "kind": "length",
+                "text": "2PT",
+                "value": "2PT",
+                "span": {"bytes": [22, 25], "line": 1, "column": 23}
+              },
+              {
+                "op": "+",
+                "kind": "length",
+                "text": "3pc",
+                "value": "3pc",
+                "span": {"bytes": [28, 31], "line": 1, "column": 29}
+              },
+              {
+                "op": "+",
+                "kind": "length",
+                "text": "4in",
+                "value": "4in",
+                "span": {"bytes": [34, 37], "line": 1, "column": 35}
+              },
+              {
+                "op": "+",
+                "kind": "length",
+                "text": "5cm",
+                "value": "5cm",
+                "span": {"bytes": [40, 43], "line": 1, "column": 41}
+              },
+              {
+                "op": "+",
+                "kind": "length",
+                "text": "6mm",
+                "value": "6mm",
+                "span": {"bytes": [46, 49], "line": 1, "column": 47}
+              },
+              {
+                "op": "+",
+                "kind": "length",
+                "text": "7Q",
+                "value": "7Q",
+                "span": {"bytes": [52, 54], "line": 1, "column": 53}
+              }
+            ]
+          ]
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "page-constants",
+      "source": "page.height = @page.left + @page.right + @page.top + @page.bottom + @page.width + @page.height\n",
+      "parse": "success",
+      "equalities": 1,
+      "statements": [
+        {
+          "sums": [
+            [
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "page.height",
+                "value": "page.height",
+                "span": {"bytes": [0, 11], "line": 1, "column": 1}
+              }
+            ],
+            [
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "@page.left",
+                "value": "@page.left",
+                "span": {"bytes": [14, 24], "line": 1, "column": 15}
+              },
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "@page.right",
+                "value": "@page.right",
+                "span": {"bytes": [27, 38], "line": 1, "column": 28}
+              },
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "@page.top",
+                "value": "@page.top",
+                "span": {"bytes": [41, 50], "line": 1, "column": 42}
+              },
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "@page.bottom",
+                "value": "@page.bottom",
+                "span": {"bytes": [53, 65], "line": 1, "column": 54}
+              },
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "@page.width",
+                "value": "@page.width",
+                "span": {"bytes": [68, 79], "line": 1, "column": 69}
+              },
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "@page.height",
+                "value": "@page.height",
+                "span": {"bytes": [82, 94], "line": 1, "column": 83}
+              }
+            ]
+          ]
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "scaled-page-constant",
+      "source": "frameA.top = @page.height * 2.5E-1",
+      "parse": "success",
+      "equalities": 1,
+      "statements": [
+        {
+          "sums": [
+            [
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "frameA.top",
+                "value": "frameA.top",
+                "span": {"bytes": [0, 10], "line": 1, "column": 1}
+              }
+            ],
+            [
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "@page.height * 2.5E-1",
+                "value": "@page.height",
+                "span": {"bytes": [13, 34], "line": 1, "column": 14},
+                "coefficient": "2.5E-1",
+                "coefficient_side": "right"
+              }
+            ]
+          ]
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "unknown-frame",
+      "source": "absent.top = 10px\n",
+      "parse": "success",
+      "equalities": 1,
+      "statements": [
+        {
+          "sums": [
+            [
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "absent.top",
+                "value": "absent.top",
+                "span": {"bytes": [0, 10], "line": 1, "column": 1}
+              }
+            ],
+            [
+              {
+                "op": "+",
+                "kind": "length",
+                "text": "10px",
+                "value": "10px",
+                "span": {"bytes": [13, 17], "line": 1, "column": 14}
+              }
+            ]
+          ]
+        }
+      ],
+      "diagnostics": [
+        {
+          "phase": "binding",
+          "code": "constraints.dsl.reference",
+          "text": "absent.top",
+          "span": {"bytes": [0, 10], "line": 1, "column": 1},
+          "reason": "No frame named absent in the binding fixture."
+        }
+      ]
+    },
+    {
+      "id": "case-sensitive-frame",
+      "source": "FrameA.top = 10px\n",
+      "parse": "success",
+      "equalities": 1,
+      "statements": [
+        {
+          "sums": [
+            [
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "FrameA.top",
+                "value": "FrameA.top",
+                "span": {"bytes": [0, 10], "line": 1, "column": 1}
+              }
+            ],
+            [
+              {
+                "op": "+",
+                "kind": "length",
+                "text": "10px",
+                "value": "10px",
+                "span": {"bytes": [13, 17], "line": 1, "column": 14}
+              }
+            ]
+          ]
+        }
+      ],
+      "diagnostics": [
+        {
+          "phase": "binding",
+          "code": "constraints.dsl.reference",
+          "text": "FrameA.top",
+          "span": {"bytes": [0, 10], "line": 1, "column": 1},
+          "reason": "Frame IDs are case-sensitive; frameA exists."
+        }
+      ]
+    },
+    {
+      "id": "horizontal-frame",
+      "source": "frameA.left = 10px\n",
+      "parse": "success",
+      "equalities": 1,
+      "statements": [
+        {
+          "sums": [
+            [
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "frameA.left",
+                "value": "frameA.left",
+                "span": {"bytes": [0, 11], "line": 1, "column": 1}
+              }
+            ],
+            [
+              {
+                "op": "+",
+                "kind": "length",
+                "text": "10px",
+                "value": "10px",
+                "span": {"bytes": [14, 18], "line": 1, "column": 15}
+              }
+            ]
+          ]
+        }
+      ],
+      "diagnostics": [
+        {
+          "phase": "binding",
+          "code": "constraints.dsl.reference",
+          "text": "frameA.left",
+          "span": {"bytes": [0, 11], "line": 1, "column": 1},
+          "reason": "Horizontal frame references are excluded, even when fixed."
+        }
+      ]
+    },
+    {
+      "id": "unknown-property",
+      "source": "frameA.baseline = 10px\n",
+      "parse": "success",
+      "equalities": 1,
+      "statements": [
+        {
+          "sums": [
+            [
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "frameA.baseline",
+                "value": "frameA.baseline",
+                "span": {"bytes": [0, 15], "line": 1, "column": 1}
+              }
+            ],
+            [
+              {
+                "op": "+",
+                "kind": "length",
+                "text": "10px",
+                "value": "10px",
+                "span": {"bytes": [18, 22], "line": 1, "column": 19}
+              }
+            ]
+          ]
+        }
+      ],
+      "diagnostics": [
+        {
+          "phase": "binding",
+          "code": "constraints.dsl.reference",
+          "text": "frameA.baseline",
+          "span": {"bytes": [0, 15], "line": 1, "column": 1},
+          "reason": "Unknown frame property."
+        }
+      ]
+    },
+    {
+      "id": "property-case",
+      "source": "frameA.Top = 10px\n",
+      "parse": "success",
+      "equalities": 1,
+      "statements": [
+        {
+          "sums": [
+            [
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "frameA.Top",
+                "value": "frameA.Top",
+                "span": {"bytes": [0, 10], "line": 1, "column": 1}
+              }
+            ],
+            [
+              {
+                "op": "+",
+                "kind": "length",
+                "text": "10px",
+                "value": "10px",
+                "span": {"bytes": [13, 17], "line": 1, "column": 14}
+              }
+            ]
+          ]
+        }
+      ],
+      "diagnostics": [
+        {
+          "phase": "binding",
+          "code": "constraints.dsl.reference",
+          "text": "frameA.Top",
+          "span": {"bytes": [0, 10], "line": 1, "column": 1},
+          "reason": "Properties are lowercase."
+        }
+      ]
+    },
+    {
+      "id": "unknown-page-property",
+      "source": "@page.depth = 10px\n",
+      "parse": "success",
+      "equalities": 1,
+      "statements": [
+        {
+          "sums": [
+            [
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "@page.depth",
+                "value": "@page.depth",
+                "span": {"bytes": [0, 11], "line": 1, "column": 1}
+              }
+            ],
+            [
+              {
+                "op": "+",
+                "kind": "length",
+                "text": "10px",
+                "value": "10px",
+                "span": {"bytes": [14, 18], "line": 1, "column": 15}
+              }
+            ]
+          ]
+        }
+      ],
+      "diagnostics": [
+        {
+          "phase": "binding",
+          "code": "constraints.dsl.reference",
+          "text": "@page.depth",
+          "span": {"bytes": [0, 11], "line": 1, "column": 1},
+          "reason": "Unknown page constant."
+        }
+      ]
+    },
+    {
+      "id": "unsupported-bp",
+      "source": "frameA.top = 1bp",
+      "parse": "success",
+      "equalities": 1,
+      "statements": [
+        {
+          "sums": [
+            [
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "frameA.top",
+                "value": "frameA.top",
+                "span": {"bytes": [0, 10], "line": 1, "column": 1}
+              }
+            ],
+            [
+              {
+                "op": "+",
+                "kind": "length",
+                "text": "1bp",
+                "value": "1bp",
+                "span": {"bytes": [13, 16], "line": 1, "column": 14}
+              }
+            ]
+          ]
+        }
+      ],
+      "diagnostics": [
+        {
+          "phase": "binding",
+          "code": "constraints.dsl.dimension",
+          "text": "1bp",
+          "span": {"bytes": [13, 16], "line": 1, "column": 14},
+          "reason": "Unit is outside the seven absolute-unit allowlist."
+        }
+      ]
+    },
+    {
+      "id": "unsupported-sp",
+      "source": "frameA.top = 1sp",
+      "parse": "success",
+      "equalities": 1,
+      "statements": [
+        {
+          "sums": [
+            [
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "frameA.top",
+                "value": "frameA.top",
+                "span": {"bytes": [0, 10], "line": 1, "column": 1}
+              }
+            ],
+            [
+              {
+                "op": "+",
+                "kind": "length",
+                "text": "1sp",
+                "value": "1sp",
+                "span": {"bytes": [13, 16], "line": 1, "column": 14}
+              }
+            ]
+          ]
+        }
+      ],
+      "diagnostics": [
+        {
+          "phase": "binding",
+          "code": "constraints.dsl.dimension",
+          "text": "1sp",
+          "span": {"bytes": [13, 16], "line": 1, "column": 14},
+          "reason": "Unit is outside the seven absolute-unit allowlist."
+        }
+      ]
+    },
+    {
+      "id": "relative-unit",
+      "source": "frameA.top = 1em",
+      "parse": "success",
+      "equalities": 1,
+      "statements": [
+        {
+          "sums": [
+            [
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "frameA.top",
+                "value": "frameA.top",
+                "span": {"bytes": [0, 10], "line": 1, "column": 1}
+              }
+            ],
+            [
+              {
+                "op": "+",
+                "kind": "length",
+                "text": "1em",
+                "value": "1em",
+                "span": {"bytes": [13, 16], "line": 1, "column": 14}
+              }
+            ]
+          ]
+        }
+      ],
+      "diagnostics": [
+        {
+          "phase": "binding",
+          "code": "constraints.dsl.dimension",
+          "text": "1em",
+          "span": {"bytes": [13, 16], "line": 1, "column": 14},
+          "reason": "Unit is outside the seven absolute-unit allowlist."
+        }
+      ]
+    },
+    {
+      "id": "coefficient-overflow",
+      "source": "frameA.height = 1e999 * notes.height",
+      "parse": "success",
+      "equalities": 1,
+      "statements": [
+        {
+          "sums": [
+            [
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "frameA.height",
+                "value": "frameA.height",
+                "span": {"bytes": [0, 13], "line": 1, "column": 1}
+              }
+            ],
+            [
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "1e999 * notes.height",
+                "value": "notes.height",
+                "span": {"bytes": [16, 36], "line": 1, "column": 17},
+                "coefficient": "1e999",
+                "coefficient_side": "left"
+              }
+            ]
+          ]
+        }
+      ],
+      "diagnostics": [
+        {
+          "phase": "binding",
+          "code": "constraints.numeric",
+          "text": "1e999",
+          "span": {"bytes": [16, 21], "line": 1, "column": 17},
+          "reason": "A coefficient must be finite."
+        }
+      ]
+    },
+    {
+      "id": "length-range",
+      "source": "frameA.height = 1e999px",
+      "parse": "success",
+      "equalities": 1,
+      "statements": [
+        {
+          "sums": [
+            [
+              {
+                "op": "+",
+                "kind": "quantity",
+                "text": "frameA.height",
+                "value": "frameA.height",
+                "span": {"bytes": [0, 13], "line": 1, "column": 1}
+              }
+            ],
+            [
+              {
+                "op": "+",
+                "kind": "length",
+                "text": "1e999px",
+                "value": "1e999px",
+                "span": {"bytes": [16, 23], "line": 1, "column": 17}
+              }
+            ]
+          ]
+        }
+      ],
+      "diagnostics": [
+        {
+          "phase": "binding",
+          "code": "constraints.dsl.dimension",
+          "text": "1e999px",
+          "span": {"bytes": [16, 23], "line": 1, "column": 17},
+          "reason": "Checked absolute-length conversion fails; preserve its cause."
+        }
+      ]
+    },
+    {
+      "id": "parentheses_err",
+      "source": "frameA.top = (10px)",
+      "parse": "error",
+      "equalities": 0,
+      "statements": [],
+      "diagnostics": [
+        {
+          "phase": "parsing",
+          "code": "constraints.dsl.syntax",
+          "text": "(",
+          "span": {"bytes": [13, 14], "line": 1, "column": 14},
+          "reason": "No parentheses."
+        }
+      ]
+    },
+    {
+      "id": "unary-minus_err",
+      "source": "frameA.top = -10px",
+      "parse": "error",
+      "equalities": 0,
+      "statements": [],
+      "diagnostics": [
+        {
+          "phase": "parsing",
+          "code": "constraints.dsl.syntax",
+          "text": "-",
+          "span": {"bytes": [13, 14], "line": 1, "column": 14},
+          "reason": "No unary minus."
+        }
+      ]
+    },
+    {
+      "id": "unary-plus_err",
+      "source": "frameA.top = +10px",
+      "parse": "error",
+      "equalities": 0,
+      "statements": [],
+      "diagnostics": [
+        {
+          "phase": "parsing",
+          "code": "constraints.dsl.syntax",
+          "text": "+",
+          "span": {"bytes": [13, 14], "line": 1, "column": 14},
+          "reason": "No unary plus."
+        }
+      ]
+    },
+    {
+      "id": "division_err",
+      "source": "frameA.height = notes.height / 2",
+      "parse": "error",
+      "equalities": 0,
+      "statements": [],
+      "diagnostics": [
+        {
+          "phase": "parsing",
+          "code": "constraints.dsl.syntax",
+          "text": "/",
+          "span": {"bytes": [29, 30], "line": 1, "column": 30},
+          "reason": "No division."
+        }
+      ]
+    },
+    {
+      "id": "quantity-product_err",
+      "source": "frameA.height = notes.height * frameB.height",
+      "parse": "error",
+      "equalities": 0,
+      "statements": [],
+      "diagnostics": [
+        {
+          "phase": "parsing",
+          "code": "constraints.dsl.syntax",
+          "text": "frameB.height",
+          "span": {"bytes": [31, 44], "line": 1, "column": 32},
+          "reason": "A quantity cannot be a coefficient."
+        }
+      ]
+    },
+    {
+      "id": "literal-product_err",
+      "source": "frameA.top = 2 * 10px",
+      "parse": "error",
+      "equalities": 0,
+      "statements": [],
+      "diagnostics": [
+        {
+          "phase": "parsing",
+          "code": "constraints.dsl.syntax",
+          "text": "10px",
+          "span": {"bytes": [17, 21], "line": 1, "column": 18},
+          "reason": "Only quantities can be scaled."
+        }
+      ]
+    },
+    {
+      "id": "chained-product_err",
+      "source": "frameA.height = 2 * notes.height * 3",
+      "parse": "error",
+      "equalities": 0,
+      "statements": [],
+      "diagnostics": [
+        {
+          "phase": "parsing",
+          "code": "constraints.dsl.syntax",
+          "text": "*",
+          "span": {"bytes": [33, 34], "line": 1, "column": 34},
+          "reason": "No chained multiplication."
+        }
+      ]
+    },
+    {
+      "id": "implicit-product_err",
+      "source": "frameA.height = 2 notes.height",
+      "parse": "error",
+      "equalities": 0,
+      "statements": [],
+      "diagnostics": [
+        {
+          "phase": "parsing",
+          "code": "constraints.dsl.syntax",
+          "text": "2",
+          "span": {"bytes": [16, 17], "line": 1, "column": 17},
+          "reason": "Scaling needs an explicit star."
+        }
+      ]
+    },
+    {
+      "id": "nonzero-unitless_err",
+      "source": "frameA.top = 10",
+      "parse": "error",
+      "equalities": 0,
+      "statements": [],
+      "diagnostics": [
+        {
+          "phase": "parsing",
+          "code": "constraints.dsl.syntax",
+          "text": "10",
+          "span": {"bytes": [13, 15], "line": 1, "column": 14},
+          "reason": "A standalone nonzero number is not a length."
+        }
+      ]
+    },
+    {
+      "id": "underflow-is-not-zero_err",
+      "source": "frameA.top = 1e-999",
+      "parse": "error",
+      "equalities": 0,
+      "statements": [],
+      "diagnostics": [
+        {
+          "phase": "parsing",
+          "code": "constraints.dsl.syntax",
+          "text": "1e-999",
+          "span": {"bytes": [13, 19], "line": 1, "column": 14},
+          "reason": "Source spelling is nonzero regardless of floating-point underflow."
+        }
+      ]
+    },
+    {
+      "id": "decimal-dot_err",
+      "source": "frameA.top = 1.px",
+      "parse": "error",
+      "equalities": 0,
+      "statements": [],
+      "diagnostics": [
+        {
+          "phase": "parsing",
+          "code": "constraints.dsl.syntax",
+          "text": "1.",
+          "span": {"bytes": [13, 15], "line": 1, "column": 14},
+          "reason": "A decimal point requires following digits."
+        }
+      ]
+    },
+    {
+      "id": "unit-whitespace_err",
+      "source": "frameA.top = 10 px",
+      "parse": "error",
+      "equalities": 0,
+      "statements": [],
+      "diagnostics": [
+        {
+          "phase": "parsing",
+          "code": "constraints.dsl.syntax",
+          "text": "10",
+          "span": {"bytes": [13, 15], "line": 1, "column": 14},
+          "reason": "Number and unit must be adjacent."
+        }
+      ]
+    },
+    {
+      "id": "semicolon_err",
+      "source": "frameA.top = 10px;",
+      "parse": "error",
+      "equalities": 0,
+      "statements": [],
+      "diagnostics": [
+        {
+          "phase": "parsing",
+          "code": "constraints.dsl.syntax",
+          "text": ";",
+          "span": {"bytes": [17, 18], "line": 1, "column": 18},
+          "reason": "One physical line, no semicolon terminators."
+        }
+      ]
+    },
+    {
+      "id": "line-continuation_err",
+      "source": "frameA.top = 10px \\\n+ 1px",
+      "parse": "error",
+      "equalities": 0,
+      "statements": [],
+      "diagnostics": [
+        {
+          "phase": "parsing",
+          "code": "constraints.dsl.syntax",
+          "text": "\\",
+          "span": {"bytes": [18, 19], "line": 1, "column": 19},
+          "reason": "No escaped line continuation."
+        },
+        {
+          "phase": "parsing",
+          "code": "constraints.dsl.syntax",
+          "text": "+",
+          "span": {"bytes": [20, 21], "line": 2, "column": 1},
+          "reason": "Recovery starts a new statement; this plus would be unary."
+        }
+      ]
+    },
+    {
+      "id": "invalid-id_err",
+      "source": "frame_1.top = 10px",
+      "parse": "error",
+      "equalities": 0,
+      "statements": [],
+      "diagnostics": [
+        {
+          "phase": "parsing",
+          "code": "constraints.dsl.syntax",
+          "text": "_",
+          "span": {"bytes": [5, 6], "line": 1, "column": 6},
+          "reason": "IDs have only letters followed by optional digits."
+        }
+      ]
+    },
+    {
+      "id": "interleaved-id_err",
+      "source": "frame1a.top = 10px",
+      "parse": "error",
+      "equalities": 0,
+      "statements": [],
+      "diagnostics": [
+        {
+          "phase": "parsing",
+          "code": "constraints.dsl.syntax",
+          "text": "frame1a",
+          "span": {"bytes": [0, 7], "line": 1, "column": 1},
+          "reason": "Letters cannot follow digits."
+        }
+      ]
+    },
+    {
+      "id": "percent_err",
+      "source": "frameA.top = 10%",
+      "parse": "error",
+      "equalities": 0,
+      "statements": [],
+      "diagnostics": [
+        {
+          "phase": "parsing",
+          "code": "constraints.dsl.syntax",
+          "text": "10%",
+          "span": {"bytes": [13, 16], "line": 1, "column": 14},
+          "reason": "Percentages are not absolute lengths."
+        }
+      ]
+    },
+    {
+      "id": "not-a-number_err",
+      "source": "frameA.top = NaN",
+      "parse": "error",
+      "equalities": 0,
+      "statements": [],
+      "diagnostics": [
+        {
+          "phase": "parsing",
+          "code": "constraints.dsl.syntax",
+          "text": "NaN",
+          "span": {"bytes": [13, 16], "line": 1, "column": 14},
+          "reason": "NaN is not a numeric literal or qualified quantity."
+        }
+      ]
+    },
+    {
+      "id": "trailing-input_err",
+      "source": "frameA.top = 10px 20px",
+      "parse": "error",
+      "equalities": 0,
+      "statements": [],
+      "diagnostics": [
+        {
+          "phase": "parsing",
+          "code": "constraints.dsl.syntax",
+          "text": "20px",
+          "span": {"bytes": [18, 22], "line": 1, "column": 19},
+          "reason": "The complete line must be consumed."
+        }
+      ]
+    },
+    {
+      "id": "unfinished-eof_err",
+      "source": "frameA.top =",
+      "parse": "error",
+      "equalities": 0,
+      "statements": [],
+      "diagnostics": [
+        {
+          "phase": "parsing",
+          "code": "constraints.dsl.syntax",
+          "text": "",
+          "span": {"bytes": [12, 12], "line": 1, "column": 13},
+          "reason": "EOF cannot complete an unfinished equality."
+        }
+      ]
+    },
+    {
+      "id": "empty_err",
+      "source": "",
+      "parse": "error",
+      "equalities": 0,
+      "statements": [],
+      "diagnostics": [
+        {
+          "phase": "parsing",
+          "code": "constraints.dsl.syntax",
+          "text": "",
+          "span": {"bytes": [0, 0], "line": 1, "column": 1},
+          "reason": "No equations."
+        }
+      ]
+    },
+    {
+      "id": "comments-only_err",
+      "source": "# no equations\n",
+      "parse": "error",
+      "equalities": 0,
+      "statements": [],
+      "diagnostics": [
+        {
+          "phase": "parsing",
+          "code": "constraints.dsl.syntax",
+          "text": "",
+          "span": {"bytes": [15, 15], "line": 2, "column": 1},
+          "reason": "No equations."
+        }
+      ]
+    },
+    {
+      "id": "recovery_err",
+      "source": "# Höhe\r\nframeA.top = -1px ;\r\nframeA.bottom = (20px)\r\nframeA.height = 30px",
+      "parse": "error",
+      "equalities": 0,
+      "statements": [],
+      "diagnostics": [
+        {
+          "phase": "parsing",
+          "code": "constraints.dsl.syntax",
+          "text": "-",
+          "span": {"bytes": [22, 23], "line": 2, "column": 14},
+          "reason": "One diagnostic for this line; skip the later semicolon."
+        },
+        {
+          "phase": "parsing",
+          "code": "constraints.dsl.syntax",
+          "text": "(",
+          "span": {"bytes": [46, 47], "line": 3, "column": 17},
+          "reason": "Recover at the next newline; discard the successful last line too."
+        }
+      ]
+    }
+  ]
+}

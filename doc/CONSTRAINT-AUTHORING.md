@@ -1,55 +1,121 @@
 # Authoring frame constraints in HTML
 
-Template designers declare frame relationships in an embedded, non-executable
-data block containing a small linear-equation language. The collection remains
-an HTML document; CSS supplies preferred geometry, bounds and appearance, while
-the equations describe relationships between frames.
+Template designers start with a complete HTML/CSS frame arrangement and declare
+exceptions to its fixed vertical geometry in an embedded, non-executable data
+block. Unmentioned edges retain their resolved CSS positions. The equations
+replace those defaults only for the edges they mention.
 
 **Status:** the authoring, parsing and integration contracts below are adopted.
 Declarative constraint loading and the new validation rules are not implemented.
-The current loader accepts equations through a Go `ConstraintLoader` and rejects
-script elements in collections. Examples below show the adopted authoring
-format. Numerical work-limit values remain working hypotheses; their
-configuration and failure behavior are settled.
+Contract fixtures and independent reference checks are available for
+[DSL inputs](../template/dsl/testdata/README.md) and
+[HTML collections](../template/testdata/constraint-authoring/README.md).
+The current loader accepts complete equation systems through a Go
+`ConstraintLoader` and rejects script elements in collections. Numerical
+work-limit values remain working hypotheses; their configuration and failure
+behavior are settled.
 
 [CONSTRAINT-AUTHORING-PLAN.md](CONSTRAINT-AUTHORING-PLAN.md) defines the staged
 implementation, sibling API boundaries and required validation.
 
 The [frame-constraints design](FRAME-CONSTRAINTS.md) defines the implemented
 geometry, ownership and pagination contracts. This extension supplies an authoring
-front end to those contracts; it does not broaden the dynamic pagination profile.
+front end to those contracts; it does not broaden the dynamic pagination profile
+or add implicit CSS anchors to programmatic Go-loader systems.
 
 ## Adopted design
 
-- Store equations inline in a typed HTML data block, not in HTML comments or a
-  separate required file. The block is associated with one page template.
-- Use a small declarative language for linear equalities between frame geometry
-  expressions. Authors can combine relationships without choosing from a finite
-  catalog of layouts such as stacks or columns.
-- Write one constraint per physical line. A newline ends the constraint; the end
-  of the data block also ends its final constraint. There are no semicolons or
-  line continuations.
-- Refer to frames by exact, case-sensitive, template-local HTML IDs matching
-  `^[A-Za-z]+[0-9]*$`. Flow names identify channels and may belong to several
-  frames; they are not unique equation references. Quoted frame identifiers and
-  identifier escaping are unnecessary and are not part of the language.
-- Use border-box geometry for frame edges and dimensions, consistent with the
-  existing solver adapter. Bounds and selected occupied heights retain their
-  existing receiving-content-box meanings.
-- Keep ordinary CSS preferences, bounds and paint, and retain the explicit
-  `data-frame-sizing="content-height"` opt-in on each adjustable secondary frame.
-- Compile equations during loading into the existing solver representation.
-  Content selection, activation, deferral and page loss remain paginator concerns.
-- Keep syntax parsing in `template/dsl`, independent of the parent package.
-  `template` owns HTML association, semantic binding, unit conversion and solver
-  integration.
-- Use a handwritten recursive descent parser and a small dedicated tokenizer.
-  The parser package uses only the Go standard library; it adds no dependency on
-  `gorgo/lr` or another parser framework.
+- CSS defines the complete initial border rectangles, bounds and appearance.
+  A declarative block lists exceptions to fixed vertical edge positions.
+- All horizontal border coordinates stay fixed to resolved CSS geometry. Frame
+  references in the DSL are limited to `top`, `bottom` and `height`.
+- Mentioning a frame's `top` releases its CSS top anchor; mentioning `bottom`
+  releases its bottom anchor; mentioning `height` releases both. Collect
+  mentions from the whole block before generating any CSS anchors.
+- Unmentioned vertical edges remain fixed. Do not separately pin CSS heights,
+  infer further exceptions from solved values, or restore a released CSS
+  position when the equations are incomplete.
+- Equations are simultaneous relationships. References on either side count
+  equally. An equation to a constant replaces the mentioned edge's CSS default
+  and fixes its value through the authored equation.
+- Retain the explicit `data-frame-sizing="content-height"` opt-in per secondary
+  frame. It supplies a height requirement; it does not release edges by itself.
+- Write one constraint per physical line, terminated by a newline or the end of
+  the data block. Keep `#` comments, restricted frame IDs and explicit units.
+- Use flat sums of length terms and literal-scaled quantities. There are no
+  parentheses, unary operators, division, implicit multiplication or nested
+  expressions.
+- Keep a small iterative parser and tokenizer in `template/dsl`, using only the
+  Go standard library. The parent `template` package binds names, selects CSS
+  anchors, converts units, constructs equations and publishes catalogs.
+- Reuse the existing solver, default completion, runtime height resolution and
+  numeric checks. Content selection, activation, deferral and page loss remain
+  paginator concerns. No parser framework or `gorgo/lr` dependency is introduced.
 
-Semantic conveniences such as a stack declaration could later expand into
-equations. They are optional conveniences, not the limit of what a designer can
-express.
+## CSS defaults and explicit exceptions
+
+The compiler starts with the border rectangles already resolved from CSS by
+`layout.ResolveFixedGeometry`. A DSL edge is a coordinate in the page viewport.
+It is not the raw value of a CSS property such as the bottom inset.
+
+For a preferred border rectangle `(x, y, w, h)`, the potential fixed anchors are
+left `x`, right `x+w`, top `y` and bottom `y+h`. Horizontal anchors always apply.
+Vertical anchors apply only when the corresponding edge is absent from the
+block's exception set.
+
+| Syntactic frame reference | CSS anchors released |
+| --- | --- |
+| `frame.top` | Top only. |
+| `frame.bottom` | Bottom only. |
+| `frame.height` | Both top and bottom. |
+| No reference to the frame | None; its border rectangle stays fixed. |
+
+The exception set is the union of mentions across all statements and equality
+sides, before arithmetic cancellation or solver submission. A zero coefficient
+or a redundant equality does not erase a syntactic mention. Page constants
+never release a frame edge. Horizontal frame references are not accepted, even
+as read-only constants.
+
+Releasing an anchor means omitting its CSS equality, not guaranteeing that the
+edge will vary. For example, both of these fix the bottom at 220px regardless of
+its CSS preferred bottom:
+
+```text
+frameA.bottom = 220px
+220px = frameA.bottom
+```
+
+These are alternative spellings of the same relationship. They do not assert
+that the CSS bottom was already 220px. Another authored equation demanding a
+different value is inconsistent.
+
+No separate CSS-height equality is added: keeping top and height fixed would
+indirectly fix a bottom that the block explicitly released. The identity
+`height = bottom - top` remains part of the box representation.
+
+### Height and vertical position
+
+Mentioning `height` releases both vertical anchors without favoring the top.
+The author must supply enough relationships to locate the frame, directly or
+through other frames. For example:
+
+```text
+frameA.height = 100px
+frameA.top = @page.top + 10px
+```
+
+The first line alone leaves vertical translation undetermined. The second
+anchors it. Default completion must not silently recover the old CSS top.
+
+A content-height marker supplies the selected receiving-content height, including
+the existing minimum/empty-selection policy and frame-edge conversion. It does
+not change which CSS anchors are present. If both vertical edges remain pinned,
+a height requirement that conflicts with their implied height is rejected.
+
+After CSS anchors and authored relationships are installed, use the existing
+source-ordered preferred heights for marked frames to complete loading defaults.
+Unresolved positions after that completion are errors. Bounds and geometry
+checks do not select an arbitrary solution or create additional exceptions.
 
 ## HTML data block
 
@@ -97,38 +163,18 @@ enough to leave room for notes on the right. `main2` starts below both upper
 frames and uses the full width. Main and notes are flush at the top of the page's
 content area. There are no gaps, frame padding or borders in this example.
 
-The designer's relationships, with the original unitless numbers understood here
-as CSS pixels, are:
+CSS supplies the 200px-wide upper main frame, the adjacent 100px-wide notes
+frame, and the 300px-wide lower main frame. It also sets the upper frames' top
+to 10px and the lower main frame's bottom to 500px. The block contains only:
 
 ```text
-main1.top = notes.top = 10
-main1.left = main2.left = 0
-main1.bottom = main2.top
-main1.right = notes.left
-main2.bottom = 500
-notes.right = 300
-main1.bottom = notes.bottom
-
-preferred main1.bottom = 200
+main1.bottom = notes.bottom = main2.top
 ```
 
-The final line expresses a preference, not a hard equality or an adopted DSL
-keyword. Two horizontal specifications complete the arrangement:
-
-```text
-main2.right = 300px
-notes.width = 100px
-```
-
-The 100px notes width is an illustrative design choice. It fixes `notes.left`
-and `main1.right` at 200px. An explicit `main1.right = 200px` could instead fix
-that division. The right edge of `main2` needs its own relationship; sharing the
-left edge does not imply sharing the width.
-
-This leaves one intentional vertical freedom: the shared boundary
-`main1.bottom = notes.bottom = main2.top`. The selected notes height determines
-it. Both main widths are known before content fitting, as required by the current
-geometry contract.
+This releases exactly three vertical CSS anchors. The other vertical anchors
+and all horizontal coordinates remain fixed. The selected notes height
+determines the shared boundary; its CSS preferred height supplies the loading
+default. No horizontal equations or general preference operator are needed.
 
 ### Complete illustrative collection
 
@@ -161,14 +207,7 @@ by the loader.
   </style>
   <script type="application/x-pagelayout-constraints"
           data-template="article">
-    main1.top = notes.top = 10px
-    main1.left = main2.left = 0px
-    main1.bottom = main2.top
-    main1.right = notes.left
-    main2.bottom = 500px
-    main2.right = notes.right = 300px
-    main1.bottom = notes.bottom
-    notes.width = 100px
+    main1.bottom = notes.bottom = main2.top
   </script>
 </head>
 <body>
@@ -184,11 +223,15 @@ by the loader.
 </html>
 ```
 
-The CSS rectangles describe the preferred arrangement. They are not all added
-as hard equations. At loading time the marked notes frame has an unknown height,
-so its CSS preferred content height of 190px supplies the default. With zero
-frame edges and a top of 10px, this gives the desired boundary at 200px.
-The unmarked main frames acquire their heights from the equations.
+The block has one authored statement and two adjacent equalities. Its three
+frames contribute nine fixed CSS edge anchors: six horizontal and three
+vertical. The solver's internal rectangle-alignment equations are separate.
+
+At loading time, notes' bottom is released while its top stays at 10px. Its
+unknown height receives the preferred content height of 190px. With zero frame
+edges, the shared boundary is therefore 200px. The main heights follow from the
+authored relationships and their remaining fixed edges; no main-height default
+is inserted.
 
 At page construction time, notes height comes from the selected notes material,
 subject to the existing sizing policy:
@@ -222,8 +265,8 @@ or end of a line. LF, CRLF and CR end a line; CRLF counts as one newline. EOF
 terminates the last statement without requiring a final newline. Here EOF means
 the end of the data block passed to the DSL parser, not the end of the HTML
 collection. Blank lines are ignored. An unfinished expression at either boundary
-is an error; neither parentheses nor an escape can continue it onto another
-line. Semicolons are not accepted as terminators or separators.
+is an error. There is no line continuation, including an escaped newline.
+Semicolons are not accepted as terminators or separators.
 
 Every authored HTML frame `id`, when present, must match the complete pattern:
 
@@ -260,54 +303,75 @@ Comment-only lines contribute no equations. A block containing only comments and
 whitespace is empty and rejected. Comment bytes count toward input and line-size
 limits. The HTML script raw-text rules still apply inside DSL comments.
 
-### Linear expressions and units
+### Flat equation grammar
 
-The intended mathematical domain is affine linear geometry. Frame references
-provide `left`, `right`, `top`, `bottom`, `width` and `height`, with the usual box
-identities. Equalities are simultaneous relationships, not ordered assignments.
-Chained equality is shorthand for adjacent equalities, such as
-`a = b = c` becoming `a = b` and `b = c`.
-
-Expressions support addition, subtraction, unary signs, parentheses, and
-multiplication or division by finite constant scalars. Multiplication must be
-explicit. Unary signs bind most tightly, then multiplication/division, then
-addition/subtraction; binary arithmetic is left-associative. A divisor must be
-nonzero. For example, each of these is a linear relationship:
+Equalities are simultaneous relationships, not ordered assignments. A chain
+`a = b = c` expands to `a = b` and `b = c` in that order. Each side is a flat
+sum of length terms. The core grammar has no recursive productions:
 
 ```text
-main1.width = 2 * notes.width
-main2.top = main1.bottom + 5mm
-main1.height = notes.height
+statement ::= sum ( "=" sum )+
+sum       ::= term ( ( "+" | "-" ) term )*
+term      ::= quantity | DIMEN | ZERO
+            | NUMBER "*" quantity | quantity "*" NUMBER
+quantity  ::= frameRef | pageRef
+frameRef  ::= FRAME "." ( "top" | "bottom" | "height" )
+pageRef   ::= "@page" "." ( "left" | "right" | "top" | "bottom"
+                         | "width" | "height" )
 ```
 
-These are separate illustrations, not additional equations for the zero-gap
-collection above. Geometry constants require absolute CSS length units, except
-that zero may be unitless. Scalar factors are dimensionless. Numeric literals
-accept integers, decimals including `.5`, and `e`/`E` exponent notation, such as
-`1e2` or `2.5E-1`. A decimal point requires following digits: `1.` is invalid.
-Leading signs are unary operators; an exponent may contain its own sign.
+`FRAME` follows the restricted ID rule. `NUMBER` is an unsigned numeric
+literal, `DIMEN` is an unsigned numeric literal with an immediately adjacent
+unit, and `ZERO` is a unitless zero literal. The grammar's grouping notation is
+not syntax authors can write. Comments and line endings delimit statements as
+described above.
+
+Scaling is explicit and applies to one frame/page quantity with one literal
+coefficient. Products of quantities, products of literals, scalar subexpressions,
+division, parentheses and unary operators are not accepted. There is no general
+expression tree to simplify or distribute. Each admitted term can be translated
+directly into existing linear-expression operations.
+
+```text
+main1.height = 2 * notes.height
+main2.top = main1.bottom + 5mm
+frameA.top = @page.bottom - 0.5 * frameB.height
+```
+
+These illustrate term shapes, not a complete constraint system or additions to
+the zero-gap collection above. Subtraction is binary; a negative first term can
+be expressed using a zero term, such as `0px - frameA.top`. There is no
+`-frameA.top` or `-5mm` unary form. Sum terms retain source order and their
+add/subtract operation.
+
+### Numbers and units
+
+Numeric literals accept integers, decimals including `.5`, and `e`/`E`
+exponent notation, such as `1e2` or `2.5E-1`. A decimal point requires
+following digits: `1.` is invalid. The mantissa has no leading sign. A sign
+inside an exponent is part of the numeric token, so `1e-2mm` remains valid.
 
 A length unit must immediately follow the number: `10px` is valid and `10 px`
-is invalid. The absolute units are `px`, `pt`, `pc`, `in`, `cm`, `mm` and `q`,
-matched case-insensitively. Geometry property names are lowercase; frame IDs
-remain case-sensitive. Percentages, font-relative units, nonfinite values and
-dimensionally invalid expressions are rejected.
+is invalid. The absolute units are `px`, `pt`, `pc`, `in`, `cm`, `mm`
+and `q`, matched case-insensitively. Geometry property names are lowercase;
+frame IDs remain case-sensitive. Percentages, font-relative units, nonfinite
+values and dimensionally invalid terms are rejected.
 
-`template/dsl` recognizes these tokens and retains their spelling without
-converting units. The parent `template` package reuses the checked absolute-unit
-conversion in `w3c-dom/dimen.ParseAbsolute` and explicitly converts physical DU
-to CSS pixels. This does not import the property-specific rules of
-`style.ParseBoxLength` into the DSL. A negative length can be a valid expression
-term even though a final receiving width or height must be positive.
+Nonzero unitless numbers are coefficients only, not standalone length terms.
+Unitless zero is allowed as a length term; determine that from the literal,
+not from floating-point underflow or DU rounding. All terms in a sum denote
+lengths, including scaled page constants.
 
-Products of unknown dimensions, division by an unknown, arbitrary functions,
-loops, conditionals, general inequality optimization and weighted soft-constraint
-solving are outside the initial language. CSS min/max bounds remain validators
-of resolved geometry; they are not equations that the solver optimizes against.
+`template/dsl` records numeric spelling and unit tokens without converting
+them. The parent `template` package reuses checked absolute-unit conversion in
+`w3c-dom/dimen.ParseAbsolute` and explicitly converts physical DU to CSS pixels.
+Do not import the property-specific rules of `style.ParseBoxLength` into the
+DSL. Binary subtraction can produce a negative intermediate length, while final
+receiving widths and heights must be positive.
 
-### Page references
+### Page constants
 
-`@page` identifies constants in the same page viewport used by the geometry
+`@page` denotes constants in the same page viewport used by the geometry
 adapter:
 
 | Reference | Value |
@@ -316,23 +380,26 @@ adapter:
 | `@page.right`, `@page.width` | Page viewport width. |
 | `@page.bottom`, `@page.height` | Page viewport height. |
 
-These are not solver unknowns or references to a margin/content area. The
-distinct notation keeps a frame named `page` usable as `page.width`.
+These constants do not release frame edges or denote a margin/content area.
+Horizontal page constants may occur in vertical equations; horizontal frame
+references are excluded. A frame named `page` remains addressable, for example
+as `page.height`, independently of `@page.height`.
 
 ```text
-main2.right = @page.right
 main2.bottom = @page.bottom - 10px
 ```
 
-For the example's 300px by 510px page, these can replace the explicit 300px right
-edge and 500px bottom edge without changing the arrangement.
+On the example's 510px page, this releases Main2's CSS bottom anchor and replaces
+it with the hard coordinate 500px. Omitting that equation instead retains its
+CSS-derived bottom, which can follow a later stylesheet override.
 
 ### Existing execution limits
 
 Language expressiveness does not remove existing execution limits:
 
-- Every horizontal coordinate must resolve before any content-height requirement
-  is supplied. Height-dependent widths or horizontal positions remain invalid.
+- Every horizontal coordinate is fixed from resolved CSS before any
+  content-height requirement is supplied. Height-dependent widths or horizontal
+  positions remain invalid.
 - Default completion supplies only the existing source-ordered marked-secondary
   height preferences. It preserves implied heights, adds no arbitrary main
   height or position, and performs no preference backtracking.
@@ -359,26 +426,25 @@ template -> template/dsl
 
 | Package | Responsibility |
 | --- | --- |
-| `template/dsl` | Scan and parse the block text into expressions and equations. Retain identifier strings, numeric literals, unit tokens and source spans. Report syntax errors relative to the block text. |
-| `template` | Discover HTML blocks and their associations, validate authored frame IDs, resolve frame/page references, check dimensions and linearity, convert units, submit solver equations and apply existing catalog and geometry contracts. |
+| `template/dsl` | Scan and parse statements into flat sums and terms. Retain identifiers, literal spelling, coefficients, operators, unit tokens and spans. Report syntax errors relative to the block text. |
+| `template` | Discover blocks, validate IDs, bind quantities, collect vertical exceptions, generate fixed CSS anchors, check numeric/unit values, compile linear terms and apply existing catalog and geometry contracts. |
 
 The parser does not import `template`, the DOM/CSSOM or the solver packages. Its
-syntax tree contains independent values rather than `FrameID`, `SourceNode`,
+parsed document contains independent values rather than `FrameID`, `SourceNode`,
 `ConstraintInput` or private template structures. No template internals need to
 be exported for this separation. The parent package adds the collection and HTML
 source identity to parser diagnostics and preserves their original causes.
 
-Parsing uses handwritten recursive descent, with a dedicated tokenizer that
-retains line boundaries and source spans. Parser functions handle equality
-chains, additive expressions, multiplicative expressions, unary operators and
-primary expressions. Every constraint must consume its complete line; trailing
-tokens and unfinished expressions are errors. Recursive nesting is checked
-against an explicit depth limit before further descent.
+Parsing uses a dedicated tokenizer and small iterative functions for terms,
+sums and equality chains. They retain line boundaries and source spans. Every
+constraint consumes its complete line; trailing tokens, nested expressions and
+unfinished statements are errors. There is no recursive expression parser,
+general algebraic normalization or expression-depth option.
 
-No generated parser or LR-parsing dependency is required. Recognizing an
-expression does not establish that it is dimensionally valid or linear: those
-checks remain in `template`. The parser records numeric literals and unit tokens
-without implementing CSS unit conversion or solver evaluation.
+The grammar admits only linear term shapes. Unsupported products and operators
+are syntax errors, rather than input to a later nonlinear-expression evaluator.
+Binding still validates reference names, allowed properties, units and finite
+numeric arithmetic. The parser performs neither CSS conversion nor solving.
 
 ### Parser API and ownership
 
@@ -388,17 +454,19 @@ The parser entry point in `template/dsl` is:
 func Parse(source string, options Options) (*Document, error)
 ```
 
-Zero options select defaults. Success returns an exclusively owned syntax tree;
-failure returns a nil document and a structured error, even if some lines parsed
-successfully. An equality chain is represented as a source-ordered list of
-expressions. Expression nodes retain literal spelling, identifier/property names
-and source spans. No semantic/solver callbacks or parent-package types enter the
-API.
+Zero options select defaults. Success returns an exclusively owned parsed
+document; failure returns nil and a structured error even if some lines parsed
+successfully. A statement contains a source-ordered list of sums, and each sum
+contains a flat source-ordered list of terms with their add/subtract operations.
+A term is a literal length/zero or a quantity with an optional literal
+coefficient. Preserve original spelling and source spans, including both
+coefficient orders. No nested expression nodes, semantic/solver callbacks or
+parent-package types enter the API.
 
-Syntax-tree types represent syntax, not another solver or catalog policy.
-Compiler traversal preserves the statement and adjacent-equality order when
-lowering chains. The existing constraint snapshot discards loading-only
-syntax/source ownership and retains the compiled private base.
+The parsed representation describes syntax, not another solver or catalog policy.
+Compilation preserves term, statement and adjacent-equality order. The existing
+constraint snapshot discards loading-only parsed/source ownership and retains
+the compiled private base.
 
 ### Loading and runtime behavior
 
@@ -428,24 +496,32 @@ template.
 The implementation belongs at collection loading, before immutable catalog
 publication:
 
-1. Discover permitted data blocks and page definitions, retaining source
-   identities and equation locations. Resolve template associations explicitly.
-2. Parse the block in `template/dsl`. In `template`, resolve frame IDs against
-   the selected template, check semantics and normalize expressions into affine
-   terms. Allocate all frame boxes before submitting equations so forward
-   references work.
-3. Use checked length conversion into CSS pixels and checked solver submission.
-   Apply the contribution rules above, then feed the selected result into the
-   existing constraint snapshot and geometry validation path. Do not introduce a
-   second resolver or default-completion policy.
-4. Publish only after all definitions and blocks pass. Keep the immutable private
-   base independent of the clone used to complete default geometry.
-5. At pagination time, resolve complete selected-height vectors on independent
-   clones. Do not reparse HTML/DSL, recascade CSS or retain borrowed source views
-   in the solver base or frozen output.
+1. Discover permitted blocks and page definitions, preserving source identity and
+   block-relative locations. Style and resolve the complete CSS preferred border
+   rectangles through the existing template pipeline.
+2. Parse flat statements in `template/dsl`. Bind all frame/page references and
+   validate terms in `template`; collect the entire block's syntactic exception
+   set before submitting CSS or authored equations.
+3. Create one box per frame. In stable frame/edge order, add CSS equalities for
+   every horizontal edge and every unreleased vertical edge. Do not separately
+   pin heights or infer exceptions from intermediate solver state.
+4. Translate sums with checked constants, scaling, addition and subtraction;
+   submit authored adjacent equalities in statement order. Discard construction
+   state after any failure. Do not restore omitted CSS anchors to repair
+   unresolved positions.
+5. Apply the contribution rules above. Snapshot the chosen complete system,
+   resolve defaults on an independent clone using existing marked-height
+   completion, and publish only after every definition succeeds.
+6. At pagination time, resolve selected-height vectors on independent clones.
+   Never reparse, recascade, regenerate the exception set or retain borrowed
+   source objects in the solver base or frozen output.
 
-Unknown templates or frame IDs, malformed or nonlinear expressions, inconsistent
-equations, unresolved coordinates and invalid geometry need distinct, useful
+The implicit CSS-anchor policy belongs only to the declarative compiler.
+A Go `ConstraintLoader` continues to supply a complete system under its existing
+contract; it receives no additional implicit CSS equations.
+
+Unknown templates or frame IDs, malformed terms, inconsistent equations,
+unresolved coordinates and invalid geometry need distinct, useful
 diagnostics. Retain the offending statement location and available frame/source
 identities, and preserve solver causes. A contradiction may involve several
 equations; do not claim that the last submitted equation is its sole cause.
@@ -467,7 +543,7 @@ parser does not provide.
 Diagnostics are ordered by block source order, then source position. The parser
 reports at most one syntax error per line and recovers at the next newline.
 Recovery permits further diagnostics; any error suppresses the complete
-syntax-tree result. Limit exhaustion stops work with a structured error.
+parsed-document result. Limit exhaustion stops work with a structured error.
 
 The loading boundary distinguishes these DSL diagnostic categories:
 
@@ -475,11 +551,14 @@ The loading boundary distinguishes these DSL diagnostic categories:
 | --- | --- |
 | `constraints.dsl.syntax` | Invalid tokens or statement syntax. |
 | `constraints.dsl.reference` | Unknown frame/page references or geometry properties. |
-| `constraints.dsl.dimension` | Invalid units or dimensionally invalid expressions. |
-| `constraints.dsl.nonlinear` | Expressions outside the admitted affine operations. |
+| `constraints.dsl.dimension` | Invalid units or dimensionally invalid terms. |
 | `constraints.dsl.limit` | Declarative loading exceeds a work limit. |
 
-Existing solver and geometry categories and their original causes are retained.
+Unsupported products, division, unary operators and parentheses use the syntax
+category. No separate nonlinear-expression diagnostic is needed for this flat
+grammar. Existing solver and geometry categories and their original causes are
+retained.
+
 Syntax diagnostics originate in the independent parser; `template` supplies the
 loading-category mapping and semantic diagnostics.
 
@@ -491,10 +570,11 @@ expose `dsl.Options.Limits`, and collection loading exposes corresponding
 invalid, and no value implicitly means unlimited. The limits govern declarative
 loading, not the existing programmatic solver API.
 
-Input/line limits count comment bytes too. Equation counts apply after expanding
-each chain into adjacent equalities. Work stops on limit exhaustion with a
-structured error; this never means geometry rejection, mathematical infeasibility
-or `NoFit`.
+Input/line limits count comment bytes too. The equation limit counts authored
+adjacent equalities after chain expansion. Generated CSS anchors and internal
+box-alignment equations are measured separately. The flat grammar needs no
+expression-depth limit. Work stops on limit exhaustion with a structured error;
+this never means geometry rejection, mathematical infeasibility or `NoFit`.
 
 **Working hypotheses:** the following numerical defaults apply per block and
 need validation with tests. They are adjustable work caps, not fixed properties
@@ -505,30 +585,33 @@ of the language or solver.
 | Input size | 64 KiB |
 | Physical line size | 4 KiB |
 | Tokens | 8,192 |
-| Expression depth | 64 |
 | Equations after equality-chain expansion | 256 |
 | Diagnostics | 32 |
 
 ## CSS preferences and overrides
 
-CSS preferred marked heights remain the only default-completion inputs. There
-is no general `preferred expression = value` operator and no implicit pinning of
-every CSS rectangle. Explicit read-only references to CSS preferred geometry are
-deferred. The initial language uses the existing marked-height defaults and
-authored hard equations without a general soft-preference optimizer.
+CSS provides both the fixed edge anchors and the preferred rectangles retained
+for default completion. Only the authored mention set determines which vertical
+CSS anchors are omitted. Additional stylesheets retain normal cascade precedence
+and therefore can change all unmentioned edge positions, fixed horizontal
+geometry, bounds, appearance and marked-height preferences.
 
-Additional stylesheets continue to use normal CSS cascade rules. They can change
-preferred dimensions, bounds and appearance, but a CSS override does not remove
-a hard equation from the block. For this example, overriding `#notes` height
-changes the default shared boundary; overriding its CSS width alone does not
-replace `notes.width = 100px`. Conflicting bounds cause validation failure rather
-than weakening an equation. A separate facility for overriding equation blocks
-is not adopted.
+For the example, changing notes' CSS height changes the default shared boundary.
+Changing a horizontal arrangement requires consistent CSS changes, such as
+narrowing Main1 to 180px while moving notes to left 180px and widening it to
+120px. Changing just one receiver can produce a bounds or overlap failure; the
+equations do not repair horizontal geometry.
 
-General soft preferences, semantic convenience declarations and richer dynamic
-pagination remain separate extensions. The immediate task is to expose the
-existing geometric mechanism faithfully in HTML with readable expressions and
-actionable errors.
+A released edge follows authored relationships and any existing marked-height
+completion. Its CSS position is not a fallback. An equation such as
+`main2.bottom = 500px` replaces the CSS anchor and cannot be undone by changing
+a stylesheet. Bounds remain validators, not optimization constraints.
+
+There is no general `preferred expression = value` operator, explicit
+read-only CSS-value reference, or equation-block override facility. Semantic
+conveniences, broader term syntax and richer dynamic pagination remain separate
+extensions. The initial language describes vertical exceptions using the
+existing geometric mechanism and actionable errors.
 
 ## Decision status
 

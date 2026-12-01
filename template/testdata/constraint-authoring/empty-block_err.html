@@ -1,0 +1,23 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Constraint fixture</title>
+  <style>
+    .page { width: 220px; height: 300px; }
+    .frame { position: fixed; top: 10px; height: 190px; }
+    #frameA { flow-from: main; left: 0; width: 100px; }
+    #frameB { flow-from: notes; left: 120px; width: 80px; }
+  </style>
+  <script type="application/x-pagelayout-constraints" data-template="exceptions"># only comments
+</script>
+</head>
+<body>
+  <template id="exceptions" data-type="page">
+    <div class="page">
+      <div id="frameA" class="frame "></div>
+      <div id="frameB" class="frame "></div>
+    </div>
+  </template>
+</body>
+</html>

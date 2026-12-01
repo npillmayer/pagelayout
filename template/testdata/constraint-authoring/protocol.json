@@ -1,0 +1,353 @@
+{
+  "execution_gate": "CA-02/CA-04; CA-00 verifies only fixture integrity",
+  "cases": [
+    {
+      "id": "declaration-none",
+      "file": "main-notes.html",
+      "loader": "none",
+      "outcome": "declarative",
+      "code": "",
+      "calls": []
+    },
+    {"id": "fixed-none", "file": "fixed.html", "loader": "none", "outcome": "fixed", "code": "", "calls": []},
+    {
+      "id": "declaration-nil-session",
+      "file": "main-notes.html",
+      "loader": "nil-session",
+      "outcome": "declarative",
+      "code": "",
+      "calls": ["begin:article"]
+    },
+    {
+      "id": "fixed-nil-session",
+      "file": "fixed.html",
+      "loader": "nil-session",
+      "outcome": "fixed",
+      "code": "",
+      "calls": ["begin:exceptions"]
+    },
+    {
+      "id": "declaration-nil-result",
+      "file": "main-notes.html",
+      "loader": "nil-result",
+      "outcome": "declarative",
+      "code": "",
+      "calls": ["begin:article", "frame:article:1", "frame:article:2", "frame:article:3", "finish:article"]
+    },
+    {
+      "id": "fixed-nil-result",
+      "file": "fixed.html",
+      "loader": "nil-result",
+      "outcome": "fixed",
+      "code": "",
+      "calls": ["begin:exceptions", "frame:exceptions:1", "frame:exceptions:2", "finish:exceptions"]
+    },
+    {
+      "id": "programmatic-only",
+      "file": "fixed.html",
+      "loader": "complete",
+      "outcome": "programmatic",
+      "code": "",
+      "calls": ["begin:exceptions", "frame:exceptions:1", "frame:exceptions:2", "finish:exceptions"],
+      "reason": "Complete Go fixture fixes frameA to [0,20,100,50] and frameB to its CSS rectangle; no implicit CSS anchors.",
+      "rectangles": [[0, 20, 100, 50], [120, 10, 80, 190]]
+    },
+    {
+      "id": "conflicting-contributions_err",
+      "file": "bottom-constant.html",
+      "loader": "complete",
+      "outcome": "load-error",
+      "code": "constraints.system",
+      "calls": ["begin:exceptions", "frame:exceptions:1", "frame:exceptions:2", "finish:exceptions"],
+      "source": {"name": "bottom-constant.html", "template": "exceptions", "path": "/html[1]/head[1]/script[1]"},
+      "reason": "A nonnil Go system and a declaration cannot both contribute."
+    },
+    {
+      "id": "begin-error_err",
+      "file": "main-notes.html",
+      "loader": "begin-error",
+      "outcome": "load-error",
+      "code": "constraints.loader",
+      "calls": ["begin:article"],
+      "source": {"name": "main-notes.html", "template": "article", "path": ""},
+      "reason": "No fallback after callback error; error wins over returned value.",
+      "cause": "callback-sentinel"
+    },
+    {
+      "id": "session-and-error_err",
+      "file": "main-notes.html",
+      "loader": "session-and-error",
+      "outcome": "load-error",
+      "code": "constraints.loader",
+      "calls": ["begin:article"],
+      "source": {"name": "main-notes.html", "template": "article", "path": ""},
+      "reason": "No fallback after callback error; error wins over returned value.",
+      "cause": "callback-sentinel"
+    },
+    {
+      "id": "frame-error_err",
+      "file": "main-notes.html",
+      "loader": "frame-error",
+      "outcome": "load-error",
+      "code": "constraints.loader",
+      "calls": ["begin:article", "frame:article:1"],
+      "source": {"name": "main-notes.html", "template": "article", "path": ""},
+      "reason": "No fallback after callback error; error wins over returned value.",
+      "cause": "callback-sentinel"
+    },
+    {
+      "id": "finish-error_err",
+      "file": "main-notes.html",
+      "loader": "finish-error",
+      "outcome": "load-error",
+      "code": "constraints.loader",
+      "calls": ["begin:article", "frame:article:1", "frame:article:2", "frame:article:3", "finish:article"],
+      "source": {"name": "main-notes.html", "template": "article", "path": ""},
+      "reason": "No fallback after callback error; error wins over returned value.",
+      "cause": "callback-sentinel"
+    },
+    {
+      "id": "result-and-error_err",
+      "file": "main-notes.html",
+      "loader": "result-and-error",
+      "outcome": "load-error",
+      "code": "constraints.loader",
+      "calls": ["begin:article", "frame:article:1", "frame:article:2", "frame:article:3", "finish:article"],
+      "source": {"name": "main-notes.html", "template": "article", "path": ""},
+      "reason": "No fallback after callback error; error wins over returned value.",
+      "cause": "callback-sentinel"
+    },
+    {
+      "id": "mixed",
+      "file": "mixed.html",
+      "loader": "selective",
+      "outcome": "mixed",
+      "code": "",
+      "calls": [
+        "begin:fixed-page",
+        "begin:declared-page",
+        "begin:programmatic-page",
+        "frame:programmatic-page:1",
+        "finish:programmatic-page"
+      ],
+      "reason": "Begin abstains for fixed/declared pages; complete Go equations only for programmatic-page.",
+      "rectangles": [[0, 10, 100, 40], [0, 10, 100, 60], [0, 20, 100, 50]]
+    },
+    {
+      "id": "late-syntax_err",
+      "file": "late-syntax_err.html",
+      "loader": "complete",
+      "outcome": "load-error",
+      "code": "constraints.dsl.syntax",
+      "calls": [],
+      "source": {"name": "late-syntax_err.html", "template": "declared-page", "path": "/html[1]/head[1]/script[1]"},
+      "reason": "Preflight all declarations before any callback, including earlier fixed templates.",
+      "diagnostics": [
+        {
+          "phase": "parsing",
+          "code": "constraints.dsl.syntax",
+          "text": "(",
+          "span": {"bytes": [11, 12], "line": 1, "column": 12},
+          "reason": "Later declaration fails preflight."
+        }
+      ]
+    },
+    {
+      "id": "late-reference_err",
+      "file": "late-reference_err.html",
+      "loader": "complete",
+      "outcome": "load-error",
+      "code": "constraints.dsl.reference",
+      "calls": [],
+      "source": {"name": "late-reference_err.html", "template": "declared-page", "path": "/html[1]/head[1]/script[1]"},
+      "reason": "Preflight all declarations before any callback, including earlier fixed templates.",
+      "diagnostics": [
+        {
+          "phase": "binding",
+          "code": "constraints.dsl.reference",
+          "text": "absent.top",
+          "span": {"bytes": [0, 10], "line": 1, "column": 1},
+          "reason": "Later declaration fails preflight."
+        }
+      ]
+    },
+    {
+      "id": "syntax_err",
+      "file": "syntax_err.html",
+      "loader": "none",
+      "outcome": "load-error",
+      "code": "constraints.dsl.syntax",
+      "calls": [],
+      "source": {"name": "syntax_err.html", "template": "exceptions", "path": "/html[1]/head[1]/script[1]"},
+      "reason": "Parentheses are excluded."
+    },
+    {
+      "id": "unknown-frame_err",
+      "file": "unknown-frame_err.html",
+      "loader": "none",
+      "outcome": "load-error",
+      "code": "constraints.dsl.reference",
+      "calls": [],
+      "source": {"name": "unknown-frame_err.html", "template": "exceptions", "path": "/html[1]/head[1]/script[1]"},
+      "reason": "Frame names bind within the associated template only."
+    },
+    {
+      "id": "horizontal-reference_err",
+      "file": "horizontal-reference_err.html",
+      "loader": "none",
+      "outcome": "load-error",
+      "code": "constraints.dsl.reference",
+      "calls": [],
+      "source": {"name": "horizontal-reference_err.html", "template": "exceptions", "path": "/html[1]/head[1]/script[1]"},
+      "reason": "Horizontal frame references are excluded."
+    },
+    {
+      "id": "unknown-unit_err",
+      "file": "unknown-unit_err.html",
+      "loader": "none",
+      "outcome": "load-error",
+      "code": "constraints.dsl.dimension",
+      "calls": [],
+      "source": {"name": "unknown-unit_err.html", "template": "exceptions", "path": "/html[1]/head[1]/script[1]"},
+      "reason": "The shared converter accepts bp but the DSL must reject it."
+    },
+    {
+      "id": "empty-block_err",
+      "file": "empty-block_err.html",
+      "loader": "none",
+      "outcome": "load-error",
+      "code": "constraints.dsl.syntax",
+      "calls": [],
+      "source": {"name": "empty-block_err.html", "template": "exceptions", "path": "/html[1]/head[1]/script[1]"},
+      "reason": "A comment-only block is empty."
+    },
+    {
+      "id": "conflicting-constants_err",
+      "file": "conflicting-constants_err.html",
+      "loader": "none",
+      "outcome": "load-error",
+      "code": "constraints.system",
+      "calls": [],
+      "source": {"name": "conflicting-constants_err.html", "template": "exceptions", "path": "/html[1]/head[1]/script[1]"},
+      "reason": "Both constants replace the CSS bottom but contradict each other.",
+      "cause": "polyn.ErrInconsistentEquation"
+    },
+    {
+      "id": "duplicate-block_err",
+      "file": "duplicate-block_err.html",
+      "loader": "none",
+      "outcome": "load-error",
+      "code": "collection.head-content",
+      "calls": [],
+      "source": {"name": "duplicate-block_err.html", "template": "exceptions", "path": "/html[1]/head[1]/script[2]"},
+      "reason": "One block per template; do not concatenate."
+    },
+    {
+      "id": "external-block_err",
+      "file": "external-block_err.html",
+      "loader": "none",
+      "outcome": "load-error",
+      "code": "collection.head-content",
+      "calls": [],
+      "source": {"name": "external-block_err.html", "template": "exceptions", "path": "/html[1]/head[1]/script[1]"},
+      "reason": "Never fetch external data blocks."
+    },
+    {
+      "id": "missing-template_err",
+      "file": "missing-template_err.html",
+      "loader": "none",
+      "outcome": "load-error",
+      "code": "collection.head-content",
+      "calls": [],
+      "source": {"name": "missing-template_err.html", "template": "", "path": "/html[1]/head[1]/script[1]"},
+      "reason": "Association is required."
+    },
+    {
+      "id": "unknown-template_err",
+      "file": "unknown-template_err.html",
+      "loader": "none",
+      "outcome": "load-error",
+      "code": "constraints.dsl.reference",
+      "calls": [],
+      "source": {"name": "unknown-template_err.html", "template": "missing", "path": "/html[1]/head[1]/script[1]"},
+      "reason": "Association must name an existing template."
+    },
+    {
+      "id": "executable-script_err",
+      "file": "executable-script_err.html",
+      "loader": "none",
+      "outcome": "load-error",
+      "code": "collection.head-content",
+      "calls": [],
+      "source": {"name": "executable-script_err.html", "template": "exceptions", "path": "/html[1]/head[1]/script[1]"},
+      "reason": "Executable script remains forbidden."
+    },
+    {
+      "id": "body-block_err",
+      "file": "body-block_err.html",
+      "loader": "none",
+      "outcome": "load-error",
+      "code": "collection.body-content",
+      "calls": [],
+      "source": {"name": "body-block_err.html", "template": "exceptions", "path": "/html[1]/body[1]/script[1]"},
+      "reason": "Data blocks must be direct head children."
+    },
+    {
+      "id": "raw-text_err",
+      "file": "raw-text_err.html",
+      "loader": "none",
+      "outcome": "load-error",
+      "code": "constraints.dsl.syntax",
+      "calls": [],
+      "source": {"name": "raw-text_err.html", "template": "exceptions", "path": "/html[1]/head[1]/script[1]"},
+      "reason": "The raw &amp; text is not decoded again."
+    },
+    {
+      "id": "invalid-frame-id_err",
+      "file": "invalid-frame-id_err.html",
+      "loader": "none",
+      "outcome": "load-error",
+      "code": "element.id-invalid",
+      "calls": [],
+      "source": {
+        "name": "invalid-frame-id_err.html",
+        "template": "exceptions",
+        "path": "/html[1]/body[1]/template[1]/div[1]/div[1]"
+      },
+      "reason": "All present frame IDs are checked, including with no block."
+    },
+    {
+      "id": "unnamed",
+      "file": "unnamed.html",
+      "loader": "none",
+      "outcome": "fixed",
+      "code": "",
+      "calls": [],
+      "reason": "Unnamed frames and hyphenated template IDs remain valid.",
+      "rectangles": [[0, 10, 100, 190], [120, 10, 80, 190]]
+    },
+    {
+      "id": "missing-system_err",
+      "file": "missing-system_err.html",
+      "loader": "none",
+      "outcome": "load-error",
+      "code": "constraints.missing",
+      "calls": [],
+      "source": {"name": "missing-system_err.html", "template": "stacked", "path": "/html[1]/body[1]/template[1]/div[1]/div[2]"},
+      "reason": "A marker alone does not provide a system."
+    },
+    {
+      "id": "block-order_err",
+      "file": "block-order_err.html",
+      "loader": "complete",
+      "outcome": "load-error",
+      "code": "constraints.dsl.syntax",
+      "calls": [],
+      "reason": "Diagnostics follow block source order, not template order.",
+      "ordered_sources": [
+        {"name": "block-order_err.html", "template": "programmatic-page", "path": "/html[1]/head[1]/script[1]"},
+        {"name": "block-order_err.html", "template": "declared-page", "path": "/html[1]/head[1]/script[2]"}
+      ]
+    }
+  ]
+}

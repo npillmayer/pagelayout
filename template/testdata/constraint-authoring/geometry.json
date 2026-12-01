@@ -1,0 +1,660 @@
+{
+  "units": "css-px",
+  "rectangles": "border and content coincide; all fixture frame edges are zero",
+  "models": [
+    {
+      "id": "main-notes",
+      "file": "main-notes.html",
+      "template": "article",
+      "program": "main-notes",
+      "frames": [
+        {
+          "id": "main1",
+          "preferred": [0, 10, 200, 190],
+          "content_height": false,
+          "released": ["bottom"],
+          "anchors": {"left": 0, "right": 200, "top": 10}
+        },
+        {
+          "id": "main2",
+          "preferred": [0, 200, 300, 300],
+          "content_height": false,
+          "released": ["top"],
+          "anchors": {"left": 0, "right": 300, "bottom": 500}
+        },
+        {
+          "id": "notes",
+          "preferred": [200, 10, 100, 190],
+          "content_height": true,
+          "released": ["bottom"],
+          "anchors": {"left": 200, "right": 300, "top": 10}
+        }
+      ],
+      "authored_equalities": 2,
+      "css_anchor_count": 9,
+      "alignment_equations": 12,
+      "load": {"outcome": "resolved", "code": "", "rectangles": [[0, 10, 200, 190], [0, 200, 300, 300], [200, 10, 100, 190]]},
+      "runtime": [
+        {
+          "occupied": 100,
+          "outcome": "resolved",
+          "code": "",
+          "rectangles": [[0, 10, 200, 100], [0, 110, 300, 390], [200, 10, 100, 100]]
+        },
+        {
+          "occupied": 190,
+          "outcome": "resolved",
+          "code": "",
+          "rectangles": [[0, 10, 200, 190], [0, 200, 300, 300], [200, 10, 100, 190]]
+        },
+        {
+          "occupied": 250,
+          "outcome": "resolved",
+          "code": "",
+          "rectangles": [[0, 10, 200, 250], [0, 260, 300, 240], [200, 10, 100, 250]]
+        },
+        {
+          "occupied": 0,
+          "outcome": "resolved",
+          "code": "",
+          "rectangles": [[0, 10, 200, 190], [0, 200, 300, 300], [200, 10, 100, 190]]
+        },
+        {"occupied": 490, "outcome": "rejected", "code": "geometry.receiving-size", "rectangles": []}
+      ],
+      "declaration": "main1.bottom = notes.bottom = main2.top\n"
+    },
+    {
+      "id": "notes-height",
+      "file": "main-notes.html",
+      "template": "article",
+      "program": "main-notes",
+      "frames": [
+        {
+          "id": "main1",
+          "preferred": [0, 10, 200, 190],
+          "content_height": false,
+          "released": ["bottom"],
+          "anchors": {"left": 0, "right": 200, "top": 10}
+        },
+        {
+          "id": "main2",
+          "preferred": [0, 200, 300, 300],
+          "content_height": false,
+          "released": ["top"],
+          "anchors": {"left": 0, "right": 300, "bottom": 500}
+        },
+        {
+          "id": "notes",
+          "preferred": [200, 10, 100, 210],
+          "content_height": true,
+          "released": ["bottom"],
+          "anchors": {"left": 200, "right": 300, "top": 10}
+        }
+      ],
+      "authored_equalities": 2,
+      "css_anchor_count": 9,
+      "alignment_equations": 12,
+      "load": {"outcome": "resolved", "code": "", "rectangles": [[0, 10, 200, 210], [0, 220, 300, 280], [200, 10, 100, 210]]},
+      "runtime": [],
+      "sheet": "notes-height.css",
+      "declaration": "main1.bottom = notes.bottom = main2.top\n"
+    },
+    {
+      "id": "horizontal",
+      "file": "main-notes.html",
+      "template": "article",
+      "program": "main-notes",
+      "frames": [
+        {
+          "id": "main1",
+          "preferred": [0, 10, 180, 190],
+          "content_height": false,
+          "released": ["bottom"],
+          "anchors": {"left": 0, "right": 180, "top": 10}
+        },
+        {
+          "id": "main2",
+          "preferred": [0, 200, 300, 300],
+          "content_height": false,
+          "released": ["top"],
+          "anchors": {"left": 0, "right": 300, "bottom": 500}
+        },
+        {
+          "id": "notes",
+          "preferred": [180, 10, 120, 190],
+          "content_height": true,
+          "released": ["bottom"],
+          "anchors": {"left": 180, "right": 300, "top": 10}
+        }
+      ],
+      "authored_equalities": 2,
+      "css_anchor_count": 9,
+      "alignment_equations": 12,
+      "load": {"outcome": "resolved", "code": "", "rectangles": [[0, 10, 180, 190], [0, 200, 300, 300], [180, 10, 120, 190]]},
+      "runtime": [],
+      "sheet": "horizontal.css",
+      "declaration": "main1.bottom = notes.bottom = main2.top\n"
+    },
+    {
+      "id": "overlap",
+      "file": "main-notes.html",
+      "template": "article",
+      "program": "main-notes",
+      "frames": [
+        {
+          "id": "main1",
+          "preferred": [0, 10, 220, 190],
+          "content_height": false,
+          "released": ["bottom"],
+          "anchors": {"left": 0, "right": 220, "top": 10}
+        },
+        {
+          "id": "main2",
+          "preferred": [0, 200, 300, 300],
+          "content_height": false,
+          "released": ["top"],
+          "anchors": {"left": 0, "right": 300, "bottom": 500}
+        },
+        {
+          "id": "notes",
+          "preferred": [200, 10, 100, 190],
+          "content_height": true,
+          "released": ["bottom"],
+          "anchors": {"left": 200, "right": 300, "top": 10}
+        }
+      ],
+      "authored_equalities": 2,
+      "css_anchor_count": 9,
+      "alignment_equations": 12,
+      "load": {"outcome": "error", "code": "constraints.default", "rectangles": [], "cause": "geometry.overlap"},
+      "runtime": [],
+      "sheet": "overlap_err.css",
+      "declaration": "main1.bottom = notes.bottom = main2.top\n"
+    },
+    {
+      "id": "outside",
+      "file": "main-notes.html",
+      "template": "article",
+      "program": "main-notes",
+      "frames": [
+        {
+          "id": "main1",
+          "preferred": [0, 10, 200, 190],
+          "content_height": false,
+          "released": ["bottom"],
+          "anchors": {"left": 0, "right": 200, "top": 10}
+        },
+        {
+          "id": "main2",
+          "preferred": [0, 200, 300, 300],
+          "content_height": false,
+          "released": ["top"],
+          "anchors": {"left": 0, "right": 300, "bottom": 500}
+        },
+        {
+          "id": "notes",
+          "preferred": [250, 10, 100, 190],
+          "content_height": true,
+          "released": ["bottom"],
+          "anchors": {"left": 250, "right": 350, "top": 10}
+        }
+      ],
+      "authored_equalities": 2,
+      "css_anchor_count": 9,
+      "alignment_equations": 12,
+      "load": {"outcome": "error", "code": "constraints.default", "rectangles": [], "cause": "geometry.bounds"},
+      "runtime": [],
+      "sheet": "outside_err.css",
+      "declaration": "main1.bottom = notes.bottom = main2.top\n"
+    },
+    {
+      "id": "stacked",
+      "file": "stacked.html",
+      "template": "stacked",
+      "program": "stacked",
+      "frames": [
+        {
+          "id": "main",
+          "preferred": [0, 0, 100, 60],
+          "content_height": false,
+          "released": ["bottom"],
+          "anchors": {"left": 0, "right": 100, "top": 0}
+        },
+        {
+          "id": "notes",
+          "preferred": [0, 60, 100, 40],
+          "content_height": true,
+          "released": ["top"],
+          "anchors": {"left": 0, "right": 100, "bottom": 100}
+        }
+      ],
+      "authored_equalities": 1,
+      "css_anchor_count": 6,
+      "alignment_equations": 8,
+      "load": {"outcome": "resolved", "code": "", "rectangles": [[0, 0, 100, 60], [0, 60, 100, 40]]},
+      "runtime": [
+        {"occupied": 25, "outcome": "resolved", "code": "", "rectangles": [[0, 0, 100, 75], [0, 75, 100, 25]]},
+        {"occupied": 100, "outcome": "rejected", "code": "geometry.receiving-size", "rectangles": []}
+      ],
+      "declaration": "main.bottom = notes.top\n"
+    },
+    {
+      "id": "pinned-notes",
+      "file": "pinned-notes.html",
+      "template": "stacked",
+      "program": "pinned-notes",
+      "frames": [
+        {
+          "id": "main",
+          "preferred": [0, 0, 100, 60],
+          "content_height": false,
+          "released": ["top"],
+          "anchors": {"left": 0, "right": 100, "bottom": 60}
+        },
+        {
+          "id": "notes",
+          "preferred": [0, 60, 100, 40],
+          "content_height": true,
+          "released": [],
+          "anchors": {"left": 0, "right": 100, "top": 60, "bottom": 100}
+        }
+      ],
+      "authored_equalities": 1,
+      "css_anchor_count": 7,
+      "alignment_equations": 8,
+      "load": {"outcome": "resolved", "code": "", "rectangles": [[0, 0, 100, 60], [0, 60, 100, 40]]},
+      "runtime": [
+        {"occupied": 40, "outcome": "resolved", "code": "", "rectangles": [[0, 0, 100, 60], [0, 60, 100, 40]]},
+        {"occupied": 30, "outcome": "rejected", "code": "geometry.constraints", "rectangles": []}
+      ],
+      "declaration": "main.top = 0px\n"
+    },
+    {
+      "id": "bottom-constant",
+      "file": "bottom-constant.html",
+      "template": "exceptions",
+      "program": "bottom-constant",
+      "frames": [
+        {
+          "id": "frameA",
+          "preferred": [0, 10, 100, 190],
+          "content_height": false,
+          "released": ["bottom"],
+          "anchors": {"left": 0, "right": 100, "top": 10}
+        },
+        {
+          "id": "frameB",
+          "preferred": [120, 10, 80, 190],
+          "content_height": false,
+          "released": [],
+          "anchors": {"left": 120, "right": 200, "top": 10, "bottom": 200}
+        }
+      ],
+      "authored_equalities": 1,
+      "css_anchor_count": 7,
+      "alignment_equations": 8,
+      "load": {"outcome": "resolved", "code": "", "rectangles": [[0, 10, 100, 210], [120, 10, 80, 190]]},
+      "runtime": [],
+      "declaration": "frameA.bottom = 220px\n"
+    },
+    {
+      "id": "bottom-reversed",
+      "file": "bottom-reversed.html",
+      "template": "exceptions",
+      "program": "bottom-reversed",
+      "frames": [
+        {
+          "id": "frameA",
+          "preferred": [0, 10, 100, 190],
+          "content_height": false,
+          "released": ["bottom"],
+          "anchors": {"left": 0, "right": 100, "top": 10}
+        },
+        {
+          "id": "frameB",
+          "preferred": [120, 10, 80, 190],
+          "content_height": false,
+          "released": [],
+          "anchors": {"left": 120, "right": 200, "top": 10, "bottom": 200}
+        }
+      ],
+      "authored_equalities": 1,
+      "css_anchor_count": 7,
+      "alignment_equations": 8,
+      "load": {"outcome": "resolved", "code": "", "rectangles": [[0, 10, 100, 210], [120, 10, 80, 190]]},
+      "runtime": [],
+      "declaration": "220px = frameA.bottom\n"
+    },
+    {
+      "id": "top-constant",
+      "file": "top-constant.html",
+      "template": "exceptions",
+      "program": "top-constant",
+      "frames": [
+        {
+          "id": "frameA",
+          "preferred": [0, 10, 100, 190],
+          "content_height": false,
+          "released": ["top"],
+          "anchors": {"left": 0, "right": 100, "bottom": 200}
+        },
+        {
+          "id": "frameB",
+          "preferred": [120, 10, 80, 190],
+          "content_height": false,
+          "released": [],
+          "anchors": {"left": 120, "right": 200, "top": 10, "bottom": 200}
+        }
+      ],
+      "authored_equalities": 1,
+      "css_anchor_count": 7,
+      "alignment_equations": 8,
+      "load": {"outcome": "resolved", "code": "", "rectangles": [[0, 20, 100, 180], [120, 10, 80, 190]]},
+      "runtime": [],
+      "declaration": "frameA.top = 20px\n"
+    },
+    {
+      "id": "height-position_err",
+      "file": "height-position_err.html",
+      "template": "exceptions",
+      "program": "height-position_err",
+      "frames": [
+        {
+          "id": "frameA",
+          "preferred": [0, 10, 100, 190],
+          "content_height": false,
+          "released": ["top", "bottom"],
+          "anchors": {"left": 0, "right": 100}
+        },
+        {
+          "id": "frameB",
+          "preferred": [120, 10, 80, 190],
+          "content_height": false,
+          "released": [],
+          "anchors": {"left": 120, "right": 200, "top": 10, "bottom": 200}
+        }
+      ],
+      "authored_equalities": 1,
+      "css_anchor_count": 6,
+      "alignment_equations": 8,
+      "load": {"outcome": "error", "code": "constraints.incomplete", "rectangles": []},
+      "runtime": [],
+      "declaration": "frameA.height = 100px\n"
+    },
+    {
+      "id": "height-anchored",
+      "file": "height-anchored.html",
+      "template": "exceptions",
+      "program": "height-anchored",
+      "frames": [
+        {
+          "id": "frameA",
+          "preferred": [0, 10, 100, 190],
+          "content_height": false,
+          "released": ["top", "bottom"],
+          "anchors": {"left": 0, "right": 100}
+        },
+        {
+          "id": "frameB",
+          "preferred": [120, 10, 80, 190],
+          "content_height": false,
+          "released": [],
+          "anchors": {"left": 120, "right": 200, "top": 10, "bottom": 200}
+        }
+      ],
+      "authored_equalities": 2,
+      "css_anchor_count": 6,
+      "alignment_equations": 8,
+      "load": {"outcome": "resolved", "code": "", "rectangles": [[0, 10, 100, 100], [120, 10, 80, 190]]},
+      "runtime": [],
+      "declaration": "frameA.height = 100px\nframeA.top = 10px\n"
+    },
+    {
+      "id": "zero-mention_err",
+      "file": "zero-mention_err.html",
+      "template": "exceptions",
+      "program": "zero-mention_err",
+      "frames": [
+        {
+          "id": "frameA",
+          "preferred": [0, 10, 100, 190],
+          "content_height": false,
+          "released": ["top", "bottom"],
+          "anchors": {"left": 0, "right": 100}
+        },
+        {
+          "id": "frameB",
+          "preferred": [120, 10, 80, 190],
+          "content_height": false,
+          "released": [],
+          "anchors": {"left": 120, "right": 200, "top": 10, "bottom": 200}
+        }
+      ],
+      "authored_equalities": 1,
+      "css_anchor_count": 6,
+      "alignment_equations": 8,
+      "load": {"outcome": "error", "code": "constraints.incomplete", "rectangles": []},
+      "runtime": [],
+      "declaration": "frameA.bottom = 220px + 0 * frameA.top\n"
+    },
+    {
+      "id": "cancelled-mention_err",
+      "file": "cancelled-mention_err.html",
+      "template": "exceptions",
+      "program": "cancelled-mention_err",
+      "frames": [
+        {
+          "id": "frameA",
+          "preferred": [0, 10, 100, 190],
+          "content_height": false,
+          "released": ["top", "bottom"],
+          "anchors": {"left": 0, "right": 100}
+        },
+        {
+          "id": "frameB",
+          "preferred": [120, 10, 80, 190],
+          "content_height": false,
+          "released": [],
+          "anchors": {"left": 120, "right": 200, "top": 10, "bottom": 200}
+        }
+      ],
+      "authored_equalities": 1,
+      "css_anchor_count": 6,
+      "alignment_equations": 8,
+      "load": {"outcome": "error", "code": "constraints.incomplete", "rectangles": []},
+      "runtime": [],
+      "declaration": "frameA.height = 100px + frameA.top - frameA.top\n"
+    },
+    {
+      "id": "redundant-mention_err",
+      "file": "redundant-mention_err.html",
+      "template": "exceptions",
+      "program": "redundant-mention_err",
+      "frames": [
+        {
+          "id": "frameA",
+          "preferred": [0, 10, 100, 190],
+          "content_height": false,
+          "released": ["bottom"],
+          "anchors": {"left": 0, "right": 100, "top": 10}
+        },
+        {
+          "id": "frameB",
+          "preferred": [120, 10, 80, 190],
+          "content_height": false,
+          "released": [],
+          "anchors": {"left": 120, "right": 200, "top": 10, "bottom": 200}
+        }
+      ],
+      "authored_equalities": 1,
+      "css_anchor_count": 7,
+      "alignment_equations": 8,
+      "load": {"outcome": "error", "code": "constraints.incomplete", "rectangles": []},
+      "runtime": [],
+      "declaration": "frameA.bottom = frameA.bottom\n"
+    },
+    {
+      "id": "alignment",
+      "file": "alignment.html",
+      "template": "exceptions",
+      "program": "alignment",
+      "frames": [
+        {
+          "id": "frameA",
+          "preferred": [0, 10, 100, 190],
+          "content_height": false,
+          "released": ["top"],
+          "anchors": {"left": 0, "right": 100, "bottom": 200}
+        },
+        {
+          "id": "frameB",
+          "preferred": [120, 10, 80, 190],
+          "content_height": false,
+          "released": ["top"],
+          "anchors": {"left": 120, "right": 200, "bottom": 200}
+        }
+      ],
+      "authored_equalities": 2,
+      "css_anchor_count": 6,
+      "alignment_equations": 8,
+      "load": {"outcome": "resolved", "code": "", "rectangles": [[0, 10, 100, 190], [120, 10, 80, 190]]},
+      "runtime": [],
+      "declaration": "frameA.top = frameB.top = 10px\n"
+    },
+    {
+      "id": "inset",
+      "file": "inset.html",
+      "template": "inset",
+      "program": "inset",
+      "frames": [
+        {
+          "id": "frameA",
+          "preferred": [0, 240, 100, 50],
+          "content_height": false,
+          "released": ["top"],
+          "anchors": {"left": 0, "right": 100, "bottom": 290}
+        }
+      ],
+      "authored_equalities": 1,
+      "css_anchor_count": 3,
+      "alignment_equations": 4,
+      "load": {"outcome": "resolved", "code": "", "rectangles": [[0, 230, 100, 60]]},
+      "runtime": [],
+      "declaration": "frameA.top = 230px\n"
+    },
+    {
+      "id": "two-pass",
+      "file": "two-pass.html",
+      "template": "exceptions",
+      "program": "two-pass",
+      "frames": [
+        {
+          "id": "frameA",
+          "preferred": [0, 10, 100, 190],
+          "content_height": false,
+          "released": ["top", "bottom"],
+          "anchors": {"left": 0, "right": 100}
+        },
+        {
+          "id": "frameB",
+          "preferred": [120, 10, 80, 190],
+          "content_height": false,
+          "released": [],
+          "anchors": {"left": 120, "right": 200, "top": 10, "bottom": 200}
+        }
+      ],
+      "authored_equalities": 2,
+      "css_anchor_count": 6,
+      "alignment_equations": 8,
+      "load": {"outcome": "resolved", "code": "", "rectangles": [[0, 20, 100, 200], [120, 10, 80, 190]]},
+      "runtime": [],
+      "declaration": "frameA.top = 20px\nframeA.bottom = 220px\n"
+    },
+    {
+      "id": "constant-ignores-css-preference",
+      "file": "bottom-constant.html",
+      "template": "exceptions",
+      "program": "bottom-constant",
+      "frames": [
+        {
+          "id": "frameA",
+          "preferred": [0, 10, 100, 250],
+          "content_height": false,
+          "released": ["bottom"],
+          "anchors": {"left": 0, "right": 100, "top": 10}
+        },
+        {
+          "id": "frameB",
+          "preferred": [120, 10, 80, 190],
+          "content_height": false,
+          "released": [],
+          "anchors": {"left": 120, "right": 200, "top": 10, "bottom": 200}
+        }
+      ],
+      "authored_equalities": 1,
+      "css_anchor_count": 7,
+      "alignment_equations": 8,
+      "load": {"outcome": "resolved", "code": "", "rectangles": [[0, 10, 100, 210], [120, 10, 80, 190]]},
+      "runtime": [],
+      "sheet": "constant-preference.css",
+      "declaration": "frameA.bottom = 220px\n"
+    },
+    {
+      "id": "unmentioned-css-override",
+      "file": "bottom-constant.html",
+      "template": "exceptions",
+      "program": "bottom-constant",
+      "frames": [
+        {
+          "id": "frameA",
+          "preferred": [0, 10, 100, 190],
+          "content_height": false,
+          "released": ["bottom"],
+          "anchors": {"left": 0, "right": 100, "top": 10}
+        },
+        {
+          "id": "frameB",
+          "preferred": [120, 20, 80, 100],
+          "content_height": false,
+          "released": [],
+          "anchors": {"left": 120, "right": 200, "top": 20, "bottom": 120}
+        }
+      ],
+      "authored_equalities": 1,
+      "css_anchor_count": 7,
+      "alignment_equations": 8,
+      "load": {"outcome": "resolved", "code": "", "rectangles": [[0, 10, 100, 210], [120, 20, 80, 100]]},
+      "runtime": [],
+      "sheet": "unmentioned.css",
+      "declaration": "frameA.bottom = 220px\n"
+    },
+    {
+      "id": "marked-height-position_err",
+      "file": "marked-height-position_err.html",
+      "template": "stacked",
+      "program": "marked-height-position_err",
+      "frames": [
+        {
+          "id": "main",
+          "preferred": [0, 0, 100, 60],
+          "content_height": false,
+          "released": [],
+          "anchors": {"left": 0, "right": 100, "bottom": 60, "top": 0}
+        },
+        {
+          "id": "notes",
+          "preferred": [0, 60, 100, 40],
+          "content_height": true,
+          "released": ["top", "bottom"],
+          "anchors": {"left": 0, "right": 100}
+        }
+      ],
+      "authored_equalities": 1,
+      "css_anchor_count": 6,
+      "alignment_equations": 8,
+      "load": {"outcome": "error", "code": "constraints.incomplete", "rectangles": []},
+      "runtime": [],
+      "declaration": "notes.height = 40px\n"
+    }
+  ]
+}

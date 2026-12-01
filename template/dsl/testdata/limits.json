@@ -1,0 +1,64 @@
+{
+  "defaults": {"input_bytes": 65536, "line_bytes": 4096, "tokens": 8192, "equalities": 256, "diagnostics": 32},
+  "options": [
+    {"id": "zero-defaults", "value": 0, "outcome": "defaults"},
+    {"id": "negative-limit_err", "value": -1, "outcome": "configuration-error"}
+  ],
+  "recipes": [
+    {
+      "id": "input-bytes",
+      "kind": "comment-padding",
+      "prefix": "a.top=0px #",
+      "repeat": "x",
+      "suffix": "",
+      "counts": [20, 21, 22],
+      "limit": 32,
+      "measure": [31, 32, 33],
+      "outcomes": ["success", "success", "limit-error"]
+    },
+    {
+      "id": "line-bytes",
+      "kind": "comment-line",
+      "prefix": "#",
+      "repeat": "x",
+      "suffix": "\r\na.top=0px",
+      "counts": [14, 15, 16],
+      "limit": 16,
+      "measure": [15, 16, 17],
+      "outcomes": ["success", "success", "limit-error"]
+    },
+    {
+      "id": "tokens",
+      "kind": "flat-sum",
+      "prefix": "a.top=0px",
+      "repeat": "+0px",
+      "suffix": "",
+      "counts": [1, 2, 3],
+      "limit": 9,
+      "measure": [7, 9, 11],
+      "outcomes": ["success", "success", "limit-error"]
+    },
+    {
+      "id": "equalities",
+      "kind": "chain",
+      "prefix": "0",
+      "repeat": "=0",
+      "suffix": "",
+      "counts": [3, 4, 5],
+      "limit": 4,
+      "measure": [3, 4, 5],
+      "outcomes": ["success", "success", "limit-error"]
+    },
+    {
+      "id": "diagnostics",
+      "kind": "bad-lines",
+      "prefix": "",
+      "repeat": "(\n",
+      "suffix": "",
+      "counts": [1, 2, 3],
+      "limit": 2,
+      "measure": [1, 2, 3],
+      "outcomes": ["syntax-error", "syntax-error", "limit-error"]
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Constraint fixture</title>
+  <style>
+    .page { width: 120px; height: 100px; }
+    .frame { position: fixed; flow-from: main; left: 0; top: 10px; width: 100px; height: 40px; }
+  </style>
+  <script type="application/x-pagelayout-constraints" data-template="programmatic-page">main.top = -10px
+</script>
+  <script type="application/x-pagelayout-constraints" data-template="declared-page">main.top = (10px)
+</script>
+</head>
+<body>
+  <template id="fixed-page" data-type="page">
+    <div class="page">
+      <div id="main" class="frame "></div>
+    </div>
+  </template>
+  <template id="declared-page" data-type="page">
+    <div class="page">
+      <div id="main" class="frame "></div>
+    </div>
+  </template>
+  <template id="programmatic-page" data-type="page">
+    <div class="page">
+      <div id="main" class="frame "></div>
+    </div>
+  </template>
+</body>
+</html>

@@ -1,0 +1,23 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Constraint fixture</title>
+  <style>
+    .page { width: 100px; height: 100px; }
+    .frame { position: fixed; left: 0; width: 100px; }
+    #main { flow-from: main; top: 0; height: 60px; }
+    #notes { flow-from: notes; top: 60px; height: 40px; }
+  </style>
+  <script type="application/x-pagelayout-constraints" data-template="stacked">main.bottom = notes.top
+</script>
+</head>
+<body>
+  <template id="stacked" data-type="page">
+    <div class="page">
+      <div id="main" class="frame "></div>
+      <div id="notes" class="frame " data-frame-sizing="content-height"></div>
+    </div>
+  </template>
+</body>
+</html>
