@@ -1,7 +1,8 @@
 package dsl
 
-// Span identifies a half-open byte range in the supplied source. Line and Column
-// locate Start using one-based line and UTF-8-byte coordinates. CRLF counts as
+// Span identifies the half-open byte range [Start, End) in the supplied source,
+// using zero-based offsets. Line and Column locate Start using one-based line
+// and UTF-8-byte coordinates. CRLF counts as
 // one newline. A zero Span means absent; an EOF span has Start == End and a
 // positive Line and Column.
 type Span struct {
@@ -12,6 +13,8 @@ type Span struct {
 // Document owns source-ordered statements and their nested slices. Callers may
 // modify them; separate Parse calls never share mutable storage. Retained strings
 // are copied spellings, not references into the complete input string.
+// A Document describes syntax only; it contains no bound frame identities, CSS
+// geometry or solved values. Keep the input separately to use its source spans.
 type Document struct {
 	Statements []Statement
 }
@@ -36,7 +39,9 @@ type Sum struct {
 type Operator string
 
 const (
-	Add      Operator = "+"
+	// Add adds a term, and is also used for the first term of a sum.
+	Add Operator = "+"
+	// Subtract subtracts a term from the preceding sum.
 	Subtract Operator = "-"
 )
 
@@ -44,9 +49,12 @@ const (
 type TermKind string
 
 const (
+	// QuantityTerm selects Quantity and an optional literal Coefficient.
 	QuantityTerm TermKind = "quantity"
-	LengthTerm   TermKind = "length"
-	ZeroTerm     TermKind = "zero"
+	// LengthTerm selects a Literal with a unit suffix, not yet validated.
+	LengthTerm TermKind = "length"
+	// ZeroTerm selects a unitless Literal whose spelling denotes zero.
+	ZeroTerm TermKind = "zero"
 )
 
 // Term is a literal length/zero or a possibly scaled quantity. QuantityTerm uses
@@ -70,6 +78,7 @@ type Term struct {
 
 // Quantity names a frame or the reserved @page namespace and a property.
 // Properties retain their case and spelling for the caller's binding checks.
+// Parse does not enforce the HTML loader's top/bottom/height frame allowlist.
 // Name obeys [A-Za-z]+[0-9]* or is exactly @page. A frame named page is distinct
 // from @page. DotSpan preserves the separator independently of surrounding space.
 type Quantity struct {

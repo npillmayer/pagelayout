@@ -28,16 +28,28 @@
 //
 // The Stylesheets field of [LoadOptions] appends caller-supplied sheets after
 // head CSS, retaining normal specificity, inline-style and importance precedence.
-// No resource fetching or script execution occurs. CSS locations use the supplied stylesheet label;
-// HTML diagnostics preserve original node identity and wrapped causes.
+// No resource fetching or script execution occurs. CSS locations use the supplied
+// stylesheet label; HTML diagnostics preserve original node identity and causes.
 //
 // # Frame constraints
 //
 // A direct-head script with type="application/x-pagelayout-constraints" and
 // data-template="name" supplies inert linear equations for that definition.
-// Frame references allow top, bottom and height; @page supplies viewport constants.
-// Mentioning top/bottom releases that CSS border anchor; height releases both.
-// All horizontal and unmentioned vertical edges keep their resolved CSS values.
+// At most one nonempty block is accepted per template. The association and frame
+// IDs match exactly, including case. Each line contains a complete equality or
+// chain, such as main1.bottom = notes.bottom = main2.top. Flat sums, absolute
+// lengths, literal scaling and # comments are supported; inequalities, preferences,
+// parentheses and division are not.
+//
+// Frame references allow top, bottom and height, measured at border edges in the
+// page viewport; bottom is a coordinate, not a CSS inset. @page supplies constant
+// top/left (zero), right/width and bottom/height values. Mentioning a frame's top
+// or bottom on either side releases that CSS anchor; height releases both. Even
+// zero or cancelling terms count. All horizontal and unmentioned vertical edges
+// keep their resolved CSS values. Equations are simultaneous, not assignments;
+// constants fix new positions and conflicting equations fail. No separate CSS
+// height or restored edge anchor repairs an underdetermined system.
+//
 // Declarations are preflighted before any Go loader callback. ConstraintLimits
 // in [LoadOptions] bounds each block independently; zero fields select defaults.
 // Equality chains count once per adjacent pair; generated CSS anchors and internal
@@ -56,8 +68,11 @@
 //
 // Horizontal coordinates must be fixed by the contributed equations. A secondary
 // frame marked data-frame-sizing="content-height" receives its preferred CSS
-// height only when its height is not already implied. Equations determine all
-// other vertical geometry. Min/max dimensions are checked content bounds, not
+// content height for loading defaults only when its height is not already implied.
+// The marker does not itself release CSS edges. Runtime occupied heights also
+// refer to receiving content; padding and borders are added once. A selected
+// height conflicting with pinned edges rejects that choice. Equations determine
+// all other vertical geometry. Min/max dimensions are checked content bounds, not
 // resizing instructions. Missing, incomplete or invalid systems fail loading.
 // [Template.Frames] describes validated defaults; [Template.Sizing] describes
 // independent CSS preferences and bounds. [Template.ResolveHeights] resolves
@@ -67,6 +82,9 @@
 // and one receiver for each of up to two secondary channels. Its content profile
 // is narrower than the geometry API; it requires flat ASCII paragraphs and
 // excludes atomics. Content-height sizing is opt-in per secondary frame.
+// A valid collection may use the geometry API without belonging to that narrower
+// pagination family. Constraint diagnostics expose block-relative [DSLLocation]
+// values alongside HTML source identities; locations are not whole-file offsets.
 //
 // # Catalog lifetime and coordinates
 //

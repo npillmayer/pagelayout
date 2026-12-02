@@ -36,6 +36,8 @@ type ConstraintSession interface {
 // use CSS pixels and boxes denote border rectangles. Loading clones the solver
 // and rebinds each box; subsequent caller mutation cannot change a catalog.
 // No concurrent mutation may overlap loading; construction belongs in callbacks.
+// A programmatic system supplies its own fixed-edge equations: the implicit CSS
+// anchors used for HTML declarations are not added to a Go loader's contribution.
 type ConstraintSystem struct {
 	Solver *polyn.LinEqSolver
 	Boxes  map[FrameID]*boxeq.Box

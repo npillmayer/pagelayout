@@ -21,13 +21,17 @@ var (
 type DiagnosticKind string
 
 const (
-	SyntaxDiagnostic  DiagnosticKind = "syntax"
-	LimitDiagnostic   DiagnosticKind = "limit"
+	// SyntaxDiagnostic identifies malformed or empty equation text.
+	SyntaxDiagnostic DiagnosticKind = "syntax"
+	// LimitDiagnostic identifies exhaustion of a configured parsing budget.
+	LimitDiagnostic DiagnosticKind = "limit"
+	// OptionsDiagnostic identifies invalid limit configuration.
 	OptionsDiagnostic DiagnosticKind = "options"
 )
 
 // Diagnostic is a detached error value. Limit identifies a Limits field for
 // limit/options failures; Maximum records that field's configured value.
+// Span is relative to the supplied equation text, not an enclosing HTML file.
 // Message is explanatory prose, not a machine-readable identifier.
 type Diagnostic struct {
 	Kind    DiagnosticKind
@@ -37,6 +41,7 @@ type Diagnostic struct {
 	Maximum int
 }
 
+// Error formats the location, category and explanatory message.
 func (d Diagnostic) Error() string {
 	return fmt.Sprintf("dsl %d:%d [%s]: %s", d.Span.Line, d.Span.Column, d.Kind, d.Message)
 }
@@ -61,6 +66,7 @@ type Error struct {
 	diagnostics []Diagnostic
 }
 
+// Error joins the formatted diagnostics with newlines.
 func (e *Error) Error() string {
 	var text strings.Builder
 	for i, d := range e.diagnostics {

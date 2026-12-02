@@ -3,13 +3,17 @@ package dsl
 import "strings"
 
 // Parse parses complete physical lines into an exclusively owned flat document.
-// It returns nil and *Error on any failure. Syntax recovery resumes at the next
+// It requires at least one equation; blank lines and # comments are allowed.
+// The zero Options value selects DefaultLimits. It returns nil and *Error on
+// any failure. Syntax recovery resumes at the next
 // newline and reports at most one syntax diagnostic per line; a work limit stops
 // immediately. Invalid UTF-8 is rejected, including inside comments.
 //
-// Names, properties, units and numeric ranges require subsequent binding checks.
-// Parse preserves them without floating-point conversion, CSS handling or solver
-// access. Locations describe the supplied bytes, including any prior HTML repair.
+// Frame-name spelling is checked with ValidFrameID, but frame existence,
+// properties, units and numeric ranges require subsequent binding checks.
+// Parse preserves spellings without floating-point conversion, CSS handling or
+// solver access. Locations describe the supplied bytes, including any prior HTML
+// repair. A successful parse does not establish a valid template arrangement.
 func Parse(source string, options Options) (*Document, error) {
 	limits, invalid := options.Limits.Normalize()
 	if invalid != nil {

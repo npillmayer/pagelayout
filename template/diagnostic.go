@@ -154,9 +154,12 @@ type CSSLocation struct {
 }
 
 // DSLLocation is a half-open byte range within a constraint data block's parsed
-// text. Line and Column are one-based UTF-8-byte coordinates; CRLF counts as one
-// newline. These are not whole-file HTML offsets. A zero value means unavailable;
-// EOF locations have Start == End and positive Line/Column values.
+// text. Start and End are zero-based offsets; Line and Column use one-based line
+// and UTF-8-byte coordinates. The HTML parser's raw-text processing precedes
+// these locations; they are not whole-file offsets. CRLF counts as one newline.
+// A zero value means unavailable; EOF locations have Start == End and positive
+// Line/Column values. Carrier/association and combined-geometry failures can
+// identify HTML sources without a DSL location.
 type DSLLocation struct {
 	Start, End   int
 	Line, Column int
@@ -169,9 +172,11 @@ type Diagnostic struct {
 	Stage, Code string
 	Source      SourceRef
 	CSS         CSSLocation
-	DSL         DSLLocation
-	Message     string
-	cause       error
+	// DSL locates a parsing, binding or authored-equation failure in block text.
+	// It is zero when no equation-text location applies.
+	DSL     DSLLocation
+	Message string
+	cause   error
 }
 
 func (d diagnostic) public() Diagnostic {

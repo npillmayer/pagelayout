@@ -32,6 +32,9 @@ type LoadOptions struct {
 	// ConstraintLimits bounds each HTML declaration independently. Zero fields
 	// select dsl.DefaultLimits; negative fields fail before parsing or callbacks,
 	// even without a declaration. These limits do not constrain Go equation systems.
+	// The equation budget counts adjacent authored equalities, excluding generated
+	// CSS anchors and internal box alignment. Exhaustion returns a LoadError;
+	// it is not evidence that the template geometry is infeasible.
 	ConstraintLimits dsl.Limits
 }
 
@@ -40,6 +43,12 @@ type LoadOptions struct {
 // It returns a complete immutable catalog, or nil with a *LoadError. A failure
 // never publishes a partial catalog or changes previously returned catalogs.
 // The reader remains owned by the caller and is not closed.
+//
+// Embedded constraint data blocks are compiled automatically, with no supplied
+// ConstraintLoader required. Every declaration is checked before Go callbacks;
+// a declaration and a nonnil Go system for the same template are a conflict.
+// Additional stylesheets affect CSS anchors and preferred sizes through the
+// normal cascade, but do not override explicit equations.
 //
 // Frames need positive receiving areas, must fit within the page, and must not
 // overlap in their border boxes. Touching edges are allowed within the documented

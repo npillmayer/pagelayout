@@ -8,7 +8,7 @@ type Options struct {
 }
 
 // Limits bounds parsing work. Zero fields select defaults; negative fields are
-// invalid. No value means unlimited. Counts are local to one Parse call.
+// invalid. There is no unlimited sentinel. Counts are local to one Parse call.
 type Limits struct {
 	InputBytes  int // Entire source, including comments and line terminators.
 	LineBytes   int // One physical line, excluding its terminator.
@@ -19,6 +19,8 @@ type Limits struct {
 
 // DefaultLimits returns an independent value containing the default work caps.
 // They are adjustable work limits, not geometric or mathematical restrictions.
+// Defaults are 64 KiB of input, 4 KiB per line, 8,192 tokens, 256 authored
+// equalities and 32 diagnostics. Their numerical values are working hypotheses.
 func DefaultLimits() Limits {
 	return Limits{InputBytes: 64 * 1024, LineBytes: 4 * 1024, Tokens: 8192, Equations: 256, Diagnostics: 32}
 }

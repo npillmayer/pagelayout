@@ -193,8 +193,7 @@ default. No horizontal equations or general preference operator are needed.
 ### Complete illustrative collection
 
 This uses a 300px by 510px page, leaving 10px above and below the receiving area.
-It illustrates the adopted authoring format; the collection is not yet accepted
-by the loader.
+The ordinary template loaders accept the collection directly.
 
 ```html
 <!doctype html>
