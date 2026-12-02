@@ -1,0 +1,56 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Ten-frame editorial page</title>
+  <style>
+    .page { width: 600px; height: 800px; background: white; }
+    .frame { position: fixed; }
+    .main { flow-from: main; background: #eff6ff; }
+    #banner { left: 20px; top: 20px; width: 560px; height: 60px; flow-from: heading; background: #e7eef5; }
+    #deck { left: 20px; top: 90px; width: 560px; height: 40px; flow-from: deck; background: #e7eef5; }
+    #main1 { left: 20px; top: 140px; width: 170px; height: 520px; }
+    #main2 { left: 200px; top: 140px; width: 170px; height: 520px; }
+    #main3 { left: 380px; top: 140px; width: 200px; height: 360px; }
+    #illustration { left: 380px; top: 510px; width: 200px; height: 150px; flow-from: figures; background: #e7f4e8; }
+    #caption { left: 380px; top: 670px; width: 200px; height: 40px; flow-from: captions; background: #e7f4e8; }
+    #notes { left: 20px; top: 670px; width: 350px; height: 70px; flow-from: notes; background: #fff4d6; }
+    #folio { left: 20px; top: 760px; width: 40px; height: 20px; flow-from: folio; }
+    #credit { left: 70px; top: 760px; width: 510px; height: 20px; flow-from: credits; }
+  </style>
+  <script type="application/x-pagelayout-constraints" data-template="editorial">
+# References release anchors on both sides; keep the banner bottom explicit.
+banner.bottom = 80px
+deck.top = banner.bottom + 10px
+deck.height = 40px
+main1.top = main2.top = main3.top = deck.bottom + 10px
+# Notes' preferred or selected height moves the main/illustration boundary.
+main1.bottom = main2.bottom = illustration.bottom = notes.top - 10px
+illustration.height = 150px
+main3.bottom = illustration.top - 10px
+caption.top = illustration.bottom + 10px
+notes.bottom = @page.bottom - 60px
+folio.top = credit.top = @page.bottom - 40px
+caption.bottom = notes.bottom - 30px
+  </script>
+</head>
+<body>
+  <!-- Load and preview this collection, or resolve heights through the template
+       API. Its three main receivers and extra channels exceed the paginator's
+       bounded content-height family. -->
+  <template id="editorial" data-type="page">
+    <div class="page">
+      <div id="banner" class="frame"></div>
+      <div id="deck" class="frame"></div>
+      <div id="main1" class="frame main"></div>
+      <div id="main2" class="frame main"></div>
+      <div id="main3" class="frame main"></div>
+      <div id="illustration" class="frame"></div>
+      <div id="caption" class="frame"></div>
+      <div id="notes" class="frame" data-frame-sizing="content-height"></div>
+      <div id="folio" class="frame"></div>
+      <div id="credit" class="frame"></div>
+    </div>
+  </template>
+</body>
+</html>

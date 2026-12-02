@@ -1,0 +1,46 @@
+[
+  {
+    "Name": "stacked",
+    "File": "template/testdata/constraint-authoring/stacked.html",
+    "Template": "stacked",
+    "Counts": {
+      "HTMLBytes": 677, "BlockBytes": 24, "LongestLineBytes": 23,
+      "Frames": 2, "Tokens": 8, "Terms": 2, "Statements": 1,
+      "Equalities": 1, "ReleasedEdges": 2, "CSSAnchors": 6,
+      "BoxAlignmentEquations": 8
+    }
+  },
+  {
+    "Name": "main-notes",
+    "File": "template/testdata/constraint-authoring/main-notes.html",
+    "Template": "article",
+    "Counts": {
+      "HTMLBytes": 853, "BlockBytes": 40, "LongestLineBytes": 39,
+      "Frames": 3, "Tokens": 12, "Terms": 3, "Statements": 1,
+      "Equalities": 2, "ReleasedEdges": 3, "CSSAnchors": 9,
+      "BoxAlignmentEquations": 12
+    }
+  },
+  {
+    "Name": "transitive",
+    "File": "testdata/frame-constraints/declarative-transitive.html",
+    "Template": "dynamic",
+    "Counts": {
+      "HTMLBytes": 1088, "BlockBytes": 68, "LongestLineBytes": 39,
+      "Frames": 4, "Tokens": 21, "Terms": 5, "Statements": 2,
+      "Equalities": 3, "ReleasedEdges": 5, "CSSAnchors": 11,
+      "BoxAlignmentEquations": 16
+    }
+  },
+  {
+    "Name": "editorial",
+    "File": "examples/constraints/editorial.html",
+    "Template": "editorial",
+    "Counts": {
+      "HTMLBytes": 2671, "BlockBytes": 577, "LongestLineBytes": 76,
+      "Frames": 10, "Tokens": 121, "Terms": 35, "Statements": 11,
+      "Equalities": 16, "ReleasedEdges": 17, "CSSAnchors": 23,
+      "BoxAlignmentEquations": 40
+    }
+  }
+]

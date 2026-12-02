@@ -37,6 +37,30 @@ Template frames do not restyle content. They supply dimensions and their own
 paint; text, paragraph paint and box edges retain source-document styles. Put
 `flow-into` rules in the content document and `flow-from` rules in the collection.
 
+## Relationships between frames
+
+Start with complete CSS rectangles and add one direct-head data block per
+constrained template:
+
+```html
+<script type="application/x-pagelayout-constraints" data-template="article">
+main1.bottom = notes.bottom = main2.top
+</script>
+```
+
+This names frame HTML IDs, with one equality or chain per line. Mentioned top or
+bottom edges are released from their CSS positions; a height mention releases
+both. All other edges keep their CSS coordinates. Mark a secondary frame with
+`data-frame-sizing="content-height"` to let a selected occupied height determine
+the shared boundary. Its CSS height supplies the loading default when equations
+do not already imply a height. The marker alone releases no edge.
+
+Ordinary loaders and all three `pgtmpl` commands accept these blocks automatically.
+See [constraint authoring](CONSTRAINT-AUTHORING.md) for grammar, units and errors,
+and the [runnable examples](../examples/constraints/README.md) for stacked,
+two-main/notes and larger preview layouts. Loading/preview accepts more receiver
+arrangements than the bounded content-height pagination family.
+
 ## Overrides and validation
 
 Additional author stylesheets can change paint, positions or sizes through the

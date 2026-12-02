@@ -11,7 +11,8 @@ supplies geometry, never a replacement CSS ancestry.
 
 | Package or module | Responsibility |
 | --- | --- |
-| `pagelayout/template` | Inspect and validate collections; compile immutable page/frame defaults, paint and channel bindings; resolve explicit height requirements on private constraint clones. |
+| `pagelayout/template/dsl` | Parse standalone flat equation text and report byte spans; standard-library-only, without HTML or geometry policy. |
+| `pagelayout/template` | Inspect collections and bind embedded declarations or accept Go systems; compile immutable defaults, paint and channels; resolve explicit height requirements on private constraint clones. |
 | `pagelayout/content` | Style the original content document, validate its profile, partition and normalize boxes, retain source mappings, and mediate preparation and fitting access. |
 | `pagelayout/preparation/typography` | Adapt explicit typography services to preparation, intrinsic measurement, whole-tree layout and resumable fitting. |
 | `pagelayout` | Validate ownership and forced breaks; construct pages, search template sequences, transition spans and deliver selected output. |
@@ -82,11 +83,17 @@ their viewport. Fixed geometry is compiled before any content fitting. Border
 and receiving rectangles, paint and source identities are values in the catalog.
 The [template reference](TEMPLATE-LOADING.md) defines the accepted profile.
 
-A caller-supplied constraint loader can replace the fixed arrangement with
-border-box equations. Loading fixes horizontal geometry and resolves valid
+Embedded data blocks express exceptions to CSS vertical border edges; unmentioned
+edges and horizontal geometry retain CSS anchors. An optional Go constraint
+loader instead supplies a complete system with explicit anchors. The two sources
+cannot both contribute to one definition. Loading snapshots equations and resolves valid
 defaults. During pagination, marked secondary frames supply their selected
 occupied heights; the template resolver returns independent numeric rectangles.
 The immutable catalog's defaults do not change, and no content is restyled.
+See [constraint authoring](CONSTRAINT-AUTHORING.md) for the source contract and
+[representative measurements](CONSTRAINT-AUTHORING-MEASUREMENTS.md) for parser,
+compiler and full-load costs. The authoring path does not broaden pagination's
+bounded receiver/content family.
 
 Content is styled once in its original HTML ancestry. Non-nested named block
 branches are extracted before normalization. Residual content is the sole `main`

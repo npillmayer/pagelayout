@@ -120,3 +120,22 @@ a private cloned equation system instead of loading workspace; detached geometry
 releases that base as well.
 The [pagination fixtures](../../../testdata/frame-constraints/README.md#declarative-pagination-collections)
 add real-font, border/content-geometry, transitive activation and search comparisons.
+
+## Representative measurements
+
+[measurements.json](measurements.json) records module-root-relative collection
+paths and reviewed byte, token, term, statement, equality and frame-edge counts.
+It covers the small stack, two-main/notes collection, transitive pagination
+collection and ten-frame editorial preview. All inputs load with default limits.
+
+```sh
+go test ./template -run '^TestCA07RepresentativeCounts$' -count=1
+go test ./template -run '^$' -bench '^BenchmarkConstraintAuthoring$' -benchmem -benchtime=250ms -count=5 -cpu=1
+```
+
+Run from the module root. Tests check exact parser budgets and editorial default
+rectangles without rewriting the manifest. [benchmarks.txt](benchmarks.txt)
+contains the recorded raw observations; the [measurement report](../../../doc/CONSTRAINT-AUTHORING-MEASUREMENTS.md)
+specifies the environment, phase boundaries and median results. Benchmark time
+and allocations are observations, not ordinary-test thresholds. Numerical work
+caps remain unchanged working hypotheses.

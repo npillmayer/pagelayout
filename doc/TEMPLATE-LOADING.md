@@ -150,6 +150,15 @@ Negative fields fail even without a block; zero fields select defaults. Work cap
 do not apply to Go systems. Selected systems share association validation,
 Clone/Rebind, default completion and whole-collection publication.
 
+The parser in `template/dsl` depends only on the Go standard library. The parent
+package uses checked `w3c-dom/dimen.ParseAbsolute` conversion and `arithm` for
+linear arithmetic, construction and snapshotting. No parsed statements or
+compiler workspace survive publication. Per-block defaults are 64 KiB input,
+4 KiB per physical line, 8,192 tokens, 256 expanded authored equalities and
+32 diagnostics. These numerical work caps remain provisional; the
+[representative measurements](CONSTRAINT-AUTHORING-MEASUREMENTS.md) separate
+authoring counts, generated equations and loading costs.
+
 The contributed base must fix all horizontal coordinates before default heights
 are inserted. On a private clone, `Expr.Evaluate()` checks each declared secondary
 height in source order. Known heights are preserved; unknown heights receive the
@@ -218,6 +227,12 @@ The [detached geometry lifetime proof](../template/constraint_lifetime_test.go)
 keeps accepted and rejected results while releasing the private base and all
 loading views. The [real-font pagination proof](../frame_constraints_realfont_test.go)
 checks selected geometry through actual paint callbacks after execution closes.
+Declarative [geometry/pagination comparisons](../constraint_authoring_proof_test.go)
+use equivalent explicit Go systems, and [isolation/lifetime tests](../template/declaration_proof_test.go)
+cover independent source/options/overrides and collection of parser/compiler state.
+The [representative benchmarks](../template/declaration_benchmark_test.go) measure
+parsing, binding, compilation and full loading separately. A ten-frame collection
+is valid for loading and preview; it does not extend the dynamic-pagination family.
 
 ```sh
 go test ./template -run '^Example' -v

@@ -64,6 +64,7 @@ such a collection programmatically.
 go run ./pgtmpl serve examples/03-magazine.html
 go run ./pgtmpl serve examples/03-magazine.html --addr 127.0.0.1:8081
 go run ./pgtmpl serve examples/constraints/main-notes.html
+go run ./pgtmpl serve examples/constraints/editorial.html
 ```
 
 Open the printed URL. The default address is `127.0.0.1:8080`; port `0` asks
@@ -86,6 +87,8 @@ Restart after editing input files. It displays templates without flowing content
 and does not launch the browser automatically. Constrained templates show the
 catalog's solved defaults, using preferred CSS heights for content-height frames;
 the viewer does not run content pagination or choose occupied heights.
+The ten-frame editorial example can be loaded and previewed even though its
+receiver family exceeds the paginator's content-height profile.
 
 ## Apply your own stylesheet
 

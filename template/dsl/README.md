@@ -70,6 +70,11 @@ Blank lines and `#` comments are accepted. LF, CR and CRLF end a statement;
 CRLF advances one line. EOF can end the final statement without a newline.
 Comments may contain UTF-8; invalid encoding is rejected even inside comments.
 
+For a larger block to inspect, use the eleven statements in the
+[editorial collection](../../examples/constraints/editorial.html). Supply the
+script's text to `Parse`, rather than the enclosing HTML. For full collection
+validation, use the parent package's ordinary loader.
+
 ## Checking semantic values
 
 A successful parse checks syntax only. Bind quantity names to your frames, check

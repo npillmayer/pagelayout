@@ -20,9 +20,9 @@
 - [Template HTML/CSS profile and geometry](TEMPLATE-LOADING.md).
 - [Frame constraints](FRAME-CONSTRAINTS.md): intent, loader and geometry contracts,
   bounded page exploration, numeric validation and ownership.
-- [Constraint authoring](CONSTRAINT-AUTHORING.md): adopted HTML data-block and
-  equation-language contracts, with an
-  [implementation plan](CONSTRAINT-AUTHORING-PLAN.md).
+- [Constraint authoring](CONSTRAINT-AUTHORING.md): supported HTML data-block and
+  equation-language contracts, with [measurements](CONSTRAINT-AUTHORING-MEASUREMENTS.md)
+  and a [completed implementation checklist](CONSTRAINT-AUTHORING-PLAN.md).
 - [Content profile, routing and source identities](CONTENT-LOADING.md).
 - [Preparation, measurement and fitting](PREPARATION.md).
 - [Pagination, loss, outcomes and delivery](SHIPOUT.md).
@@ -31,8 +31,9 @@
 
 - [Template collections](../examples/README.md): simple and multi-frame designs,
   CSS overrides and invalid inputs.
-- [Content-sized notes](../examples/constraints/README.md): a Go constraint loader,
-  separate collection/content files, explicit fonts and selected-page painting.
+- [Frame relationships](../examples/constraints/README.md): embedded equations,
+  CSS overrides, an editorial preview and authoring errors; a separate Go-loader
+  example includes content, explicit fonts and selected-page painting.
 - [Constrained pagination proofs](../testdata/frame-constraints/README.md): independent
   arrangement references, real-font/lifetime checks and search-quality observations.
 - [Content documents](../content/testdata/README.md): ownership, source styles,

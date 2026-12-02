@@ -108,7 +108,7 @@ The browser preview shows the templates' empty frames. See the
 [collection examples](examples/README.md) for more inputs and stylesheet overrides.
 
 For a two-frame main chain, mark both frames `flow-from:main` and specify their
-relationships in the constraint loader. Their widths stay fixed but may differ.
+relationships in an embedded constraint block or a Go loader. Their widths stay fixed but may differ.
 Frames receive material in HTML source order, even if their visual positions
 change. The paginator explores shorter and empty placements as well as full ones,
 and resumes each choice in the next receiver using its exact continuation.

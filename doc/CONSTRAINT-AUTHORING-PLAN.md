@@ -1,20 +1,19 @@
 # Constraint authoring: implementation plan
 
-This plan implements the adopted contracts in
-[CONSTRAINT-AUTHORING.md](CONSTRAINT-AUTHORING.md). The result is a collection
-that carries its frame equations in an inert HTML data block and loads through
-ordinary `template` APIs and `pgtmpl`, without a client-written Go loader.
+This checklist maps the implemented contracts in
+[CONSTRAINT-AUTHORING.md](CONSTRAINT-AUTHORING.md) to their validation evidence.
+A collection carries its frame equations in an inert HTML data block and loads
+through ordinary `template` APIs and `pgtmpl`, without a client-written Go loader.
 
-**Status:** CA-00 through CA-06 are complete: fixtures/reference checks,
+**Status:** CA-00 through CA-07 are complete: fixtures/reference checks,
 standalone parsing, HTML discovery/locations/frame IDs, exception collection,
 CSS anchors, linear compilation, ordinary loader dispatch/publication and CLI
-behavior/examples, plus pagination equivalence, isolation and lifetime proofs.
-CA-07 measurements and documentation completion remain pending.
+behavior/examples, pagination equivalence, isolation and lifetime proofs,
+representative measurements and current documentation.
 Public reader and file loaders accept declarative collections.
 The authoring decisions are settled; numerical work limits remain working
-hypotheses. Work packages below are ordered
-implementation and validation units, not additional language proposals. No git
-operations are part of the work.
+hypotheses. Work packages below identify implementation and validation units,
+not additional language proposals. No git operations are part of the work.
 
 ## Scope and invariants
 
@@ -56,7 +55,7 @@ are required by the adopted design.
 
 | Module/package | Existing capability | Required work |
 | --- | --- | --- |
-| `pagelayout/template` | Structural validation, isolated CSS, checked preferences, declaration preflight, contribution selection, Go-loader lifecycle, snapshot/default/runtime resolution and value diagnostics; declarative equivalence/isolation/lifetime proofs. | Add representative measurements. |
+| `pagelayout/template` | Structural validation, isolated CSS, checked preferences, declaration preflight, contribution selection, Go-loader lifecycle, snapshot/default/runtime resolution and value diagnostics; equivalence/isolation/lifetime proofs and representative measurements. | Preserve source identity, numeric boundaries and immutable publication. |
 | `pagelayout/template/dsl` | Standard-library tokenizer, flat parser, owned statements, source spans, structured errors and limits. | Reuse `Parse`, `Limits.Normalize` and `ValidFrameID`; keep HTML, binding and solver concerns outside the package. |
 | `pagelayout/pgtmpl` | `load`, `serve` and `find` delegate to ordinary template loading; declarative-path tests cover command output/status, default SVG geometry, snapshot navigation and search fallback. | Preserve the startup snapshot and ordinary loading path. No new CLI flag or parser in the CLI is required. |
 | `arithm/boxeq` | `NewBox`, six edge/dimension accessors, one solver namespace and `Rebind`. | Reuse unchanged. Allocate every frame box before translating references. |
@@ -482,9 +481,23 @@ and new retention checks cover the newly introduced loading objects.
 
 ## CA-07: measure representative pages and finish documentation
 
-Keep the initial numerical defaults as working hypotheses:
+**Status:** complete. The [measurement report](CONSTRAINT-AUTHORING-MEASUREMENTS.md)
+records four representative inputs, pinned syntax/anchor/alignment counts,
+separate Parse/Bind/Compile/Load benchmarks and five raw samples per operation
+with environment details. The [ten-frame editorial collection](../examples/constraints/editorial.html)
+uses 11 authored statements / 16 expanded equalities. It is a loading/preview
+example, outside the bounded dynamic-pagination family. The
+[deterministic checks](../template/declaration_benchmark_test.go) verify the
+counts, exact parser-budget boundaries and default geometry without timing or
+allocation thresholds. Numerical caps remain unchanged working hypotheses.
 
-| Per-block limit | Initial value |
+The documentation index, template/constraint/authoring references, package guides,
+godoc and working guidance describe ordinary data-block loading and the separate
+parser/HTML/solver responsibilities. No sibling-module changes are required.
+
+Keep the numerical defaults as working hypotheses:
+
+| Per-block limit | Default value |
 | --- | ---: |
 | Input bytes | 64 KiB |
 | Physical line bytes | 4 KiB |
@@ -533,8 +546,9 @@ go vet ./...
 ```
 
 Run targeted race checks for the new load isolation/lifetime tests and affected
-existing constraint proofs. Parser benchmarks and bounded fuzz runs are explicit
-extra checks; ordinary tests retain deterministic fixtures and limit boundaries.
+existing constraint proofs. Benchmarks are run explicitly using the command in
+the measurement report; bounded fuzz runs remain optional extra checks. Ordinary
+tests retain deterministic fixtures and limit boundaries.
 
 Relevant sibling regressions, run from their respective module directories:
 

@@ -5,7 +5,7 @@ exceptions to its fixed vertical geometry in an embedded, non-executable data
 block. Unmentioned edges retain their resolved CSS positions. The equations
 replace those defaults only for the edges they mention.
 
-**Status:** ordinary reader and file loaders implement the authoring, parsing,
+Ordinary reader and file loaders implement the authoring, parsing,
 compilation and immutable publication contracts below. All declarations are
 preflighted before Go callbacks. The standalone
 [template/dsl parser](../template/dsl/README.md) remains available independently.
@@ -16,15 +16,18 @@ The loader also accepts complete equation systems through a Go `ConstraintLoader
 with at most one contributing source per template. Numerical work-limit values
 remain working hypotheses; their configuration and failure behavior are settled.
 
-[CONSTRAINT-AUTHORING-PLAN.md](CONSTRAINT-AUTHORING-PLAN.md) defines the staged
-implementation, sibling API boundaries and required validation.
+The [measurement report](CONSTRAINT-AUTHORING-MEASUREMENTS.md) records representative
+work counts, benchmark results and reproducible commands. The
+[implementation checklist](CONSTRAINT-AUTHORING-PLAN.md) links the verification
+evidence. [Runnable examples](../examples/constraints/README.md) show authoring,
+CSS overrides and diagnostics through the ordinary CLI.
 
 The [frame-constraints design](FRAME-CONSTRAINTS.md) defines the implemented
-geometry, ownership and pagination contracts. This extension supplies an authoring
+geometry, ownership and pagination contracts. The data block supplies an authoring
 front end to those contracts; it does not broaden the dynamic pagination profile
 or add implicit CSS anchors to programmatic Go-loader systems.
 
-## Adopted design
+## Design
 
 - CSS defines the complete initial border rectangles, bounds and appearance.
   A declarative block lists exceptions to fixed vertical edge positions.
@@ -630,11 +633,13 @@ box-alignment equations are measured separately. The flat grammar needs no
 expression-depth limit. Work stops on limit exhaustion with a structured error;
 this never means geometry rejection, mathematical infeasibility or `NoFit`.
 
-**Working hypotheses:** the following numerical defaults apply per block and
-need validation with tests. They are adjustable work caps, not fixed properties
-of the language or solver.
+**Working hypotheses:** the following numerical defaults apply per block. Boundary
+tests check their enforcement, and [representative measurements](CONSTRAINT-AUTHORING-MEASUREMENTS.md)
+show the work used by two-, three-, four- and ten-frame collections. This sample
+does not establish universal limits; the caps remain adjustable, rather than
+fixed properties of the language or solver.
 
-| Limit | Initial value |
+| Limit | Default value |
 | --- | ---: |
 | Input size | 64 KiB |
 | Physical line size | 4 KiB |
@@ -664,11 +669,11 @@ a stylesheet. Bounds remain validators, not optimization constraints.
 There is no general `preferred expression = value` operator, explicit
 read-only CSS-value reference, or equation-block override facility. Semantic
 conveniences, broader term syntax and richer dynamic pagination remain separate
-extensions. The initial language describes vertical exceptions using the
+extensions. The language describes vertical exceptions using the
 existing geometric mechanism and actionable errors.
 
 ## Decision status
 
-No authoring-contract decisions remain open for the initial language. The
+No authoring-contract decisions remain open for the supported language. The
 numerical work-limit values above remain working hypotheses. Deferred extensions
 are outside this scope; implementing them requires a separate design decision.

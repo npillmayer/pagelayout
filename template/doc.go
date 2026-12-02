@@ -27,8 +27,8 @@
 // [LoadFSWithOptions] and [LoadFileWithOptions] also accept [LoadOptions].
 //
 // The Stylesheets field of [LoadOptions] appends caller-supplied sheets after
-// head CSS, retaining normal specificity, inline-style and importance precedence. No resource fetching
-// or script execution occurs. CSS locations use the supplied stylesheet label;
+// head CSS, retaining normal specificity, inline-style and importance precedence.
+// No resource fetching or script execution occurs. CSS locations use the supplied stylesheet label;
 // HTML diagnostics preserve original node identity and wrapped causes.
 //
 // # Frame constraints
@@ -40,6 +40,11 @@
 // All horizontal and unmentioned vertical edges keep their resolved CSS values.
 // Declarations are preflighted before any Go loader callback. ConstraintLimits
 // in [LoadOptions] bounds each block independently; zero fields select defaults.
+// Equality chains count once per adjacent pair; generated CSS anchors and internal
+// box alignment do not consume that budget. Limits are configurable work guards,
+// and exhaustion is a loading error rather than geometric infeasibility.
+// The standalone template/dsl package handles syntax; this package binds HTML
+// identities, converts checked lengths and constructs the linear system.
 //
 // [LoadOptions.Constraints] accepts a [ConstraintLoader]. It receives borrowed
 // original source handles and copied CSS preferences, and returns a per-template
@@ -69,8 +74,9 @@
 // recascading or geometry work. Catalogs retain compiled values, not DOM/CSSOM
 // state, loaders or callbacks. Contributed equations are retained in an immutable
 // private snapshot, separate from default completion. Accessors return copied
-// descriptions and slices; inspection is safe
-// after input closure and across concurrent readers.
+// descriptions and slices; inspection is safe after input closure and across
+// concurrent readers. Parsed blocks, exception maps and compiler workspaces are
+// released; selected-height resolution does not evaluate DSL text again.
 //
 // Page dimensions and frame border/content rectangles use page-local CSS pixels.
 // A frame's content origin already includes its position and edges. [Paint]

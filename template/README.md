@@ -169,6 +169,20 @@ Zero fields use `dsl.DefaultLimits()`; negative fields fail even without a block
 Limits govern declarations, not Go-authored systems. Every declaration is checked
 before any Go callback; errors return no catalog.
 
+For example, set a per-block authored-equality budget while loading normally:
+
+```go
+catalog, err := template.LoadFSWithOptions(os.DirFS("."), "pages.html",
+    template.LoadOptions{ConstraintLimits: dsl.Limits{Equations: 80}})
+if err != nil {
+    return err
+}
+```
+
+The budget counts adjacent equalities, so `main1.bottom = notes.bottom = main2.top`
+uses two. Generated CSS anchors and internal box alignment do not count toward
+it. Limit exhaustion is a loading error, not evidence that the geometry cannot fit.
+
 Alternatively, pass a `ConstraintLoader` in `LoadOptions.Constraints`, including
 with `LoadFSWithOptions` and `LoadFileWithOptions`. The
 [executable example](constraints_example_test.go) defines a complete
@@ -217,6 +231,8 @@ check the resolved **content** dimensions without resizing or clamping them.
 explicit zero maximum. All inspection values are independent copies.
 
 Content-height catalogs support loading, inspection and explicit height resolution.
+The [ten-frame editorial collection](../examples/constraints/README.md#preview-a-larger-page)
+is an example for these APIs and for `pgtmpl` previews.
 The root package also paginates a bounded family with main and secondary receivers; see its
 [usage and content restrictions](../README.md). Broader collections can still use
 this package's geometry APIs independently of pagination. The `pgtmpl` command

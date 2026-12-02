@@ -17,7 +17,7 @@ type Limits struct {
 	Diagnostics int // Maximum returned diagnostics, including a limit diagnostic.
 }
 
-// DefaultLimits returns an independent value containing the initial work caps.
+// DefaultLimits returns an independent value containing the default work caps.
 // They are adjustable work limits, not geometric or mathematical restrictions.
 func DefaultLimits() Limits {
 	return Limits{InputBytes: 64 * 1024, LineBytes: 4 * 1024, Tokens: 8192, Equations: 256, Diagnostics: 32}

@@ -43,6 +43,9 @@ go run ./pgtmpl serve examples/constraints/main-notes.html --css examples/constr
 These collections load without a Go constraint loader. The override changes the
 preferred notes height and moves the shared main/notes edge. The guide includes
 syntax, reference and geometry error collections and their corrections.
+For a larger geometry/preview example, try the [ten-frame editorial collection](constraints/editorial.html).
+Its three main receivers and additional secondary channels are outside the
+bounded content-height pagination profile.
 
 The separate [Go-loader example](constraints/README.md#paginate-with-a-go-constraint-loader)
 pairs `collection.html` with a content document and an application constraint

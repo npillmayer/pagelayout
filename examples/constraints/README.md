@@ -84,6 +84,25 @@ the occupied height refer to content; include padding and border when adapting
 these examples. See the [template API guide](../../template/README.md#supply-frame-relationships)
 to supply the same CSS as `LoadOptions.Stylesheets`.
 
+## Preview a larger page
+
+[editorial.html](editorial.html) has ten frames: a banner and deck, three main
+receivers, illustration and caption, notes, folio and credits. Eleven statements
+connect their vertical geometry. CSS supplies horizontal positions and retained
+vertical anchors; the notes height moves the main/illustration boundary.
+
+```sh
+go run ./pgtmpl load examples/constraints/editorial.html
+go run ./pgtmpl serve examples/constraints/editorial.html
+```
+
+The default page is 600 × 800px, with 70px notes and three main frames beginning
+at y=140px. The first two end at y=660px; the third ends at y=500px above the
+illustration. Use `Template.ResolveHeights` to resolve another notes height
+explicitly. This collection is for loading, geometry inspection and preview:
+three main receivers and its additional channels exceed the paginator's bounded
+content-height family. The ten-frame example does not change that admission rule.
+
 ## Diagnose authoring errors
 
 Each error collection explains its correction beside the offending equation.
