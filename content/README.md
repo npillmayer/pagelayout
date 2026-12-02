@@ -289,6 +289,25 @@ origins use receiver-relative CSS pixels; box geometry uses the content origin
 identified by `RelativeTo`. Use the retained container edges and paint when drawing
 split boxes. Consumed inline-block interiors stay fixed across width changes.
 
+## Inspect remaining prepared children
+
+`prepared.Children(root, continuation)` returns copied `ChildInfo` descriptors
+for the immediate normalized layout children still available. A zero continuation
+inspects the whole root; a nonzero continuation must belong to this preparation
+and have that exact fitted root. Inspection needs no live session or backend.
+
+A block exposes immediate block children, including anonymous wrappers, or its
+paragraph group. Paragraph groups are leaves in this view; spans, text and atomic
+interiors are not promoted to children. `Box` is the original source identity,
+`Ordinal` remains the original zero-based child index, and `Continued` records
+consumption of this child's own material or opening edges. Consumed children are
+omitted. An opened ancestor does not make an untouched child continued.
+
+This operation inspects immutable source and exact checkpoint facts, including
+within-offset paragraph progress. It does not derive child checkpoints or extract
+executable material. The [extension API](../extension/README.md) exposes the same
+inspection through `Content.Items()` without requiring a caller-visible cursor.
+
 ## Inspect selected box subtrees
 
 Start with `fragment.SelectedRoot()` or look up a source box with

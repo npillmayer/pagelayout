@@ -103,6 +103,45 @@ reconstruct an old remainder from its root or logical position.
 
 ## Inspection, lifetime and errors
 
+`Content.Items()` inspects the immediate layout items still available in that
+particular content value:
+
+```go
+items, err := remaining.Items()
+if err != nil {
+    return err
+}
+for _, item := range items {
+    info, _ := item.Info()
+    source, _ := info.Box.Info()
+    fmt.Println(info.Ordinal, info.Kind, info.Continued, source.Context.Path)
+}
+```
+
+`BlockItem` represents a normalized block, including an anonymous wrapper.
+`ParagraphItem` represents a complete inline group as an inspection unit; spans,
+text nodes and inline atomics are not separate items. The source `Box` remains
+the original whole box, even when only a suffix is available.
+
+For children `A`, `B`, and `C`, filling all of `A` and part of `B` leaves items
+`B` (ordinal 1, continued) and `C` (ordinal 2, whole). If the cut is between
+descendants of `B`, the immediate item remains `B`, with `Continued == true`.
+An untouched child is not continued merely because its parent has begun.
+Empty-looking children remain present until their structural/edge obligations
+are consumed. Exhausted content returns no items; invalid content returns an error.
+Use `Content.Empty()` to query exhaustion.
+
+The returned slice and each `ItemInfo` are independent values. An `Item` retains
+its exact parent content value; neither later fitting nor changes to a returned
+slice retarget it. `Item.Valid()` and `Item.Info()` remain usable after execution
+closes. Enumeration requires no live session and invokes no backend. Invalid
+zero items return zero information and `false`.
+
+Item inspection does not extract executable child content. There is no
+`Item.Content()` method yet. Calling `NewContent(prepared, info.Box)` for a block
+explicitly requests the original whole subtree and can replay consumed material;
+it is not a way to resume the inspected item.
+
 `Content.Info()` returns the original root and opaque preparation identity.
 Different suffixes share that source information; it does not describe the shape
 of their remaining material. Content values and selections retain no mutable
@@ -122,7 +161,7 @@ cause through `Unwrap`. Use `errors.Is` for extension validation/lifecycle error
 `errors.As` for preparation and backend diagnostics. Failures publish no
 provisional best, advance no input and leave earlier selections reusable.
 
-The package uses the existing preparation and fitting profiles. Child `Items`,
-composition, frame editing, CSS extension hooks and Starlark bindings are outside
-this increment. The [design discussion](../doc/EXTENSION_API.md) records those
-proposals separately from this supported API.
+The package uses the existing preparation and fitting profiles. Child extraction
+and individual child layout, composition, frame editing, CSS extension hooks and
+Starlark bindings remain separate proposals in the
+[design discussion](../doc/EXTENSION_API.md).

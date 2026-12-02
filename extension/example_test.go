@@ -58,3 +58,44 @@ func ExampleLayoutService_Fill() {
 	// exhausted: true
 	// original exhausted: false
 }
+
+func ExampleContent_Items() {
+	// Host setup uses the same ten-pixel ASCII backend as the filling example.
+	backend := &cellBackend{}
+	doc, err := content.Load(strings.NewReader(`<body style="hyphens:none"><p>A</p><p>BCD</p><p>E</p></body>`), content.LoadOptions{})
+	if err != nil {
+		panic(err)
+	}
+	prepared, session, err := content.Prepare(doc, backend)
+	if err != nil {
+		panic(err)
+	}
+	defer session.Close()
+	service, err := extension.NewLayoutService(prepared, session, backend)
+	if err != nil {
+		panic(err)
+	}
+	defer service.Close()
+	whole, err := extension.NewContent(prepared, doc.Residual().Root)
+	if err != nil {
+		panic(err)
+	}
+	selection, err := service.Fill(context.Background(), whole, extension.FillRequest{
+		Width: 10, Height: 20, Policy: extension.MostProgress,
+	})
+	if err != nil {
+		panic(err)
+	}
+	items, err := selection.Rest().Items()
+	if err != nil {
+		panic(err)
+	}
+	for _, item := range items {
+		info, _ := item.Info()
+		fmt.Println("ordinal:", info.Ordinal, "continued:", info.Continued)
+	}
+	// A is consumed, BCD is continued, and E is untouched.
+	// Output:
+	// ordinal: 1 continued: true
+	// ordinal: 2 continued: false
+}

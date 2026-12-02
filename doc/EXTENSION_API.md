@@ -1,6 +1,7 @@
 # Extension API: first-class content
 
-Status: the first content increment is implemented in `pagelayout/extension`.
+Status: content/filling and remaining-item inspection are implemented in
+`pagelayout/extension`. Child extraction and individual child layout remain proposed.
 The [package guide](../extension/README.md) describes the supported API. The broader
 API and language examples below remain exploratory sketches, not implemented
 interfaces or settled decisions.
@@ -59,9 +60,17 @@ External-package tests and an executable example cover unequal-width receivers,
 reusable earlier remainders, exact equal-position alternatives, exhaustion,
 no fit, failure preservation, immutable inspection and foreign/closed execution.
 
-This forms one reviewable implementation change. `Items`, scoped child
-execution, composition, page drafts, CSS extensions, and the Starlark binding
-remain later increments; none needs placeholder implementations in this one.
+Remaining-item inspection is also implemented: `Content.Items()`, `Item.Valid()`,
+and `Item.Info()` expose normalized block and paragraph items with stable original
+ordinals and correct `Continued` facts. The checked native bridge is
+`content.PreparedSnapshot.Children(root, continuation)`. It uses the existing
+immutable core cursor inspection, including child indices, pending openings and
+within-offset paragraph progress; no fitting-core change is required for this step.
+Inspection retains the exact parent value and needs no live execution.
+
+`Item.Content()`, scoped child execution, composition, page drafts, CSS extensions,
+and the Starlark binding remain later increments. There is no placeholder child
+extraction method in the inspection API.
 
 Later extension services may require additional native operations. Those should
 be added at their owning boundaries rather than exposing trees or copying core
@@ -1276,25 +1285,26 @@ filling. Frozen fragments have their existing independent lifetime, subject to
 borrowed font validity. Live remainders intentionally retain more state than
 frozen output and are not serializable reconstruction recipes.
 
-The following `Items()` proposal extends this minimal value API with inspection
-and bounded child views. It requires a refinement of the private representation,
-while retaining one public `Content` type for whole material and remainders.
+The following section describes implemented item inspection and the proposed
+bounded child views. Child extraction requires a refinement of the private
+representation, while retaining one public `Content` type for whole material
+and remainders.
 
 ## Items: inspecting and laying out remaining children
 
-`Items()` should describe the immediate layout items still represented by this
+`Items()` describes the immediate layout items still represented by this
 particular content value. It is not a traversal of every original DOM child.
 For a remainder, consumed children disappear and a partially consumed child is
 represented only by its remaining part.
 
-### Proposed API
+### Implemented inspection API
 
 ```go
 // Item is an immutable view of one immediate layout item within a Content.
 // It retains the exact parent selection from which it was obtained.
 // Its zero value is invalid.
 type Item struct {
-    data *itemData
+    // private parent association and copied item information
 }
 
 type ItemKind uint8
@@ -1305,10 +1315,10 @@ const (
 )
 
 type ItemInfo struct {
-    Box       Box      // original normalized source box; inspection only
-    Ordinal   int      // zero-based child ordinal in its original container
+    Box       content.Box // original normalized source box; inspection only
+    Ordinal   int         // zero-based child ordinal in its original container
     Kind      ItemKind
-    Continued bool     // some of this item's own material has been consumed
+    Continued bool        // some of this item's own material has been consumed
 }
 
 // Items returns a fresh slice of immutable handles in structural source order.
@@ -1317,7 +1327,13 @@ func (c Content) Items() ([]Item, error)
 
 func (i Item) Valid() bool
 func (i Item) Info() (ItemInfo, bool)
+```
 
+### Proposed child extraction
+
+The following method and examples using it remain unimplemented:
+
+```go
 // Content returns exactly the material of this item still available.
 // It does not consume, detach, restyle, or recreate source content.
 func (i Item) Content() (Content, error)
@@ -1326,9 +1342,10 @@ func (i Item) Content() (Content, error)
 The `Item` descriptor separates structural inspection from executable material.
 The returned `ItemInfo.Box.Info()` supplies copied source constraints, paint,
 and typography.
-That source box describes the original node; `Item.Content()` determines which
-part remains. Calling `extension.NewContent(prepared, info.Box)` instead would deliberately
-request a whole subtree and could replay consumed material.
+That source box describes the original node; the proposed `Item.Content()` will
+provide exactly the part remaining. Calling
+`extension.NewContent(prepared, info.Box)` instead deliberately requests a whole
+subtree and could replay consumed material.
 
 Ordinals remain stable when earlier siblings disappear. They are local to the
 original container, not globally unique identities. `Continued` concerns actual
@@ -1346,11 +1363,13 @@ The initial item vocabulary follows the existing normalized layout structure:
 
 This vocabulary is intentionally independent of future CSS layout modes. It
 does not claim that normal-flow items already implement CSS flex item generation.
-Nested children can be inspected by obtaining a child's content and calling its
-`Items` again. Ordinary source inspection remains available separately.
+Once child extraction is implemented, nested children can be inspected by obtaining
+a child's content and calling its `Items` again. Ordinary source inspection remains
+available separately.
 
 Invalid content returns an error. Exhausted content returns no items and no
-error. A paragraph leaf also has no child items while it can remain nonempty.
+error. A proposed paragraph-content leaf also has no child items while it can
+remain nonempty.
 Consequently, `len(items) == 0` does not replace `Content.Empty()`.
 
 Zero-height and empty-looking items remain present when they have pending
@@ -1463,17 +1482,213 @@ Child-only geometry, separated parent obligations, and exact child-end exhaustio
 therefore need a dedicated scoped-execution contract. Merely changing `Root` or
 passing an existing `Stop` is not enough.
 
-Inspection can be implemented independently of this execution support. A first
-implementation may provide extraction of whole normal-flow block items and
-inspection of continued or paragraph items. Where exact executable extraction
-is unavailable, `Item.Content()` returns a structured unsupported-operation
-error, never whole material substituted for a remainder. The intended completed
-contract supports a continued item through the same `Content` abstraction.
+Inspection is implemented independently of this execution support. The remaining
+stages cover block scopes and paragraph scopes, including continued items.
+`Item.Content()` is absent from the inspection increment. Once extraction is
+introduced, unsupported cases must return a structured error, never whole material
+substituted for a remainder.
 
 Neither enumeration nor creation of a supported immutable child view should
 call typography or require live execution. Actual measurement/filling still
 requires the matching live service. The view and its source/continuation data
 retain the same lifetime distinctions as other `Content` values.
+
+### Implementation plan: inspection and child execution
+
+Status: inspection is implemented through `Item`, `ItemInfo`, `ItemKind`,
+`Content.Items()`, `Item.Valid()`, and `Item.Info()`. `Item.Content()` and scoped
+execution remain proposed work.
+Individual layout continues to use `LayoutService.Fill`; it does not introduce
+another layout service or a public cursor. The completed increment covers both
+block and paragraph items, including those obtained from a remainder. Composition
+and Starlark bindings remain separate work.
+
+The central implementation change is **an immutable, bounded view of available
+material**. It records a selected layout root, an exact available start, its own
+end, and its association with the parent value. Source identity, execution scope,
+and the exact starting checkpoint have different roles; one `Box` cannot stand
+for all three.
+
+#### 1. Inspection and availability contract (implemented)
+
+Use the existing normalized structure as the item hierarchy. Preserve anonymous
+block wrappers, expose a direct paragraph group as a single paragraph item, and
+keep paragraph scopes as leaves. Reuse normalized child order and group ownership;
+do not reconstruct children from DOM records, numeric BoxID order, or glyphs in a
+previous output fragment. `content.SelectedBox.Children()` describes selected
+output and is not an inventory of remaining prepared material.
+
+`pagelayout/content` owns source inspection through
+`PreparedSnapshot.Children(root, continuation)`, which returns copied `ChildInfo`
+descriptors. It checks preparation and fitted-root identity before reading the
+private tree and the core continuation's copied `Info()`. The facade translates
+those descriptors into `Item` values while retaining their exact parent content;
+raw node pointers and cursors remain private to their owning layers.
+
+For a remainder, classify each immediate child using the exact retained structural
+state: fully consumed, available from its beginning, or available as a suffix.
+Core-owned checkpoint inspection must account for open containers, pending edges,
+and within-offset paragraph progress. Public logical positions may explain a cut,
+but cannot supply its execution authority. Text length, height, and an ancestor's
+continued status cannot establish the child's state.
+
+The acceptance example is a parent with original children `A`, `B`, and `C`:
+
+| Parent state | Returned items |
+| --- | --- |
+| Whole | `A(0, whole)`, `B(1, whole)`, `C(2, whole)` |
+| `A` consumed, `B` untouched | `B(1, whole)`, `C(2, whole)` |
+| `A` consumed, part of `B` consumed | `B(1, continued)`, `C(2, whole)` |
+| `B` also consumed | `C(2, whole)` |
+| Exhausted | No items |
+
+If the cut lies inside a descendant of `B`, keep `B` as the immediate item;
+future child extraction enables recursive `Items()` on its surviving children.
+A zero-height item remains available until its actual obligations are consumed. A nonexhausted paragraph
+scope returns no children, so an empty item list never establishes exhaustion.
+
+`Items()` returns a fresh slice. `Item.Info()` returns copied information, and
+each descriptor retains the exact parent view it came from. Repeating inspection
+of that same view must preserve the association; it must not rely on the returned
+slice's address or allocate a new execution identity merely for inspection.
+
+#### 2. Add exact child scopes in the CSS fitting core
+
+The required new native capability belongs in `css-box-layout/layout`. It must
+derive an opaque child scope from a valid parent view and, when present, the
+parent's exact continuation. Derivation performs no paragraph execution. It may
+share the immutable structural program or produce a checked child program, but
+any checkpoint translation is performed by the core that owns its meaning.
+
+Implement and prove the continued-block case first:
+
+1. Validate membership in the parent's available material and retain its exact
+   origin. Consumed children are unavailable. A later untouched sibling can be
+   tried independently, without consuming earlier siblings in the parent.
+2. Keep the selected child's subtree and its exclusive end. Preserve its open
+   descendants, pending edges, paragraph checkpoint, and accepted atomic state.
+   An untouched child starts at its own beginning; it must not inherit another
+   child's paragraph checkpoint.
+3. Lay out in coordinates relative to the child's receiver. Preserve the child's
+   own fragment decoration, but exclude enclosing parent decoration and sibling
+   geometry. Parent-owned obligations remain with the originating parent view.
+4. Define completion relative to this scope. A full receiver must never let a
+   child fill spill into its next sibling. A partial result produces another
+   exact continuation within the same scope.
+
+The current `Stop` mechanism cannot provide this alone. Its after-cuts include
+adjacent ancestor closing operations, and geometry replay starts at the original
+program root. The implementation therefore needs explicit scope-aware traversal
+and geometry, or checked projection into an equivalent child program. Replacing
+the root name or passing a stop while retaining the original traversal is
+insufficient. Numerical positions must never manufacture a replacement checkpoint.
+
+Use new receiving widths to resolve the child's used dimensions; do not restyle
+the source or reuse a previous parent's used width. Already consumed top edges
+must stay consumed, side edges continue, and bottom edges occur only at the end
+of the selected child. Child margins follow standalone fitting rules; this does
+not reproduce the enclosing parent's sibling margin-collapse arrangement.
+
+Keep the association needed for later parent composition: original parent view,
+selected child boundary, and checked projection origin. This increment neither
+joins child checkpoints into a parent nor advances the parent after child layout.
+
+#### 3. Support paragraph items explicitly
+
+A paragraph item is a prepared inline group, while today's `content.NewFitter`
+requires a normal-flow block root. This is a separate native case, not an ordinary
+call to `NewContent(prepared, group)`.
+
+Retain the group's original `Group` and `Owner` preparation identity and resolved
+source typography. Use the offered paragraph width as its receiving line measure;
+the enclosing block's margin, border and padding must not be added again. Preserve
+the exact within-paragraph checkpoint, including discretionary carry and consumed
+atomic realizations. Remaining atomic interiors can resolve at the new width under
+the existing fitting contract.
+
+The core may use a private undecorated envelope for geometry, but it must not
+publish fabricated source boxes or parent decoration. Paragraph output and atomic
+geometry must have valid receiver-relative coordinates, while their source owner
+identities remain intact. Update the neutral fragment freezer/inspection bridge
+as needed so a paragraph-root result works with existing `FitFragment` inspection.
+The output root identifies the selected group. The corresponding child `Content`
+remains a leaf for `Items()`.
+
+Aim to reuse the existing `GroupFitter` protocol. Verify its owner used values,
+atomic inputs and frozen-output association through the typography adapter rather
+than inventing an additional preparation path. Inspection and view construction
+perform no preparation, measurement or shaping; subsequent filling retains the
+backend's existing execution behavior.
+
+#### 4. Connect native scopes to the extension values
+
+`pagelayout/content` wraps the core scope with preparation and source identity,
+validates group coverage, and freezes results. It supplies checked public native
+operations to `extension`; neither package accesses another package's private
+state, and the core does not import the facade.
+
+Extend private `contentData` to carry an optional immutable scope and parent/item
+association alongside the existing preparation and service qualification. The
+scope contains no live fitter, session, or backend. `Item.Content()` creates that
+bounded value without execution. For an item view, `Content.Info().Root` identifies
+the original selected child or paragraph group, and stays unchanged through its
+remainders. The public `NewContent` factory continues to construct whole block
+subtrees; paragraph scopes are obtained through their owning items.
+
+Adapt `LayoutService.Fill` to resolve the appropriate execution scope. Its current
+cache keyed only by source `Box` is insufficient to identify scoped execution:
+use an opaque scope-qualified identity. Equivalent structural programs may be
+shared while each exact checkpoint and parent association stays distinct. Repeated
+fills or repeated inspection must not replace a fitter needed by an earlier
+remainder. Equal roots or equal logical endpoints do not authorize exchanging
+checkpoints.
+
+A child of whole, service-independent content can be tried with a matching service;
+the resulting remainder becomes service-bound as today. Every child view obtained
+from an already service-bound parent inherits that qualification, including an
+untouched later child. It still retains its exact parent association for future
+composition.
+
+Preserve the existing lifecycle rules: `Items`, `Info`, and `Item.Content` use only
+immutable data and remain usable after execution closes; `Fill` requires the
+matching live service/session. Invalid handles return structured errors. No fit
+returns the unchanged child view, errors publish no selection, and complete child
+consumption produces a valid exhausted **child** value. The original parent value
+is unchanged even when every child has been laid out individually.
+
+#### 5. Verify the contract across package boundaries
+
+Build the evidence in the owning packages, then exercise the public API from
+`extension_test`:
+
+- **Inspection:** normalized mixed block/inline content, anonymous wrappers, stable
+  ordinals, nested continuations, cuts exactly between children, empty groups,
+  exhausted values, and paragraph leaves. Count backend calls to prove inspection
+  and child-view construction perform no execution, including after closure.
+- **Exact execution:** partially fill `B` in the parent, extract it, and fill its
+  suffix at a different width. Verify no `A` reappears and no `C` is consumed. Fill
+  an extracted child partially again, then inspect/resume that remainder. Retry
+  both older parent and child values. Use equal-position alternatives with
+  different checkpoints to detect accidental reconstruction or merging.
+- **Geometry and ownership:** decorated nested parents/children, continued edges,
+  standalone margins, and paragraph-group output. Check that ancestor decoration
+  is absent, source owner identities remain valid, and all geometry references
+  resolve within the selected output/receiver.
+- **Typography:** pinned real-font proofs for manual discretionary carry and
+  accepted atomic interiors across unequal widths. Compare source coverage and
+  retained carry with native fitting; do not require independently laid-out
+  children to reproduce their parent's different margin geometry.
+- **Failure and lifetime:** foreign preparation/scope/service rejection, no fit,
+  late backend failure, cancellation, limits, reusable earlier values, copied
+  inspection, and frozen output after service/session closure. Keep the existing
+  complete-enumeration and dependency-boundary regressions.
+
+Snapshot-only item inspection is implemented and tested. The remaining review
+sequence is exact continued block scopes, paragraph scopes and facade integration,
+then documentation and cross-layer proofs. The child-execution increment is complete
+only when both declared item kinds support whole and continued extraction through
+the same `Content`/`Fill` API. No composition, page arrangement, CSS flex algorithm,
+or Starlark implementation is part of this plan.
 
 ## Composition: child selections become a parent selection
 
