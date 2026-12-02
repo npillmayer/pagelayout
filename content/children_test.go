@@ -117,8 +117,7 @@ func TestChildrenQualificationCopiesAndClosedSession(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(again, before) {
 		t.Fatal("copy/lifetime", again, err)
 	}
-	// Paragraph groups are leaves even when text remains. This is native source
-	// inspection; extension child extraction is deliberately not introduced.
+	// Paragraph groups are leaves even when text remains.
 	if leaf, err := p.Children(p.Groups()[0].Group, FitContinuation{}); err != nil || len(leaf) != 0 {
 		t.Fatal("paragraph leaf", leaf, err)
 	}

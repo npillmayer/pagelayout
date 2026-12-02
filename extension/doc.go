@@ -3,6 +3,7 @@
 // the Content abstraction; Selection couples frozen output with its exact rest.
 // Content.Items exposes immutable inspection handles for the immediate normalized
 // children still available, preserving source ordinals and continuation facts.
+// Item.Content extracts whole or continued block and paragraph items for bounded filling.
 //
 // The host supplies a matching preparation/session pair and an explicit fitting
 // backend to NewLayoutService. The service borrows these resources and owns its
@@ -14,5 +15,5 @@
 //
 // Dimensions are CSS pixels. This package delegates source styling, preparation,
 // geometry and fitting to their owning packages; it supplies no layout language,
-// child extraction, composition operation, or page-selection policy.
+// composition operation, or page-selection policy.
 package extension

@@ -21,9 +21,14 @@ type layoutServiceState struct {
 	prepared content.PreparedSnapshot
 	session  content.PreparationSession
 	backend  content.GroupFitter
-	fitters  map[content.Box]*content.Fitter
+	fitters  map[fitterKey]*content.Fitter
 	busy     bool
 	closed   bool
+}
+
+type fitterKey struct {
+	root  content.Box
+	scope *contentScope
 }
 
 // NewLayoutService checks and borrows an open, matching preparation/session pair
@@ -40,7 +45,7 @@ func NewLayoutService(prepared *content.PreparedSnapshot, session *content.Prepa
 	}
 	return &LayoutService{&layoutServiceState{
 		id: &serviceIdentity{}, prepared: *prepared, session: *session,
-		backend: backend, fitters: make(map[content.Box]*content.Fitter),
+		backend: backend, fitters: make(map[fitterKey]*content.Fitter),
 	}}, nil
 }
 
@@ -111,14 +116,19 @@ func (s *LayoutService) Fill(ctx context.Context, input Content, request FillReq
 	if input.Empty() {
 		return unchanged, nil
 	}
-	fitter := st.fitters[info.Root]
+	key := fitterKey{info.Root, input.data.scope}
+	fitter := st.fitters[key]
 	if fitter == nil {
 		var err error
-		fitter, err = content.NewFitter(&st.prepared, &st.session, info.Root)
+		if input.data.continuation.Valid() {
+			fitter, err = content.NewFitterFrom(&st.prepared, &st.session, input.data.continuation)
+		} else {
+			fitter, err = content.NewFitter(&st.prepared, &st.session, info.Root)
+		}
 		if err != nil {
 			return fail(err)
 		}
-		st.fitters[info.Root] = fitter
+		st.fitters[key] = fitter
 	}
 	if input.data.service != nil && !fitter.Owns(input.data.continuation) {
 		return fail(ErrInvalidContent)
@@ -157,7 +167,8 @@ func (s *LayoutService) Fill(ctx context.Context, input Content, request FillReq
 	if choice.Fragment() == nil || !choice.Complete() && !fitter.Owns(choice.Continuation()) {
 		return fail(content.ErrPreparationProtocol)
 	}
-	rest := contentData{prepared: st.prepared, root: info.Root, service: st.id, empty: choice.Complete()}
+	rest := *input.data
+	rest.service, rest.empty, rest.continuation = st.id, choice.Complete(), content.FitContinuation{}
 	if !rest.empty {
 		rest.continuation = choice.Continuation()
 	}

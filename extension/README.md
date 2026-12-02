@@ -36,7 +36,7 @@ requires a covered normal-flow block root, such as a channel's first `Box` or
 no live session. Empty text can still carry structural or decoration obligations;
 newly constructed whole material is never marked exhausted.
 
-The service owns a lazy fitter cache for its preparation. It borrows the session
+The service owns a lazy fitter cache for its preparation and extracted scopes. It borrows the session
 and backend, and copies their public preparation/session wrappers. `Close` drops
 the cache and borrowed references; it never closes the session or backend. The
 host closes the preparation session separately. Copies of `LayoutService` share
@@ -137,10 +137,10 @@ slice retarget it. `Item.Valid()` and `Item.Info()` remain usable after executio
 closes. Enumeration requires no live session and invokes no backend. Invalid
 zero items return zero information and `false`.
 
-Item inspection does not extract executable child content. There is no
-`Item.Content()` method yet. Calling `NewContent(prepared, info.Box)` for a block
-explicitly requests the original whole subtree and can replay consumed material;
-it is not a way to resume the inspected item.
+Use `Item.Content()` to extract an exact block view as described below. Calling
+`NewContent(prepared, info.Box)` for a block explicitly requests the original whole
+subtree and can replay consumed material; it is not a way to resume the inspected
+item.
 
 `Content.Info()` returns the original root and opaque preparation identity.
 Different suffixes share that source information; it does not describe the shape
@@ -161,7 +161,88 @@ cause through `Unwrap`. Use `errors.Is` for extension validation/lifecycle error
 `errors.As` for preparation and backend diagnostics. Failures publish no
 provisional best, advance no input and leave earlier selections reusable.
 
-The package uses the existing preparation and fitting profiles. Child extraction
-and individual child layout, composition, frame editing, CSS extension hooks and
-Starlark bindings remain separate proposals in the
+The package uses the existing preparation and fitting profiles. Composition,
+frame editing, CSS extension hooks and Starlark bindings remain proposals in the
 [design discussion](../doc/EXTENSION_API.md).
+
+## Extract and fill a block item
+
+`Item.Content()` returns exactly the available material of a `BlockItem`, including
+a continued child. The result is the same `Content` type used for whole material:
+
+```go
+child, err := items[0].Content()
+if err != nil {
+    return err
+}
+choice, err := service.Fill(ctx, child, extension.FillRequest{
+    Width: 180, Height: 240, Policy: extension.MostProgress,
+})
+if err != nil {
+    return err
+}
+if choice.Progress() {
+    childRest := choice.Rest()
+    fmt.Println("child exhausted:", childRest.Empty())
+}
+```
+
+An extracted `B` from the remaining sequence `B continued, C whole` begins at
+exactly `B`'s accepted cut. Filling it stops at `B`'s own end, however much room
+the receiver offers. A partial result retains an exact remainder bounded to `B`.
+The original parent still contains `B`'s suffix and `C`; neither extraction nor
+individual filling advances it. Recursive block extraction works through
+`child.Items()` and through items of a child's remainder.
+
+Each extraction has an independent execution scope. Copies and successive
+remainders keep that scope, so trying a fresh whole subtree or another extraction
+with the same source box cannot replace an earlier remainder's fitter. The view
+retains its exact parent association for future composition. Checkpoints and
+scope boundaries remain private to the extension API.
+
+Geometry is relative to the child's own receiver. Its source styling remains
+unchanged, used widths resolve at the new allocation, and ancestor decoration is
+excluded. Consumed top margins/padding/borders stay consumed; side edges continue
+and bottom edges accompany the child's final material. Margins follow standalone
+fitting rules. Exact discretionary carry and accepted atomic interiors survive;
+unconsumed atomic interiors can resolve at a new width.
+
+Extraction performs no backend work and remains available after execution closes.
+An item from service-independent whole content remains service-independent until
+filled. Every extracted child of a service-bound parent inherits its service
+qualification, including untouched later siblings. Actual filling requires that
+live service and its matching preparation session.
+
+Invalid items return `ErrInvalidContent` and invalid content. Parent composition
+is not implemented. See the [executable examples](example_test.go) for independent
+child completion and an unchanged parent remainder.
+
+## Extract and fill a paragraph item
+
+The same `Item.Content()` method accepts `ParagraphItem`, including a continued
+paragraph. A block with inline material exposes one such item through `Items()`.
+Extract it and use `LayoutService.Fill` exactly as for a block. Partial fills retain
+the exact paragraph checkpoint; they do not reconstruct it from a text offset.
+Completion stops at the paragraph's end and leaves the parent unchanged.
+
+`Content.Info().Root` and `Fragment().Root()` identify the original normalized
+paragraph group. `Fragment().SelectedRoot().Paragraph()` exposes its selected
+occurrence, retaining the original source `Group` and `Owner`. Paragraph content
+is a leaf: `Items()` returns no children even when material remains. Use `Empty()`
+to test exhaustion. An empty prepared paragraph is still available until filled;
+its completion can make progress at zero height.
+
+The receiving width is the line measure. The owner's width, margins, padding,
+borders and paint are excluded from paragraph output. Its source typography and
+inline styles remain unchanged. The paragraph starts at the receiver origin;
+selected atomic roots use receiver-relative geometry, with their own interiors
+and decoration preserved. The fitted extent includes the offered line width and
+selected physical bounds. Used values supplied to the backend include a private
+undecorated source-owner context, which is absent from published used values and
+geometry. No source owner is fabricated or restyled.
+
+Manual discretionary carry and accepted atomic interiors survive extraction and
+further partial fills. Unconsumed atomics can resolve at new widths. Extraction
+calls no backend, requires no live session, and follows the same scope, service
+qualification and lifetime rules as block extraction. `NewContent` remains the
+factory for whole block subtrees; obtain paragraph content through its item.

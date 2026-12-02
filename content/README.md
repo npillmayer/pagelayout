@@ -304,9 +304,57 @@ consumption of this child's own material or opening edges. Consumed children are
 omitted. An opened ancestor does not make an untouched child continued.
 
 This operation inspects immutable source and exact checkpoint facts, including
-within-offset paragraph progress. It does not derive child checkpoints or extract
-executable material. The [extension API](../extension/README.md) exposes the same
-inspection through `Content.Items()` without requiring a caller-visible cursor.
+within-offset paragraph progress. The [extension API](../extension/README.md)
+exposes the same inspection through `Content.Items()` without a caller-visible
+cursor. Checked block extraction is a separate native operation:
+
+```go
+childFrom, err := prepared.BlockChild(parentRoot, parentFrom, childBox)
+if err != nil {
+    return err
+}
+var childFitter *content.Fitter
+if childFrom.Valid() {
+    childFitter, err = content.NewFitterFrom(prepared, session, childFrom)
+} else {
+    childFitter, err = content.NewFitter(prepared, session, childBox)
+}
+if err != nil {
+    return err
+}
+choices, err := content.Fit(ctx, prepared, session, childFitter, content.FitRequest{
+    Width: 180, Height: 240, Continuation: childFrom,
+}, fittingBackend)
+```
+
+`BlockChild` validates that `childBox` is an available immediate block child.
+A zero parent continuation selects whole child material and returns zero; a
+nonzero continuation produces a new child-qualified program and exact checkpoint.
+Derivation is immutable and needs no session or backend. Binding with
+`NewFitterFrom` checks the live pair and borrows no services between calls. Always
+pass the intended checkpoint to `Fit`; zero requests that program's beginning.
+
+The child program includes only its subtree. It preserves pending edges, inherited
+source-font context, discretionary state and accepted atomics, while excluding
+parent/sibling geometry. Completion means the child's own end. The parent stays
+unchanged. Existing
+independent `NewFitter` calls still have distinct identities; `NewFitterFrom`
+explicitly binds the exact retained program rather than recreating it from a root.
+
+For an immediate paragraph group use
+`prepared.ParagraphChild(parentRoot, parentFrom, groupBox)`. Both whole and
+continued groups return a valid checkpoint for `NewFitterFrom`; pass it to `Fit`.
+The original group/owner preparation association is preserved. The receiving
+width is the line measure, independent of the source owner's width and decoration.
+Exact paragraph carry and accepted atomics remain qualified by the new program.
+
+A paragraph fragment's `Root()` names the group, and `SelectedRoot().Paragraph()`
+inspects its selected occurrence. It has no enclosing container paint/geometry;
+selected atomic roots are relative to the receiver, with valid interior geometry.
+The original paragraph `Owner` is source identity, not a published coordinate
+parent. Empty groups can complete at zero height. `Children` returns no items
+for paragraph roots, whether whole, continued or complete. `NewFitter` still
+requires a block root; paragraph binding uses the checked extracted program.
 
 ## Inspect selected box subtrees
 

@@ -14,7 +14,7 @@ supplies geometry, never a replacement CSS ancestry.
 | `pagelayout/template/dsl` | Parse standalone flat equation text and report byte spans; standard-library-only, without HTML or geometry policy. |
 | `pagelayout/template` | Inspect collections and bind embedded declarations or accept Go systems; compile immutable defaults, paint and channels; resolve explicit height requirements on private constraint clones. |
 | `pagelayout/content` | Style the original content document, validate its profile, partition and normalize boxes, retain source mappings, and mediate preparation and fitting access. |
-| `pagelayout/extension` | Expose immutable prepared content, exact remainders and remaining-item inspection; select finite fills through a host-configured service using public content APIs. |
+| `pagelayout/extension` | Expose immutable prepared content, exact remainders, remaining-item inspection and bounded block/paragraph extraction; select finite fills through a host-configured service using public content APIs. |
 | `pagelayout/preparation/typography` | Adapt explicit typography services to preparation, intrinsic measurement, whole-tree layout and resumable fitting. |
 | `pagelayout` | Validate ownership and forced breaks; construct pages, search template sequences, transition spans and deliver selected output. |
 | `pagelayout/paint` | Traverse frozen pages through fixed frame and ordinary-block phases; attach coordinates and enter selected atomic interiors through paragraph callbacks. |

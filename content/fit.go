@@ -55,8 +55,8 @@ type fitIdentity struct {
 }
 
 // Fitter owns one immutable structural program and its preparation identity.
-// It retains no session or backend between calls. Use the same fitter to resume;
-// distinct fitters, including those for the same root, have distinct cursors.
+// It retains no session or backend between calls. NewFitter creates a distinct
+// program identity; NewFitterFrom explicitly binds an existing exact program.
 type Fitter struct {
 	id            *fitIdentity
 	core          *layout.StructuralFitter
@@ -70,12 +70,49 @@ type Fitter struct {
 // NewFitter checks the live pair and complete subtree preparation coverage,
 // without executing any backend. The root must be a covered normal-flow block.
 func NewFitter(p *PreparedSnapshot, s *PreparationSession, root Box) (*Fitter, error) {
+	return newFitter(p, s, root, FitContinuation{})
+}
+
+// NewFitterFrom binds a retained exact continuation's program to the matching
+// live preparation. It checks subtree coverage without executing a backend.
+// This also binds programs produced by PreparedSnapshot.BlockChild or ParagraphChild.
+// Pass from to Fit to resume; a zero FitRequest.Continuation still starts at the
+// program root. The returned fitter shares from's exact program qualification.
+func NewFitterFrom(p *PreparedSnapshot, s *PreparationSession, from FitContinuation) (*Fitter, error) {
+	if !from.Valid() {
+		return nil, &PreparationError{Stage: StageAccess, Err: ErrInvalidPreparation}
+	}
+	return newFitter(p, s, from.id.root, from)
+}
+
+func newFitter(p *PreparedSnapshot, s *PreparationSession, root Box, from FitContinuation) (*Fitter, error) {
 	var out *Fitter
 	err := s.withAccess(p, func(st *preparationState) error {
-		if !p.Covers(root) || !layout.IsBlockLevel(root.node().Box) {
+		if !p.Covers(root) || !layout.IsBlockLevel(root.node().Box) && !(from.Valid() && root.node().Box == layout.BoxAnonymousInline) {
 			return &PreparationError{Stage: StageAccess, Err: ErrInvalidPreparation}
 		}
+		// A detached group's preparation still belongs to its original owner.
+		// Enumerate that single-group source container for coverage and identity;
+		// the core program independently supplies the undecorated layout role.
+		sourceRoot := root.node()
+		if sourceRoot.Box == layout.BoxAnonymousInline {
+			index, ok := p.data.index[root]
+			if !ok {
+				return fitFailure(root, ErrInvalidPreparation)
+			}
+			owner := p.data.inputs[index].Owner
+			sourceRoot = owner.node()
+			if sourceRoot == nil || !layout.IsBlockLevel(sourceRoot.Box) || len(sourceRoot.Children) != 1 || sourceRoot.Children[0].BoxID != root.id {
+				return fitFailure(root, ErrInvalidPreparation)
+			}
+		}
 		f := &Fitter{id: &fitIdentity{p.ID(), root}, groups: map[Box]GroupInfo{}, boxes: map[layout.BoxID]Box{}}
+		if from.Valid() {
+			if from.id.preparation != p.ID() || from.id.root != root {
+				return fitFailure(root, ErrInvalidPreparation)
+			}
+			f.id = from.id
+		}
 		var walk func(*layout.LayoutNode)
 		walk = func(n *layout.LayoutNode) {
 			f.boxes[n.BoxID] = Box{root.owner, root.tree, n.BoxID}
@@ -83,7 +120,7 @@ func NewFitter(p *PreparedSnapshot, s *PreparationSession, root Box) (*Fitter, e
 				walk(c)
 			}
 		}
-		walk(root.node())
+		walk(sourceRoot)
 		f.before, f.after = map[Box]layout.StructuralBoundary{}, map[Box]layout.StructuralBoundary{}
 		for _, b := range root.owner.trees[root.tree].provenance.Boundaries() {
 			box := Box{root.owner, root.tree, b.Box}
@@ -93,7 +130,7 @@ func NewFitter(p *PreparedSnapshot, s *PreparationSession, root Box) (*Fitter, e
 				f.after[box] = b
 			}
 		}
-		for g := range layout.InlineGroups(root.node()) {
+		for g := range layout.InlineGroups(sourceRoot) {
 			group, owner := f.boxes[g.Group.BoxID], f.boxes[g.Owner.BoxID]
 			index, ok := st.index[group]
 			if !ok || index < 0 || index >= len(st.owned) || st.owned[index].info.Owner != owner || nilInterface(st.owned[index].handle) {
@@ -104,7 +141,11 @@ func NewFitter(p *PreparedSnapshot, s *PreparationSession, root Box) (*Fitter, e
 		}
 		f.relay = &fitRelay{fitter: f}
 		var err error
-		f.core, err = layout.NewStructuralFitterWithOptions(root.node(), f.relay, layout.StructuralFitOptions{Intrinsic: f.relay})
+		if from.Valid() {
+			f.core, err = layout.NewStructuralFitterFrom(from.core, f.relay, f.relay)
+		} else {
+			f.core, err = layout.NewStructuralFitterWithOptions(root.node(), f.relay, layout.StructuralFitOptions{Intrinsic: f.relay})
+		}
 		if err != nil {
 			return fitFailure(root, err)
 		}
@@ -117,7 +158,8 @@ func NewFitter(p *PreparedSnapshot, s *PreparationSession, root Box) (*Fitter, e
 	return out, nil
 }
 
-// Root returns the source block covered by this fitter, or an invalid Box for a nil fitter.
+// Root returns the source block or detached paragraph group covered by this
+// fitter, or an invalid Box for a nil fitter.
 func (f *Fitter) Root() Box {
 	if f == nil || f.id == nil {
 		return Box{}
@@ -125,7 +167,7 @@ func (f *Fitter) Root() Box {
 	return f.id.root
 }
 
-// FitContinuation is an immutable checkpoint qualified by fitter and preparation.
+// FitContinuation is an immutable checkpoint qualified by program and preparation.
 // The zero value requests the beginning of the fitted root; logical positions cannot
 // replace a continuation. Resumption requires the matching live session.
 type FitContinuation struct {
@@ -173,8 +215,8 @@ func (p FitPosition) Info() FitPositionInfo {
 	return FitPositionInfo{next, i.Paragraph, i.Complete}
 }
 
-// Compare orders positions from the same fitter. It returns false for different
-// or invalid fitter identities; equal coordinates do not authorize cursor exchange.
+// Compare orders positions from the same program. It returns false for different
+// or invalid program identities; equal coordinates do not authorize cursor exchange.
 func (p FitPosition) Compare(q FitPosition) (int, bool) {
 	if p.id == nil || p.id != q.id {
 		return 0, false
@@ -369,6 +411,8 @@ func (id FragmentID) Valid() bool { return id.token != nil }
 // FitParagraph describes one placed paragraph occurrence, including an atomic interior.
 // From and To are backend logical positions; X, Y and Extent use receiver-relative
 // CSS pixels. Output is frozen backend data, not a continuation.
+// A detached paragraph retains its source Owner without publishing that owner's
+// geometry; X/Y already identify its receiving-rectangle origin.
 type FitParagraph struct {
 	ID                         FragmentID
 	Group, Owner, ParentAtomic Box
@@ -401,7 +445,7 @@ type FitFragment struct {
 	paragraphs []FitParagraph
 }
 
-// Root returns the source branch root represented by this fragment.
+// Root returns the source block or detached paragraph group represented by this fragment.
 func (f *FitFragment) Root() Box {
 	if f == nil {
 		return Box{}

@@ -1,7 +1,8 @@
 # Extension API: first-class content
 
-Status: content/filling and remaining-item inspection are implemented in
-`pagelayout/extension`. Child extraction and individual child layout remain proposed.
+Status: content/filling, remaining-item inspection, and exact block/paragraph
+extraction and filling are implemented in `pagelayout/extension`. Composition
+remains proposed.
 The [package guide](../extension/README.md) describes the supported API. The broader
 API and language examples below remain exploratory sketches, not implemented
 interfaces or settled decisions.
@@ -68,9 +69,28 @@ immutable core cursor inspection, including child indices, pending openings and
 within-offset paragraph progress; no fitting-core change is required for this step.
 Inspection retains the exact parent value and needs no live execution.
 
-`Item.Content()`, scoped child execution, composition, page drafts, CSS extensions,
-and the Starlark binding remain later increments. There is no placeholder child
-extraction method in the inspection API.
+`Item.Content()` extracts whole or continued `BlockItem` and `ParagraphItem` material. It preserves
+the exact parent association and yields a separate immutable scope whose filling
+cannot pass the child's end. Each extraction has its own scope; copies and child
+remainders retain it. The service caches by root and scope, so a fresh extraction
+or whole-root trial cannot replace an older remainder's fitter.
+
+For continued parents, `content.PreparedSnapshot.BlockChild` delegates exact
+projection to `layout.FitContinuation.BlockChild`. The core keeps only the child's
+program, rebases its traversal state, and preserves pending edges, inherited source
+font context, paragraph carry and accepted atomics. `NewFitterFrom` binds the
+retained program to the matching live preparation without rebuilding a checkpoint
+from coordinates. Ancestor decoration and later siblings are excluded. Untouched
+children of a whole parent can use ordinary child-root fitting.
+
+`content.PreparedSnapshot.ParagraphChild` supports whole and continued paragraph
+groups. The core supplies `NewParagraphContinuation` and
+`FitContinuation.ParagraphChild`, with the same explicit retained-program binding.
+The original group/owner preparation association and exact carry are preserved.
+The receiving width becomes the line measure; the owner's layout decoration and
+width do not apply. A private undecorated owner supports ordinary geometry replay
+and is excluded from output. Paragraph content is a leaf, including when nonempty.
+Composition, page drafts, CSS extensions and the Starlark binding remain deferred.
 
 Later extension services may require additional native operations. Those should
 be added at their owning boundaries rather than exposing trees or copying core
@@ -1285,10 +1305,9 @@ filling. Frozen fragments have their existing independent lifetime, subject to
 borrowed font validity. Live remainders intentionally retain more state than
 frozen output and are not serializable reconstruction recipes.
 
-The following section describes implemented item inspection and the proposed
-bounded child views. Child extraction requires a refinement of the private
-representation, while retaining one public `Content` type for whole material
-and remainders.
+The following section describes implemented inspection and bounded block and
+paragraph views. One public `Content` type represents
+whole material, available child material and exact remainders.
 
 ## Items: inspecting and laying out remaining children
 
@@ -1329,9 +1348,10 @@ func (i Item) Valid() bool
 func (i Item) Info() (ItemInfo, bool)
 ```
 
-### Proposed child extraction
+### Implemented item extraction
 
-The following method and examples using it remain unimplemented:
+The following method supports `BlockItem` and `ParagraphItem`, including
+continued items:
 
 ```go
 // Content returns exactly the material of this item still available.
@@ -1342,8 +1362,8 @@ func (i Item) Content() (Content, error)
 The `Item` descriptor separates structural inspection from executable material.
 The returned `ItemInfo.Box.Info()` supplies copied source constraints, paint,
 and typography.
-That source box describes the original node; the proposed `Item.Content()` will
-provide exactly the part remaining. Calling
+That source box describes the original node; `Item.Content()` provides exactly
+the part of the item remaining. Calling
 `extension.NewContent(prepared, info.Box)` instead deliberately requests a whole
 subtree and could replay consumed material.
 
@@ -1363,12 +1383,12 @@ The initial item vocabulary follows the existing normalized layout structure:
 
 This vocabulary is intentionally independent of future CSS layout modes. It
 does not claim that normal-flow items already implement CSS flex item generation.
-Once child extraction is implemented, nested children can be inspected by obtaining
-a child's content and calling its `Items` again. Ordinary source inspection remains
-available separately.
+Nested children can be inspected by obtaining a block child's content and calling
+its `Items` again. Paragraph content has no child items. Ordinary source
+inspection remains available separately.
 
 Invalid content returns an error. Exhausted content returns no items and no
-error. A proposed paragraph-content leaf also has no child items while it can
+error. A paragraph-content leaf also has no child items while it can
 remain nonempty.
 Consequently, `len(items) == 0` does not replace `Content.Empty()`.
 
@@ -1475,18 +1495,18 @@ Exhaustion now means reaching the end of the selected content scope, which can
 precede the end of the original parent fitter's program. No such boundary or
 checkpoint appears in the public API.
 
-The existing fitter's stop mechanism is useful evidence but not a complete
-implementation of this behavior. It still lays out open ancestors; moreover,
-its after-boundaries deliberately include adjoining ancestor closing operations.
-Child-only geometry, separated parent obligations, and exact child-end exhaustion
-therefore need a dedicated scoped-execution contract. Merely changing `Root` or
-passing an existing `Stop` is not enough.
+The ordinary fitter's stop mechanism still lays out open ancestors, and its
+after-boundaries include adjoining ancestor closing operations. Block extraction
+therefore projects a distinct program ending at the child's own exit. It retains
+only that subtree's immutable nodes/operations and the appropriate suffix of the
+open-container stack, preserving the exact paragraph checkpoint and locked atomics.
+Later untouched siblings get a beginning-of-child state. Changing a root label
+or passing an ordinary `Stop` does not supply these semantics.
 
-Inspection is implemented independently of this execution support. The remaining
-stages cover block scopes and paragraph scopes, including continued items.
-`Item.Content()` is absent from the inspection increment. Once extraction is
-introduced, unsupported cases must return a structured error, never whole material
-substituted for a remainder.
+Inspection, block execution and paragraph execution are implemented. Paragraph
+scopes retain their original prepared group/owner and exact checkpoint, while
+discarding the parent's layout role. Invalid extraction returns a structured
+error, never whole material substituted for a remainder.
 
 Neither enumeration nor creation of a supported immutable child view should
 call typography or require live execution. Actual measurement/filling still
@@ -1495,13 +1515,11 @@ retain the same lifetime distinctions as other `Content` values.
 
 ### Implementation plan: inspection and child execution
 
-Status: inspection is implemented through `Item`, `ItemInfo`, `ItemKind`,
-`Content.Items()`, `Item.Valid()`, and `Item.Info()`. `Item.Content()` and scoped
-execution remain proposed work.
-Individual layout continues to use `LayoutService.Fill`; it does not introduce
-another layout service or a public cursor. The completed increment covers both
-block and paragraph items, including those obtained from a remainder. Composition
-and Starlark bindings remain separate work.
+Status: inspection and `Item.Content()` for block and paragraph items are
+implemented, including exact scoped filling and nested block extraction.
+Individual layout uses `LayoutService.Fill`, with no additional layout service or
+public cursor. The extraction contract covers both item kinds, including
+those obtained from a remainder. Composition and Starlark bindings remain separate.
 
 The central implementation change is **an immutable, bounded view of available
 material**. It records a selected layout root, an exact available start, its own
@@ -1543,7 +1561,7 @@ The acceptance example is a parent with original children `A`, `B`, and `C`:
 | Exhausted | No items |
 
 If the cut lies inside a descendant of `B`, keep `B` as the immediate item;
-future child extraction enables recursive `Items()` on its surviving children.
+block extraction enables recursive `Items()` on its surviving children.
 A zero-height item remains available until its actual obligations are consumed. A nonexhausted paragraph
 scope returns no children, so an empty item list never establishes exhaustion.
 
@@ -1552,15 +1570,15 @@ each descriptor retains the exact parent view it came from. Repeating inspection
 of that same view must preserve the association; it must not rely on the returned
 slice's address or allocate a new execution identity merely for inspection.
 
-#### 2. Add exact child scopes in the CSS fitting core
+#### 2. Exact block scopes in the CSS fitting core (implemented)
 
-The required new native capability belongs in `css-box-layout/layout`. It must
-derive an opaque child scope from a valid parent view and, when present, the
-parent's exact continuation. Derivation performs no paragraph execution. It may
-share the immutable structural program or produce a checked child program, but
-any checkpoint translation is performed by the core that owns its meaning.
+`layout.FitContinuation.BlockChild` derives a child program from the parent's
+exact continuation without paragraph execution. `NewStructuralFitterFrom`
+explicitly binds that immutable program to paragraph/intrinsic services, retaining
+the source-font fallback. Checkpoint translation stays in the core that owns its
+meaning; source nodes, offsets and logical positions cannot substitute for it.
 
-Implement and prove the continued-block case first:
+The implemented contract is:
 
 1. Validate membership in the parent's available material and retain its exact
    origin. Consumed children are unavailable. A later untouched sibling can be
@@ -1576,12 +1594,11 @@ Implement and prove the continued-block case first:
    child fill spill into its next sibling. A partial result produces another
    exact continuation within the same scope.
 
-The current `Stop` mechanism cannot provide this alone. Its after-cuts include
-adjacent ancestor closing operations, and geometry replay starts at the original
-program root. The implementation therefore needs explicit scope-aware traversal
-and geometry, or checked projection into an equivalent child program. Replacing
-the root name or passing a stop while retaining the original traversal is
-insufficient. Numerical positions must never manufacture a replacement checkpoint.
+The child program uses the existing traversal and geometry replay on its own
+subtree. Its after-cuts are clipped at its own exit, so completion includes its
+closing edges without executing ancestor exits. Rebinding retains exact program
+qualification; an independently constructed source-equivalent fitter still cannot
+resume the projected checkpoint.
 
 Use new receiving widths to resolve the child's used dimensions; do not restyle
 the source or reuse a previous parent's used width. Already consumed top edges
@@ -1593,54 +1610,64 @@ Keep the association needed for later parent composition: original parent view,
 selected child boundary, and checked projection origin. This increment neither
 joins child checkpoints into a parent nor advances the parent after child layout.
 
-#### 3. Support paragraph items explicitly
+#### 3. Paragraph scopes (implemented)
 
-A paragraph item is a prepared inline group, while today's `content.NewFitter`
+A paragraph item is a prepared inline group, while `content.NewFitter`
 requires a normal-flow block root. This is a separate native case, not an ordinary
 call to `NewContent(prepared, group)`.
 
-Retain the group's original `Group` and `Owner` preparation identity and resolved
-source typography. Use the offered paragraph width as its receiving line measure;
-the enclosing block's margin, border and padding must not be added again. Preserve
-the exact within-paragraph checkpoint, including discretionary carry and consumed
-atomic realizations. Remaining atomic interiors can resolve at the new width under
-the existing fitting contract.
+`PreparedSnapshot.ParagraphChild` checks source/preparation/root association and
+remaining availability. With zero parent continuation it creates a whole group
+program using `layout.NewParagraphContinuation`; otherwise it delegates exact
+projection to `layout.FitContinuation.ParagraphChild`. Both return a valid
+paragraph-qualified continuation for `NewFitterFrom`.
 
-The core may use a private undecorated envelope for geometry, but it must not
-publish fabricated source boxes or parent decoration. Paragraph output and atomic
-geometry must have valid receiver-relative coordinates, while their source owner
-identities remain intact. Update the neutral fragment freezer/inspection bridge
-as needed so a paragraph-root result works with existing `FitFragment` inspection.
-The output root identifies the selected group. The corresponding child `Content`
-remains a leaf for `Items()`.
+The program retains the original `Group` and `Owner` preparation identity and
+resolved source typography. The offered width is the line measure, independent
+of the owner's width, margin, border and padding. Exact within-paragraph progress,
+including within-offset steps, discretionary carry and consumed atomic
+realizations, is preserved. Remaining atomic interiors resolve at the new width.
 
-Aim to reuse the existing `GroupFitter` protocol. Verify its owner used values,
-atomic inputs and frozen-output association through the typography adapter rather
-than inventing an additional preparation path. Inspection and view construction
-perform no preparation, measurement or shaping; subsequent filling retains the
-backend's existing execution behavior.
+The core uses a private undecorated owner to reuse used-value, atomic and flow
+layout. It retains source-owner identity for `GroupFitter` and preparation access,
+but publishes no owner container, geometry, paint or used-value entry. Selected
+atomic roots are relative to the receiver, with valid interior geometry. The
+fitted allocation includes the line measure and selected physical bounds. The
+source owner's original styles are unchanged.
 
-#### 4. Connect native scopes to the extension values
+Output `Root()` identifies the group. `SelectedRoot().Paragraph()` returns its
+selected occurrence, preserving original group/owner identity; the owner is not
+a coordinate parent in this output. `Content.Items()` remains empty for whole,
+continued and exhausted paragraph content. An empty prepared group still needs
+filling to establish exhaustion and can make progress at zero height.
+
+View construction performs no preparation, measurement or shaping and requires
+no live session. Filling reuses the existing backend protocol, including complete
+enumeration, errors/limits and exact checkpoint cloning. Pinned-font regressions
+compare source coverage and frozen rendering with direct parent resumption for
+manual carry and accepted atomics at changed widths.
+
+#### 4. Native scopes and extension values (implemented)
 
 `pagelayout/content` wraps the core scope with preparation and source identity,
 validates group coverage, and freezes results. It supplies checked public native
 operations to `extension`; neither package accesses another package's private
 state, and the core does not import the facade.
 
-Extend private `contentData` to carry an optional immutable scope and parent/item
+Private `contentData` carries an optional immutable scope and parent/item
 association alongside the existing preparation and service qualification. The
 scope contains no live fitter, session, or backend. `Item.Content()` creates that
 bounded value without execution. For an item view, `Content.Info().Root` identifies
-the original selected child or paragraph group, and stays unchanged through its
+the original selected child and stays unchanged through its
 remainders. The public `NewContent` factory continues to construct whole block
-subtrees; paragraph scopes are obtained through their owning items.
+subtrees; paragraph content is obtained through a checked item extraction.
 
-Adapt `LayoutService.Fill` to resolve the appropriate execution scope. Its current
-cache keyed only by source `Box` is insufficient to identify scoped execution:
-use an opaque scope-qualified identity. Equivalent structural programs may be
-shared while each exact checkpoint and parent association stays distinct. Repeated
-fills or repeated inspection must not replace a fitter needed by an earlier
-remainder. Equal roots or equal logical endpoints do not authorize exchanging
+`LayoutService.Fill` resolves the appropriate execution scope through a cache keyed
+by source root and extraction scope. Each `Item.Content()` call establishes a new
+scope; copies and successive remainders retain it. Immutable structural nodes may
+be shared while each program/checkpoint and exact parent association stays
+distinct. Repeated fills or other extractions cannot replace a fitter needed by an
+earlier remainder. Equal roots or logical endpoints do not authorize exchanging
 checkpoints.
 
 A child of whole, service-independent content can be tried with a matching service;
@@ -1683,12 +1710,14 @@ Build the evidence in the owning packages, then exercise the public API from
   inspection, and frozen output after service/session closure. Keep the existing
   complete-enumeration and dependency-boundary regressions.
 
-Snapshot-only item inspection is implemented and tested. The remaining review
-sequence is exact continued block scopes, paragraph scopes and facade integration,
-then documentation and cross-layer proofs. The child-execution increment is complete
-only when both declared item kinds support whole and continued extraction through
-the same `Content`/`Fill` API. No composition, page arrangement, CSS flex algorithm,
-or Starlark implementation is part of this plan.
+Inspection and block/paragraph extraction/filling are implemented and tested. Core and
+external-package regressions cover scope boundaries, changed widths, nested cuts,
+edges, failures, lifetime and foreign qualification. Pinned real-font proofs compare
+manual carry and accepted atomics with direct parent resumption, including frozen
+rendering after closure. Paragraph proofs also cover empty groups, leaf inspection,
+original group/owner identities and absence of owner decoration. Composition,
+page arrangement, a CSS flex algorithm and Starlark remain
+outside this increment.
 
 ## Composition: child selections become a parent selection
 

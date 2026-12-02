@@ -45,7 +45,9 @@ type ItemInfo struct {
 // Invalid content returns an error; exhausted content returns no items and no
 // error. Empty-looking children remain until their obligations are consumed.
 // Inspection performs no backend work and remains usable after service/session
-// closure. Neither the result nor Box.Info authorizes child-scoped layout.
+// closure. A detached paragraph is a leaf, including when nonempty. Use
+// Item.Content for checked extraction; Box.Info alone does
+// not identify executable remaining material.
 func (c Content) Items() ([]Item, error) {
 	if !c.Valid() {
 		return nil, failure("items", content.Box{}, ErrInvalidContent)
@@ -86,4 +88,38 @@ func (i Item) Info() (ItemInfo, bool) {
 		return ItemInfo{}, false
 	}
 	return i.info, true
+}
+
+// Content returns exactly the available material of an item as a bounded
+// Content value. It preserves any exact continuation, stops at this child's end,
+// and retains its parent association without advancing the parent. A subsequent
+// Fill lays out the child in its own receiver, excluding ancestor decoration.
+// Paragraphs retain their original source group/owner and exact checkpoint, use
+// the offered width as their line measure, and expose no Items of their own.
+//
+// Construction performs no layout and needs no live execution. A child of a
+// service-bound parent retains that qualification, even when untouched. Copies
+// and remainders share this extraction's scope; another extraction is a separate
+// trial. Invalid items return ErrInvalidContent. Failures return invalid Content.
+func (i Item) Content() (Content, error) {
+	if !i.Valid() {
+		return Content{}, failure("item content", content.Box{}, ErrInvalidContent)
+	}
+	var from content.FitContinuation
+	var err error
+	switch i.info.Kind {
+	case BlockItem:
+		from, err = i.parent.prepared.BlockChild(i.parent.root, i.parent.continuation, i.info.Box)
+	case ParagraphItem:
+		from, err = i.parent.prepared.ParagraphChild(i.parent.root, i.parent.continuation, i.info.Box)
+	default:
+		return Content{}, failure("item content", i.info.Box, ErrInvalidContent)
+	}
+	if err != nil {
+		return Content{}, failure("item content", i.info.Box, err)
+	}
+	return Content{&contentData{
+		prepared: i.parent.prepared, root: i.info.Box, service: i.parent.service,
+		continuation: from, scope: &contentScope{parent: i.parent, ordinal: i.info.Ordinal},
+	}}, nil
 }

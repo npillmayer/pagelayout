@@ -20,6 +20,15 @@ type contentData struct {
 	// An identity token, never a pointer back to mutable execution state.
 	service      *serviceIdentity
 	continuation content.FitContinuation
+	scope        *contentScope
+}
+
+// Each extraction has its own execution scope; copies and remainders retain it.
+// The original parent association remains available for future composition.
+// It never retains mutable execution services.
+type contentScope struct {
+	parent  *contentData
+	ordinal int
 }
 
 // ContentInfo identifies the original prepared source subtree. Root does not

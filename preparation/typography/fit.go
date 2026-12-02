@@ -65,7 +65,7 @@ type Fragment struct {
 	order  []content.FragmentID
 }
 
-// Root returns the source branch root represented by this frozen fragment.
+// Root returns the source block or detached paragraph group represented by this frozen fragment.
 func (f *Fragment) Root() content.Box {
 	if f == nil {
 		return content.Box{}

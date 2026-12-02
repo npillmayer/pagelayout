@@ -99,3 +99,64 @@ func ExampleContent_Items() {
 	// ordinal: 1 continued: true
 	// ordinal: 2 continued: false
 }
+
+func ExampleItem_Content() {
+	backend := &cellBackend{} // ten-pixel ASCII cells and lines
+	doc, err := content.Load(strings.NewReader(`<body style="hyphens:none"><p>ABCD</p><p>E</p></body>`), content.LoadOptions{})
+	if err != nil {
+		panic(err)
+	}
+	prepared, session, err := content.Prepare(doc, backend)
+	if err != nil {
+		panic(err)
+	}
+	defer session.Close()
+	service, err := extension.NewLayoutService(prepared, session, backend)
+	if err != nil {
+		panic(err)
+	}
+	defer service.Close()
+	whole, err := extension.NewContent(prepared, doc.Residual().Root)
+	if err != nil {
+		panic(err)
+	}
+	first, err := service.Fill(context.Background(), whole, extension.FillRequest{Width: 10, Height: 10, Policy: extension.MostProgress})
+	if err != nil {
+		panic(err)
+	}
+	items, err := first.Rest().Items()
+	if err != nil {
+		panic(err)
+	}
+	child, err := items[0].Content()
+	if err != nil {
+		panic(err)
+	}
+	last, err := service.Fill(context.Background(), child, extension.FillRequest{Width: 100, Height: 100, Policy: extension.MostProgress})
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println("child:", fragmentText(last), "exhausted:", last.Rest().Empty())
+	paragraphItems, err := child.Items()
+	if err != nil {
+		panic(err)
+	}
+	paragraph, err := paragraphItems[0].Content()
+	if err != nil {
+		panic(err)
+	}
+	line, err := service.Fill(context.Background(), paragraph, extension.FillRequest{Width: 20, Height: 10, Policy: extension.MostProgress})
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println("paragraph:", fragmentText(line), "exhausted:", line.Rest().Empty())
+	parent, err := service.Fill(context.Background(), first.Rest(), extension.FillRequest{Width: 100, Height: 100, Policy: extension.MostProgress})
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println("parent remainder:", fragmentText(parent))
+	// Output:
+	// child: BCD exhausted: true
+	// paragraph: BC exhausted: false
+	// parent remainder: BCDE
+}
