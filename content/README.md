@@ -289,6 +289,20 @@ origins use receiver-relative CSS pixels; box geometry uses the content origin
 identified by `RelativeTo`. Use the retained container edges and paint when drawing
 split boxes. Consumed inline-block interiors stay fixed across width changes.
 
+## Complete an exact scope
+
+Use `content.FitRequest{Width: width, Complete: true, Continuation: cursor}` with
+`Fit` to complete a whole or retained block/paragraph scope. Leave `Height`,
+`Stop`, `IncludeEmpty` and `DeferVerticalBounds` zero. Width supplies containing
+space; source sizing stays authoritative. Only complete alternatives are returned,
+including finite overflow. Cancellation, work limits, unsupported inputs and
+numeric failures return no result. This operation does not certify physical fit.
+
+The existing neutral `FitFragment` contains the frozen result. Unlike whole-tree
+`content.Layout`, this operation can start at an exact retained checkpoint.
+For clients that should not handle checkpoints or sessions, use
+[`extension.LayoutService.Layout`](../extension/README.md).
+
 ## Inspect remaining prepared children
 
 `prepared.Children(root, continuation)` returns copied `ChildInfo` descriptors
@@ -442,6 +456,10 @@ handles in reverse order and returns neither snapshot nor session. The
 [recording-backend example](prepare_example_test.go) shows a complete implementation.
 For measurement, layout and fitting, implement `GroupMeasurer`, `GroupLayouter`
 and `GroupFitter` as needed; see their godoc for callback inputs and outputs.
+`GroupFitRequest.Complete` asks for the entire exact suffix without a height cut,
+including overflow; its `Height` is zero. The backend must include a complete
+choice or fail. Partial choices may also be yielded, but completion ignores them.
+Atomic interiors use the same completion protocol, including during finite fills.
 
 `session.WithGroup` borrows a handle for one callback. Do not retain or release
 it or reenter the session. `session.Check(prepared)` checks identity and open/idle

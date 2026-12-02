@@ -1,11 +1,16 @@
 # Extension API: first-class content
 
-Status: content/filling, remaining-item inspection, and exact block/paragraph
-extraction and filling are implemented in `pagelayout/extension`. Composition
-remains proposed.
+Status: content, remaining-item inspection, exact block/paragraph extraction,
+finite filling and complete layout are implemented in `pagelayout/extension`.
+Intrinsic measurement and composition remain proposed.
 The [package guide](../extension/README.md) describes the supported API. The broader
 API and language examples below remain exploratory sketches, not implemented
 interfaces or settled decisions.
+
+Width policy: execution honors source sizing rules. Extensions supply containing
+space, not a replacement used root content width. The
+[width contract](#width-contract-honor-source-sizing) records this decision;
+complete layout and finite filling share this contract.
 
 The intended end-user extension language is Starlark. Clients implement their
 algorithms in scripts. Our Go packages supply general content, measurement,
@@ -13,7 +18,7 @@ layout, and page-arrangement abstractions; a binding makes those services
 available to Starlark. Flexbox is a motivating client implementation, not a
 Flexbox implementation or Flexbox-specific API supplied by these libraries.
 
-## Implemented first increment
+## Implemented foundation
 
 The public Go package is `pagelayout/extension` (package
 `extension`). It presents the content/layout abstractions that Starlark will
@@ -27,11 +32,11 @@ measurement before page construction. Use a simple Go package identifier with
 no dash. Import-path directories can contain dashes, but there is no benefit to
 doing that here.
 
-The first increment consists of opaque `Content`, `Selection`, and a
-small `LayoutService` supporting whole-content creation and finite filling with
-exact `Content` remainders. The existing public `PreparedSnapshot.Covers`,
+The basic API consists of opaque `Content`, `Selection`, and a
+small `LayoutService` supporting complete layout and finite filling with exact
+`Content` remainders. The existing public `PreparedSnapshot.Covers`,
 `Box.Info`, `NewFitter`, `Fit`, and alternative/continuation accessors support
-this increment without engine changes. Their session and continuation values remain
+whole-block creation and execution. Their session and continuation values remain
 private to the wrapper implementation and host configuration.
 
 The factory belongs to the new package:
@@ -52,7 +57,11 @@ The implemented boundary is:
    enumeration, retaining stable order for ties. `FillRequest.MaxSteps` optionally
    caps core fitting work; zero imposes no core cap. No fit returns unchanged input;
    errors publish no selection. Exhausted input still checks execution availability.
-4. Remainders, including exhausted values, belong to their originating service.
+4. `Layout(ctx, input, LayoutRequest{Width: width})` completes the exact input
+   scope, returning frozen output and exhausted rest. It honors source widths and
+   margins, has no height cut, and retains finite overflow for inspection. Whole
+   and continued blocks and paragraphs use the same operation.
+5. Remainders, including exhausted values, belong to their originating service.
    Whole content requires the same preparation but is not service-bound. Frozen
    fragments remain independent of execution and checkpoints; retain a fragment
    alone when resumption is no longer needed.
@@ -474,15 +483,17 @@ call:
 - Enumerate the container's logical items with prepared material handles and
   copied, checked CSS properties.
 - Obtain intrinsic contributions under explicitly defined sizing conditions.
-- Lay out an item at an assigned used size and inspect its occupied geometry.
+- Offer an item a containing width, honor its source sizing, and inspect its
+  resulting geometry.
 - Retain the successful child layouts and position them in a container result.
 
 The existing intrinsic and whole-tree layout APIs are starting points, not
 complete Flexbox services. In particular, passing a containing width to current
-`Layout` still lets the source CSS determine the root's used width. A formatter
-needs a way to supply the item size selected by its algorithm while preserving
-computed source styles. Intrinsic contribution rules likewise need examination
-before reusing current width bounds as flex sizing inputs.
+`Layout` lets the source CSS determine the root's used width. This is the chosen
+contract: a client can select containing space but cannot override a definite
+source width. General Flexbox's alternate sizing rules are outside this increment.
+Intrinsic contribution rules also need examination before reusing current width
+bounds as flex sizing inputs.
 
 Checked flex properties and item boundaries must survive loading and
 normalization before preparation. Merely adding a callback after ordinary block
@@ -523,7 +534,7 @@ main placement establishes activation. The extension's geometry, material
 consumption, and adjusted main result must be accepted together. The existing
 bounded constrained enumerator does not automatically cover this new family.
 
-This example makes structured child access, native measurement, assigned-size
+This example makes structured child access, native measurement, source-resolved
 layout, composition of child results, and isolated page trials concrete API
 requirements to investigate. It does not yet justify arbitrary editing or
 concatenation of prepared text.
@@ -543,6 +554,9 @@ horizontal LTR writing, no wrapping, top alignment, and zero margins, padding,
 and borders. Gaps are explicit. These are simplifying assumptions for the sketch,
 not an agreed eventual Flexbox profile. Unsupported cases must be identified
 before execution rather than silently treated as these simpler cases.
+Under the chosen width contract, the script offers each auto-width item a slot
+as its containing space. It has no used-width override. This illustrates a
+restricted row arrangement, not complete CSS Flexbox sizing semantics.
 
 ### Values at the language boundary
 
@@ -571,17 +585,17 @@ def format_flex_row(ctx, container):
 
     metrics = [ctx.intrinsic(item) for item in items]
 
-    # Extension code: use styles, metrics, and available width to resolve
-    # bases, growth/shrinkage, and applicable minimum/maximum constraints.
-    widths = flex_item_widths(items, metrics, width, gap)
+    # Extension code for this auto-width, zero-edge profile: choose slots
+    # using the inspected material and available row width.
+    widths = row_slot_widths(items, metrics, width, gap)
 
     children = []
     x = 0 * px
     height = 0 * px
     for item, item_width in zip(items, widths):
-        child = ctx.layout_complete(item, used_content_width=item_width)
+        child = ctx.layout_complete(item, containing_width=item_width)
         children.append(at(child, x=x, y=0 * px))
-        x += item_width + gap
+        x += child.size.width + gap
         height = max(height, child.size.height)
 
     return ctx.compose_complete(
@@ -591,10 +605,10 @@ def format_flex_row(ctx, container):
     )
 ```
 
-`flex_item_widths` is an extension-defined function, not a native Flexbox
+`row_slot_widths` is an extension-defined function, not a native Flexbox
 implementation hidden behind a service. The host performs child shaping and
-layout; the extension decides the allocation and positions. The example's
-zero-edge assumptions make content and border dimensions equal. A broader
+layout; the extension decides receiving slots and positions. The example's
+auto-width, zero-edge assumptions make slot, content and border widths equal. A broader
 profile needs explicit edge, margin, alignment, and baseline contracts.
 
 `intrinsic` returns defined native width facts. The extension derives the flex
@@ -602,10 +616,11 @@ contributions it needs under its supported profile; current intrinsic widths
 are not assumed to implement every Flexbox contribution rule. The future service
 must make measurement constraints explicit where those rules require them.
 
-`used_content_width` supplies the child root's allocated width for this invocation.
-It does not rewrite computed CSS and is not merely a containing-block width.
+`containing_width` supplies the child's containing space for source resolution.
+It does not replace the authored width. An auto-width child adapts under this
+example's assumptions; a definite-width child would retain its source width.
 `layout_complete` lays out all of the child without a finite-height cut. Its
-success does not certify physical fit: occupied bounds can exceed assigned
+success does not certify physical fit: occupied bounds can exceed offered
 geometry and must remain visible for final checks.
 
 `compose_complete` produces a source-associated container result with child
@@ -629,7 +644,7 @@ def propose_flex_row(page, target):
     area = main.content_rect
 
     # Dispatches to the registered formatter for this content's layout mode.
-    row = page.layout_complete(target.content, used_content_width=area.width)
+    row = page.layout_complete(target.content, containing_width=area.width)
     gap = 12 * px
 
     if row.size.height + gap >= area.height:
@@ -717,7 +732,7 @@ the algorithm. The paths below are proposals unless identified as existing.
 | Module/package | Responsibility |
 | --- | --- |
 | `w3c-dom/style` and its checked CSS helpers | CSS grammar, declaration validation, cascade, and checked property values exposed to scripts. No flex sizing algorithm. |
-| `css-box-layout/layout` | General layout building blocks: item views, intrinsic requests, assigned child sizes, child layout, geometry composition, and hooks for externally supplied container layout. Private implementations retain access to core trees and used-value machinery. |
+| `css-box-layout/layout` | General layout building blocks: item views, intrinsic requests, source sizing in supplied containing space, child layout, geometry composition, and hooks for externally supplied container layout. Private implementations retain access to core trees and used-value machinery. |
 | `pagelayout/content` | Prepared material values, source-qualified inspection, neutral frozen content output, and adapters from the CSS-core protocol to preparation services and source metadata. |
 | `pagelayout/arrange` (new candidate package) | Page-arrangement callback contracts, target/frame views, and proposal operations. This is a public protocol, not a second pagination engine. |
 | Root `pagelayout` | Private implementation of page trials, target qualification, proposal validation, factual activation, scoring, and exact successor-state construction. |
@@ -755,12 +770,12 @@ result joins that geometry with source coverage, paint, events, and opaque froze
 paragraph payloads. Typography remains the implementation of those payloads,
 not an import of the CSS core or root orchestration.
 
-This output boundary needs real design work: today `content.LayoutResult` owns
-geometry while `preparation/typography.Result` joins it with typed paragraphs.
-The proposed neutral `CompleteLayout` cannot simply be an alias for the latter,
-because that would import the concrete typography adapter into orchestration.
-Existing fitting output provides a useful precedent for neutral frozen payloads,
-but its exact API need not be copied wholesale.
+Complete exact-scope execution uses the neutral `content.FitFragment`, including
+source coverage, paint, events and opaque frozen paragraph payloads. Typography
+inspection recovers rendering data without importing the adapter into orchestration.
+The separate whole-tree `content.LayoutResult` and `preparation/typography.Result`
+remain native services. A richer allocation/bounds summary still needs design;
+the exploratory `CompleteLayout` name is not an implemented result class.
 
 ### What can live in its own package?
 
@@ -904,7 +919,8 @@ required merely for exposing helpers to a binding.
 
 ### 2. First-class content
 
-Owner: `pagelayout/content`.
+Public owner: `pagelayout/extension`; native preparation/source support belongs
+to `pagelayout/content` and exact structural state to the CSS layout core.
 
 `Content` is the working public name for an immutable value describing prepared
 material still available for layout. It refines the earlier whole-subtree
@@ -920,34 +936,33 @@ receiving geometry and does not advance when inspected or tried.
 | `content.Items()` | Inspect remaining immediate layout items; each item can provide a supported scoped `Content` view |
 
 `Items` describes structural child access, not Flexbox item-generation rules.
-The detailed proposal below separates read-only item inspection from obtaining
+The implemented API below separates read-only item inspection from obtaining
 an independently executable content view. A continued child requires exact
 scoped execution support; it must never be reconstructed as a whole subtree.
 
 The private representation retains source/preparation qualification and, for a
-remainder, exact fitter/checkpoint state. The execution service owns live sessions;
+remainder, exact fitter/checkpoint state. The execution service borrows live sessions;
 the script receives no cursor or khipu. Existing `Box`, `PreparedSnapshot`,
 `Fitter`, and `FitContinuation` provide the basis. `Empty` is separate from
 invalid-handle detection: the zero value need not mean valid exhausted content.
 
 ### 3. Execution services and their results
 
-Owner: `pagelayout/content`, with existing explicit backends supplied by the host.
-`LayoutService` is a working name for the capability that hides the matching
+Public owner: `pagelayout/extension`, using native `content`/core services and
+explicit backends supplied by the host. `LayoutService` already hides the matching
 session, backend, and cancellation/work accounting from the script. It does not
 discover fonts or install an implicit typography backend.
 
-| Candidate operation | Result and purpose |
+| Operation | Status and purpose |
 | --- | --- |
-| `service.Intrinsic(content, context)` | Minimum/maximum intrinsic widths under specified resolution conditions |
-| `service.Layout(content, request)` | Complete layout at a width, without a finite-height cut |
-| `service.Fit(content, receiverSize, options)` | Complete enumeration of supported prefix choices, each with frozen output and exact remaining `Content` |
-| `service.Fill(content, receiverSize, policy)` | Convenience selection of one fit choice under a documented policy |
+| `service.Intrinsic(content, context)` | Proposed: intrinsic widths under specified resolution and remainder semantics |
+| `service.Layout(ctx, content, request)` | Implemented: complete exact-scope layout at a containing width, without a finite-height cut |
+| `service.Fit(content, receiverSize, options)` | Proposed facade operation: all prefix choices with frozen output and exact rest; native enumeration exists |
+| `service.Fill(ctx, content, request)` | Implemented: one selection under explicit `MostProgress` policy after complete enumeration |
 
-`LayoutRequest` must distinguish the containing-block width from a parent-assigned
-root content width. The latter is a proposed new capability; neither changes
-computed source styles. Min/max constraints and box edges require explicit
-resolution rules. The complete layout may overflow and is not itself a proof of
+`LayoutRequest.Width` supplies the containing width, with source width and edges
+resolved normally. No assigned-root-width capability is planned. The complete
+layout may overflow and is not itself a proof of
 fit. An absent height limit is a semantic option, not an enormous numeric height.
 
 The useful shared result concept is `Selection`: a host-created association of
@@ -970,11 +985,17 @@ available where required by span orchestration. Assigning `choice.rest` updates
 the user's variable, not the original value or a pagination register.
 
 Existing `MeasureIntrinsic`, `Layout`, and `Fit` supply substantial machinery.
-The public wrapper, assigned-root sizing, and uniform result relationship are
-new. Existing whole-tree layout and intrinsic measurement are not automatically
+The filling wrapper and selection relationship are implemented; complete layout,
+intrinsic measurement still need extension-facing
+contracts and native support. Existing whole-tree layout and intrinsic measurement are not automatically
 correct for a remainder: those paths must honor its checkpoint semantics or
 report unsupported input, rather than silently measuring the original root.
 Filling exact remainders is the central supported behavior to preserve.
+
+Execution-service infrastructure is therefore already present: host configuration,
+serialized access, qualification, closure, work limits and transactional failures.
+The remaining work concerns operations and their sizing semantics. No additional
+execution package or public session abstraction is indicated by the current needs.
 
 ### 4. Frozen material and placement
 
@@ -1071,17 +1092,197 @@ surface are new. No mutable template catalog or live register is exposed.
 ### Priority within this inventory
 
 The smallest useful foundation is geometry values, `Content`, layout/fitting
-selections, and frozen fragment inspection. Assigned-size child layout and
+selections, and frozen fragment inspection. Complete source-resolved layout and
 checked composition extend that foundation for client-defined arrangements.
 Page drafts then connect those results to the existing pagination engine.
 The earlier whole-subtree `Material` sketch is only a starting representation;
 it must not displace the agreed content-and-remainder behavior.
 
+### Assessment after complete layout
+
+Whole material, exact remainders, extracted blocks and extracted paragraphs support
+both `Layout` and `Fill` through the same service. `Layout` answers “How tall is all
+of this available material at this containing width?” and retains the frozen
+output for inspection and later placement. Success exhausts exactly that input
+scope; extracted children leave their parents unchanged. Already exhausted input
+keeps the validated no-work behavior. Errors, cancellation and work limits publish
+no partial selection and preserve earlier trials.
+
+Both operations honor source widths and ordinary margins. A block with source
+width 200px keeps that content width when offered a 120px target. `Fill` cannot
+accept its oversized root. `Layout` exposes the result for inspection, letting
+the extension choose a different target or arrangement. A detached paragraph
+uses the supplied width as its line measure without its owner's box decoration.
+
+The implementation retains the existing boundaries:
+
+- `extension` owns the operation, service qualification and exact input/output/rest
+  association. Both operations return `Selection` and neutral `FitFragment` output.
+- `content.FitRequest.Complete` requests completion from the exact scoped program
+  and checkpoint. The bridge validates preparation and freezes neutral output.
+- The CSS core resolves source sizing, traverses the available scope and assembles
+  geometry. Completion publishes only complete alternatives and retains finite
+  overflow, while finite fitting still requires physical acceptance.
+- `GroupFitRequest.Complete` asks typography to complete the exact suffix without
+  a height cut. A paragraph trial assembles that suffix; its actual line bounds
+  determine completion. Atomic interiors use this explicit protocol as well.
+
+No guessed large height, infinity, repeated larger trials or
+`DeferVerticalBounds` represents completion. Numeric representation limits remain
+checked. Missing backend completion is a protocol error. The implementation uses
+existing paragraph prefix selection after assembly, so accepted discretionary
+carry and atomic interiors remain exact without another breaking trial.
+
+Regression coverage includes changed-width remainders, equal-position checkpoint
+identity, child boundaries, consumed opening/final closing edges, authored and
+percentage widths, negative margins, empty material, text overflow, failure
+preservation and frozen rendering after closure. Real-font continuations match
+independent native finite resumption for both manual hyphens and inline atomics.
+
+A combined allocation/bounds summary remains open. `Geometry`, `UsedValues` and
+`Paragraphs` expose source-resolved allocation and positions; `Extent` gives
+nonnegative extent from the receiver origin, including positive occupied bounds
+and root margin advances. It is not a full bounding rectangle for material at
+negative coordinates, or a glyph ink measurement. Paragraph allocation needs its
+own description despite having no enclosing block in published geometry.
+
+**Intrinsic measurement follows as a separate design topic.** Native
+[`content.MeasureIntrinsic`](../content/measure.go) measures whole source blocks.
+Its group request and the paragraph/khipu intrinsic request have no checkpoint
+input. Although `GroupFitter` also supplies measurement, remainder measurement is
+a semantic gap, not missing service wiring. It must exclude consumed material
+while respecting discretionary carry and atomic occurrences. Measuring
+`Content.Info().Root` would silently answer for the original whole material. Any
+deliberately restricted whole-material API must reject unsupported scopes. Also
+distinguish content intrinsic widths from the existing source-width-constrained
+border-box contribution; neither is automatically a general flex sizing input.
+
+Expose all fit alternatives when a concrete client needs its own prefix choice.
+The anchored row that stays on one page needs complete children and does not yet
+motivate that surface. Composition remains later, starting with complete child
+selections once allocation and metrics are settled; native `ComposeFragments`
+provides vertical placement, not checked parent consumption or a checkpoint join.
+
+For that bounded row, today's `Fill` is already useful: try each child at the
+available height, require an exhausted rest and inspect its output. Complete
+layout supplies required-height and overflow inspection independent of page
+acceptance. Frame editing, page proposals and Starlark bindings remain subsequent
+work.
+
+## Width contract: honor source sizing
+
+The agreed direction is to honor the author's source width rules. The extension
+supplies the containing/target width; the host resolves the content using its
+existing style. There is no separate operation for assigning a replacement used
+root content width. The earlier override modes and special root-margin policy
+are not part of this design.
+
+### Adaptation does not guarantee fit
+
+The authored width is a rule; the target width provides its layout context.
+Ignoring margins, borders and padding, a 200px target gives:
+
+| Source rule | Resolved block content width |
+| --- | --- |
+| `width: auto` | 200px |
+| `width: 50%` | 100px |
+| `width: 300px` | 300px |
+| `width: 150%` | 300px |
+
+A definite length is the clearest example of a width that does not adapt to the
+available space. Percentages and `auto` usually respond to that space, but they
+do not guarantee physical fit:
+
+- A percentage can exceed 100%.
+- Under the current content-box model, `width: 100%` plus 10px left and right
+  padding produces a 220px border box in a 200px containing width, with no borders.
+- An auto-width block can fit while an indivisible descendant or unbreakable text
+  overflows it. Sufficiently large non-content edges can also exceed the target.
+
+These examples follow the [CSS width and normal-flow sizing rules](https://www.w3.org/TR/CSS2/visudet.html#blockwidth)
+and the current core resolution. Width overflow remains a layout/acceptance fact;
+it is not permission to change source styling. Padding and borders are not
+silently removed, percentages are not capped at 100%, and explicit widths are
+not shrunk to make a trial succeed.
+
+### A simpler shared service contract
+
+Keep the current finite `FillRequest` and use the same meaning of `Width` for the
+complete-layout operation:
+
+```go
+// Complete layout in package extension.
+type LayoutRequest struct {
+    Width    float32 // containing width, CSS pixels
+    MaxSteps uint64
+}
+
+// Existing request, unchanged.
+type FillRequest struct {
+    Width, Height float32 // containing/receiving width and finite receiving height
+    Policy        FillPolicy
+    MaxSteps      uint64
+}
+```
+
+Both operations resolve source width, percentages, margins, padding and borders
+normally. They differ in what happens to the resulting material:
+
+- `Layout` completes the input scope and retains finite overflowing
+  output for inspection. It does not certify receiver fit. Invalid or unsupported
+  layout, cancellation and work limits remain errors.
+- `Fill` accepts only supported prefixes within the finite receiver.
+  If an oversized root prevents any progressing fragment, the input is returned
+  unchanged with no fit. An overflowing later child need not prevent an earlier
+  prefix from fitting.
+
+For example, `width: 300px` remains 300px in a 200px target. The extension may
+choose another target or arrangement, or report that this arrangement cannot
+fit. It may not ask the host to reinterpret that width as 200px. Offering a new
+valid containing width can change percentages and auto widths according to the
+source rule; it does not change the rule itself.
+
+Width and height inputs remain finite and nonnegative; zero is a definite zero.
+No-height-cut layout is a distinct operation, not a huge-height request to Fill.
+Normal root-margin resolution remains in force. There is no independent width
+assignment, root auto-margin reset, or new three-width request. A separate
+percentage basis and physical receiver can be reconsidered only if a concrete
+supported use case requires it.
+
+Detached paragraphs keep their existing contract: the supplied width is their
+line measure, and their source owner remains outside the layout scope. Group and
+owner identity and typography stay intact. Paragraph extraction does not grant
+permission to reconstruct its parent at a width that contradicts source styling;
+future composition must validate the parent's source constraints.
+
+Whole content, extracted items and remainders retain the same exact-state rules.
+Changing a target re-resolves available geometry without replaying consumed
+material or resizing accepted atomic interiors. Child trials do not consume their
+parent, and all source styles remain unchanged.
+
+### Consequence for the motivating row
+
+An extension can choose receiving slots for auto-width items. In the earlier
+zero-edge example, an auto-width item offered a 150px slot resolves to 150px
+without any override. Items with definite source widths keep those widths;
+percentage items follow the actual containing context rather than an invented
+basis selected solely to force a desired numeric width.
+
+This scope does not promise full CSS Flexbox sizing. In CSS Flexbox, an authored
+width can contribute a flex base size, with flex properties permitting growth
+or shrinkage. That behavior is part of CSS's formatting rules, rather than a
+blanket disregard for authorship; see the [flex shorthand](https://www.w3.org/TR/css-flexbox-1/#flex-property)
+and [flex-basis rules](https://www.w3.org/TR/css-flexbox-1/#flex-basis-property).
+The current API deliberately does not add that alternate sizing mechanism.
+A restricted row example remains useful without making a full Flexbox claim.
+Composition and the complete-layout implementation remain later work.
+
 ## Concrete Content API
 
-The implemented first increment concentrates on whole prepared block subtrees
-and their exact suffixes. It introduces no arbitrary text slicing or content
-editing. These abbreviated declarations belong to package `extension` and use
+Content starts with whole prepared block subtrees; item extraction supplies
+bounded block and paragraph views. All retain exact remainders. There is no
+arbitrary text slicing or content editing. These abbreviated declarations belong
+to package `extension` and use
 source and preparation types from `content`; the package guide supplies current
 usage and the complete host-lifetime contract.
 
@@ -1748,7 +1949,7 @@ type ItemPlacement struct {
 
 type ComposeRequest struct {
     ContainingWidth float32       // containing-width basis, CSS pixels
-    ContentSize     layout.Size   // assigned parent content-box allocation
+    ContentSize     layout.Size   // proposed allocation, checked against parent sizing
     Parts           []ItemPlacement
     Mode            CompositionMode
 }
@@ -1764,6 +1965,9 @@ Root margins already represented in that result must not be added a second time.
 `ContentSize` is the proposed parent content allocation; effective padding and
 borders are added using the parent's fragment state and source style. The
 separate containing width supplies required percentage-resolution context.
+Its width must agree with the parent's resolved source width; this is validation
+of a proposed arrangement, not permission to override an authored width. A
+mismatch is an error. The detailed composition API remains undecided.
 Further unsupported sizing dependencies remain explicit errors.
 
 The script supplies positions and sizes; composition performs neither space

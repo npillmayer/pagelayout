@@ -1,7 +1,7 @@
 # extension
 
-Use `extension` to fill prepared content into finite receivers while retaining
-exact, reusable remainders. Whole material and remaining material both use
+Use `extension` to lay out prepared content at a containing width, or fill finite
+receivers while retaining exact, reusable remainders. Whole material and remaining material both use
 `Content`. A `Selection` couples a frozen `content.FitFragment` with the exact
 unconsumed `Content`.
 
@@ -41,6 +41,43 @@ and backend, and copies their public preparation/session wrappers. `Close` drops
 the cache and borrowed references; it never closes the session or backend. The
 host closes the preparation session separately. Copies of `LayoutService` share
 closure. Serialize all use, including closure, with other uses of shared services.
+
+## Complete layout at a containing width
+
+```go
+selection, err := service.Layout(ctx, article, extension.LayoutRequest{
+    Width: 180,
+    MaxSteps: 10000,
+})
+if err != nil {
+    return err
+}
+if selection.Progress() {
+    fmt.Println(selection.Fragment().Extent(), selection.Rest().Empty())
+}
+```
+
+`Layout` completes exactly the material still available in a whole or continued
+block or paragraph. Success returns a frozen `content.FitFragment` and exhausted
+`Content`; the input and any parent remain unchanged. Already exhausted input
+returns a valid nonprogressing selection with no fragment and the same rest.
+There is no height cut. Errors, cancellation and work limits publish no selection.
+`MaxSteps: 0` imposes no structural work cap; numeric representation limits remain.
+
+Both `Layout` and `Fill` interpret `Width` as finite, nonnegative containing space
+in CSS pixels. A block with source `width: 300px` retains that content width when
+offered 200px; percentages and auto widths follow ordinary source resolution,
+including margins, padding and borders. A detached paragraph uses `Width` as its
+line measure, excluding the source owner's box decoration and width.
+
+`Layout` retains finite overflow, including negative margin positions and
+unbreakable text exceeding its line measure. It does not certify receiver fit.
+Inspect `Geometry()`, `UsedValues()` and `Paragraphs()` for allocation and positions;
+`Extent()` gives the existing nonnegative extent from the receiver origin,
+including positive occupied bounds and root margin advances. It is not a full
+bounding rectangle for material at negative coordinates. There is no authored
+width override or special margin policy. When complete output fits, `Fill` and
+`Layout` use the same geometry and source-width resolution.
 
 ## Fill and carry exact remainders
 
@@ -98,7 +135,7 @@ Whole content can be used by any service for the same preparation. A
 service-produced remainder, including an exhausted value, belongs to its
 originating service. All requests check validity, dimensions, policy, cancellation
 and execution availability, even for exhausted input. Closing the service or its
-borrowed preparation session prevents further filling. A fresh service cannot
+borrowed preparation session prevents further layout and filling. A fresh service cannot
 reconstruct an old remainder from its root or logical position.
 
 ## Inspection, lifetime and errors
@@ -161,7 +198,7 @@ cause through `Unwrap`. Use `errors.Is` for extension validation/lifecycle error
 `errors.As` for preparation and backend diagnostics. Failures publish no
 provisional best, advance no input and leave earlier selections reusable.
 
-The package uses the existing preparation and fitting profiles. Composition,
+The package uses the existing preparation and fitting profiles. Intrinsic measurement, composition,
 frame editing, CSS extension hooks and Starlark bindings remain proposals in the
 [design discussion](../doc/EXTENSION_API.md).
 

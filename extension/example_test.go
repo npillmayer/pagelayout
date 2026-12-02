@@ -160,3 +160,47 @@ func ExampleItem_Content() {
 	// paragraph: BC exhausted: false
 	// parent remainder: BCDE
 }
+
+func ExampleLayoutService_Layout() {
+	backend := &cellBackend{} // ten-pixel ASCII cells and lines
+	doc, err := content.Load(strings.NewReader(`<body style="hyphens:none">ABCDEFGHI</body>`), content.LoadOptions{})
+	if err != nil {
+		panic(err)
+	}
+	prepared, session, err := content.Prepare(doc, backend)
+	if err != nil {
+		panic(err)
+	}
+	defer session.Close()
+	service, err := extension.NewLayoutService(prepared, session, backend)
+	if err != nil {
+		panic(err)
+	}
+	defer service.Close()
+	whole, err := extension.NewContent(prepared, doc.Residual().Root)
+	if err != nil {
+		panic(err)
+	}
+	first, err := service.Fill(context.Background(), whole, extension.FillRequest{
+		Width: 30, Height: 10, Policy: extension.MostProgress,
+	})
+	if err != nil {
+		panic(err)
+	}
+	// Finish the exact suffix at another containing width, with no height cut.
+	last, err := service.Layout(context.Background(), first.Rest(), extension.LayoutRequest{Width: 20})
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println("prefix:", fragmentText(first))
+	fmt.Println("suffix:", fragmentText(last))
+	fmt.Println("suffix height:", last.Fragment().Extent().H)
+	fmt.Println("exhausted:", last.Rest().Empty())
+	fmt.Println("input still available:", !first.Rest().Empty())
+	// Output:
+	// prefix: ABC
+	// suffix: DEFGHI
+	// suffix height: 30
+	// exhausted: true
+	// input still available: true
+}

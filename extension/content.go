@@ -41,7 +41,7 @@ type ContentInfo struct {
 
 // NewContent returns the whole covered normal-flow block subtree. It checks
 // coverage and root kind without backend work or a live session. More detailed
-// fitting-profile checks occur on Fill. Empty text does not imply exhaustion.
+// execution-profile checks occur on Layout or Fill. Empty text does not imply exhaustion.
 // Reobtaining a root creates whole material, never reconstructs a remainder.
 func NewContent(prepared *content.PreparedSnapshot, root content.Box) (Content, error) {
 	if !prepared.Covers(root) {
@@ -69,7 +69,7 @@ func (c Content) Info() (ContentInfo, bool) {
 }
 
 // Empty reports a valid, exhausted value, not visually empty source material.
-// It returns false for invalid values. Only filling establishes exhaustion.
+// It returns false for invalid values. Only execution establishes exhaustion.
 func (c Content) Empty() bool { return c.Valid() && c.data.empty }
 
 // Selection preserves the exact input, frozen output and remaining material

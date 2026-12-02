@@ -243,14 +243,12 @@ func (i fitInvocation) FitGroup(ctx context.Context, handle content.GroupHandle,
 	// A rounded-up target would turn an otherwise fitting fractional CSS width
 	// into horizontal overflow. Quantize the receiving constraint inward.
 	width = dimen.DU(math.Floor(float64(r.Width) * duPerCSSPixel))
-	// Core uses MaxFloat32 for indivisible interior layout. Normal callers' finite
-	// receiver heights were checked above; do not quantize a height upward before
-	// typography's strict whole-line test.
-	height := float64(r.Height) * .75
-	if r.Height == math.MaxFloat32 {
-		height = float64(dimen.Fil-1) / float64(dimen.BP)
-	} else if _, err := cssToDU(r.Height, false); err != nil {
-		return fail(err)
+	height := 0.0
+	if !r.Complete {
+		height = float64(r.Height) * .75
+		if _, err := cssToDU(r.Height, false); err != nil {
+			return fail(err)
+		}
 	}
 	atoms, err := fitAtomicBoxes(h.input, r)
 	if err != nil {
@@ -280,6 +278,23 @@ func (i fitInvocation) FitGroup(ctx context.Context, handle content.GroupHandle,
 	prefixes, err := trial.FitPrefixes(height)
 	if err != nil {
 		return fail(err)
+	}
+	if r.Complete {
+		// FitPrefixes assembles the entire exact suffix even at height zero.
+		// Use its actual line bounds to select completion, without a guessed
+		// ceiling, another breaking trial, or replaying the accepted prefix.
+		tail := prefixes.Remainder()
+		height = max(0, tail.Box().Extent)
+		for _, line := range tail.Lines() {
+			height = max(height, line.Top+line.Height)
+		}
+		// Empty paragraphs are already complete at zero height.
+		if len(tail.Lines()) != 0 {
+			prefixes, err = prefixes.Refit(0, height)
+			if err != nil {
+				return fail(err)
+			}
+		}
 	}
 	for _, info := range prefixes.Prefixes() {
 		if err := ctx.Err(); err != nil {

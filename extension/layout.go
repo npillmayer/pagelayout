@@ -9,7 +9,7 @@ import (
 	"github.com/npillmayer/pagelayout/content"
 )
 
-// LayoutService fills Content using explicitly supplied preparation and fitting
+// LayoutService lays out and fills Content using explicit preparation and fitting
 // services. Copies share a lifecycle and fitter cache. All use, including Close,
 // must be serialized with other uses of the borrowed session and backend.
 type LayoutService struct{ state *layoutServiceState }
@@ -73,6 +73,7 @@ const (
 // FillRequest supplies finite, nonnegative receiving dimensions in CSS pixels
 // and an explicit policy. MaxSteps limits structural fitting work per call;
 // zero imposes no core work cap. Backends must cooperate with context/yield.
+// Width is the containing width: source widths and margins remain authoritative.
 type FillRequest struct {
 	Width, Height float32
 	Policy        FillPolicy
@@ -89,8 +90,35 @@ type FillRequest struct {
 // limits return an invalid selection, never a provisional best. Inputs and earlier
 // selections remain reusable. This operation does not choose or publish a page.
 func (s *LayoutService) Fill(ctx context.Context, input Content, request FillRequest) (Selection, error) {
+	return s.execute(ctx, input, request, false)
+}
+
+// LayoutRequest supplies a finite nonnegative containing width in CSS pixels.
+// Source CSS determines used block widths and margins; for detached paragraphs
+// Width is the line measure. MaxSteps zero imposes no structural work cap.
+type LayoutRequest struct {
+	Width    float32
+	MaxSteps uint64
+}
+
+// Layout completes exactly the material available in input, including a continued
+// block or paragraph. It returns frozen output and an exhausted remainder without
+// changing input or its parent. There is no height cut. Source widths and margins
+// are honored, and finite overflow is retained in the output geometry; completion
+// does not certify physical fit. Empty input returns an unchanged, nonprogressing
+// selection after all checks. Lifecycle, qualification and transactional failure
+// rules are the same as Fill: errors never publish partial output.
+func (s *LayoutService) Layout(ctx context.Context, input Content, request LayoutRequest) (Selection, error) {
+	return s.execute(ctx, input, FillRequest{Width: request.Width, Policy: MostProgress, MaxSteps: request.MaxSteps}, true)
+}
+
+func (s *LayoutService) execute(ctx context.Context, input Content, request FillRequest, complete bool) (Selection, error) {
+	op := "fill"
+	if complete {
+		op = "layout"
+	}
 	info, _ := input.Info()
-	fail := func(err error) (Selection, error) { return Selection{}, failure("fill", info.Root, err) }
+	fail := func(err error) (Selection, error) { return Selection{}, failure(op, info.Root, err) }
 	if s == nil || s.state == nil || s.state.closed {
 		return fail(ErrClosedService)
 	}
@@ -134,7 +162,7 @@ func (s *LayoutService) Fill(ctx context.Context, input Content, request FillReq
 		return fail(ErrInvalidContent)
 	}
 	choices, err := content.Fit(ctx, &st.prepared, &st.session, fitter, content.FitRequest{
-		Width: request.Width, Height: request.Height,
+		Width: request.Width, Height: request.Height, Complete: complete,
 		Continuation: input.data.continuation, MaxSteps: request.MaxSteps,
 	}, st.backend)
 	if err != nil {
@@ -159,6 +187,9 @@ func (s *LayoutService) Fill(ctx context.Context, input Content, request FillReq
 	}
 	if err := ctx.Err(); err != nil {
 		return fail(err)
+	}
+	if complete && (best < 0 || !choices[best].Complete()) {
+		return fail(content.ErrPreparationProtocol)
 	}
 	if best < 0 {
 		return unchanged, nil

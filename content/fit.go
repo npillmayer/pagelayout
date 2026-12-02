@@ -16,12 +16,15 @@ var ErrFitInterrupted = errors.New("content fitting interrupted before exhaustio
 
 // GroupFitRequest borrows only value views and an opaque checkpoint. Geometry
 // is in CSS pixels; Height is a conservative ceiling before fragment edges and
-// margins. Atomic interiors use a large ceiling and require a complete choice.
+// margins. Complete requests (including atomic interiors) have no height cut;
+// Height is zero and the provider must include a complete suffix. Partial
+// choices may also be yielded, but completion ignores them.
 // At a fixed width and exact input checkpoint, height only limits acceptance:
 // raising it must preserve legal prefixes and their continuation behavior.
 type GroupFitRequest struct {
 	Group, Owner  Box
 	Width, Height float32
+	Complete      bool
 	From          layout.ParagraphPosition
 	Checkpoint    layout.FitPayload
 	Used          layout.UsedValuesView
@@ -261,10 +264,13 @@ func (f *Fitter) BoundaryAt(p LogicalPosition) (FitBoundary, error) {
 // no core work cap. Dimensions must be finite and nonnegative.
 type FitRequest struct {
 	Width, Height float32
-	Continuation  FitContinuation
-	Stop          FitBoundary
-	IncludeEmpty  bool
-	MaxSteps      uint64
+	// Complete lays out the entire available scope, retaining finite overflow.
+	// Height, Stop, IncludeEmpty and DeferVerticalBounds must be zero.
+	Complete     bool
+	Continuation FitContinuation
+	Stop         FitBoundary
+	IncludeEmpty bool
+	MaxSteps     uint64
 	// DeferVerticalBounds is for intermediate same-frame branch composition.
 	// Call ComposeFragments and require Fits before publishing the result.
 	DeferVerticalBounds bool
@@ -285,7 +291,7 @@ func Fit(ctx context.Context, p *PreparedSnapshot, s *PreparationSession, f *Fit
 		f.relay.state, f.relay.backend = st, backend
 		defer func() { f.relay.state, f.relay.backend = nil, nil }()
 		var choices []layout.FitAlternative
-		status, err := f.core.Enumerate(ctx, layout.FitRequest{Width: req.Width, Height: req.Height, Continuation: req.Continuation.core, Stop: req.Stop.core, IncludeEmpty: req.IncludeEmpty, MaxSteps: req.MaxSteps, DeferVerticalBounds: req.DeferVerticalBounds}, func(a layout.FitAlternative) bool { choices = append(choices, a); return true })
+		status, err := f.core.Enumerate(ctx, layout.FitRequest{Width: req.Width, Height: req.Height, Complete: req.Complete, Continuation: req.Continuation.core, Stop: req.Stop.core, IncludeEmpty: req.IncludeEmpty, MaxSteps: req.MaxSteps, DeferVerticalBounds: req.DeferVerticalBounds}, func(a layout.FitAlternative) bool { choices = append(choices, a); return true })
 		if err != nil {
 			return fitFailure(f.Root(), err)
 		}
@@ -368,7 +374,7 @@ func (r *fitRelay) EnumerateParagraph(ctx context.Context, req layout.ParagraphF
 	var status layout.FitEnumeration
 	err := r.state.useGroup(g, owner, func(h GroupHandle) error {
 		var err error
-		status, err = r.backend.FitGroup(ctx, h, GroupFitRequest{g, owner, req.Width, req.Height, req.From, req.Checkpoint, req.Used, req.Atomics}, yield)
+		status, err = r.backend.FitGroup(ctx, h, GroupFitRequest{Group: g, Owner: owner, Width: req.Width, Height: req.Height, Complete: req.Complete, From: req.From, Checkpoint: req.Checkpoint, Used: req.Used, Atomics: req.Atomics}, yield)
 		if err != nil {
 			return preparationFailure(StageFitting, info, err)
 		}

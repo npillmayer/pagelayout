@@ -227,6 +227,14 @@ if !selected.Complete() {
 _ = fragment // retain or render the selected prefix
 ```
 
+For complete exact-scope layout, set `content.FitRequest.Complete: true` and
+leave height and finite fitting options zero. `FittingAdapter()` supports this
+through `extension.LayoutService.Layout` as well. The adapter starts a trial from
+the exact checkpoint, assembles its available suffix, and derives the completion
+height from those actual line bounds. It uses no guessed height ceiling or
+repeated breaking trials. Overfull lines remain inspectable; finite `Fill`
+continues to reject physical overflow. Empty groups can complete at zero height.
+
 See [the executable two-receiver example](fit_example_test.go). The candidate
 set contains supported whole-line/block prefixes in deterministic order.
 `Progress`, `Complete`, `StopReached`, and `End` describe each alternative;
