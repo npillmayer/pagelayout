@@ -13,6 +13,32 @@ import (
 
 type rect64 struct{ x, y, w, h float64 }
 
+// unresolvedGeometry records checked facts from the failed completion clone.
+// Error explanations never infer coordinates by parsing a solver's prose.
+type unresolvedGeometry struct {
+	top, bottom, height bool
+	heightKnown         bool
+	heightValue         float64
+}
+
+func unresolvedCoordinates(box *boxeq.Box) *unresolvedGeometry {
+	u := &unresolvedGeometry{}
+	for _, q := range []struct {
+		expression polyn.Expr
+		unknown    *bool
+	}{{box.Top(), &u.top}, {box.Bottom(), &u.bottom}, {box.Height(), &u.height}} {
+		value, known, err := q.expression.Evaluate()
+		if err != nil {
+			continue // Failure to query is not evidence that a value is unknown.
+		}
+		*q.unknown = !known
+		if q.unknown == &u.height && known {
+			u.heightValue, u.heightKnown = value, true
+		}
+	}
+	return u
+}
+
 func rectangle64(r Rect) rect64 {
 	return rect64{float64(r.X), float64(r.Y), float64(r.W), float64(r.H)}
 }
@@ -155,6 +181,9 @@ func checkSolvedGeometry(ctx context.Context, viewport Rect, frames []frameGeome
 			}
 			d := geometryDiagnostic(f.source, code, "cannot extract solved geometry", err)
 			d.frames = []frameID{f.id}
+			if code == codeGeometryIncomplete {
+				d.unresolved = unresolvedCoordinates(system.Boxes[FrameID(f.id)])
+			}
 			ds = append(ds, d)
 			continue
 		}

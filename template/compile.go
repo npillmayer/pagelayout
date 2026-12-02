@@ -39,14 +39,15 @@ type frameGeometry struct {
 // independently. Publication is whole-collection and retains no loading objects.
 // Source is required when declarations or a Go loader are supplied.
 func compileTemplates(input *validatedCollection, source *templateCollection, loader ConstraintLoader, declarations []parsedDeclaration) (*Catalog, error) {
-	declared := make(map[string]bool, len(declarations))
+	declared := make(map[string]parsedDeclaration, len(declarations))
 	for _, d := range declarations {
-		declared[d.source.templateID] = true
+		declared[d.source.templateID] = d
 	}
 	var geometries []templateGeometry
 	byID := make(map[string]templateGeometry)
 	var ds []diagnostic
 	for _, definition := range input.templates {
+		_, hasDeclaration := declared[definition.id]
 		page := definition.page
 		viewport := Rect{W: page.width, H: page.height}
 		if !positiveRect(viewport) {
@@ -55,7 +56,7 @@ func compileTemplates(input *validatedCollection, source *templateCollection, lo
 		}
 		frames, failures := resolvePreferredFrames(definition.frames, viewport)
 		ds = append(ds, failures...)
-		if loader == nil && !declared[definition.id] {
+		if loader == nil && !hasDeclaration {
 			// These frames can only use fixed geometry. Retain independent
 			// arrangement diagnostics even when another frame cannot resolve.
 			if len(failures) == 0 {
@@ -83,7 +84,9 @@ func compileTemplates(input *validatedCollection, source *templateCollection, lo
 		}
 		system, err := compileDeclaration(d, source.byID[geometry.id], geometry)
 		if err != nil {
-			ds = append(ds, err.(*LoadError).diagnostics()...)
+			for _, failure := range err.(*LoadError).diagnostics() {
+				ds = append(ds, withAuthoringContext(failure, declarationContext(source, d, geometry)))
+			}
 			continue
 		}
 		contributions[geometry.id] = &compiledDeclaration{system: system, source: d.source}
@@ -94,6 +97,7 @@ func compileTemplates(input *validatedCollection, source *templateCollection, lo
 
 	var compiled []catalogInput
 	for _, geometry := range geometries {
+		declaration, hasDeclaration := declared[geometry.id]
 		frames := geometry.frames
 		var base *constraintBase
 		if loader != nil || contributions[geometry.id] != nil {
@@ -102,7 +106,14 @@ func compileTemplates(input *validatedCollection, source *templateCollection, lo
 			base, err = loadConstraints(loader, in, contributions[geometry.id])
 			if err != nil {
 				// A loader error stops callbacks, including later definitions.
-				ds = append(ds, err.(*LoadError).diagnostics()...)
+				for _, failure := range err.(*LoadError).diagnostics() {
+					// Callback execution errors keep their own context even when a
+					// declaration exists. They are not mistakes in the DSL.
+					if hasDeclaration && failure.code != codeConstraintsLoader {
+						failure = withAuthoringContext(failure, declarationContext(source, declaration, geometry))
+					}
+					ds = append(ds, failure)
+				}
 				return nil, orderedSourceError(ds)
 			}
 		}
@@ -112,7 +123,13 @@ func compileTemplates(input *validatedCollection, source *templateCollection, lo
 			}
 		} else {
 			var failures []diagnostic
+			preferred := geometry
 			geometry.frames, failures = resolveDefaultGeometry(geometry, base)
+			if hasDeclaration {
+				for i, failure := range failures {
+					failures[i] = withAuthoringContext(failure, declarationContext(source, declaration, preferred))
+				}
+			}
 			ds = append(ds, failures...)
 		}
 		compiled = append(compiled, catalogInput{geometry: geometry, preferred: frames, base: base})

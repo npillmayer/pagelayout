@@ -349,3 +349,40 @@ node identity. `DSL` locations use half-open byte offsets and one-based
 line/byte-column coordinates in parsed constraint-block text. An unavailable
 location is zero; it is never an invented HTML-file offset. `errors.Is` and
 `errors.As` also reach the original I/O or parsing cause through the load error.
+
+Declarative constraint failures print **Constraint authoring failed**, followed
+by the precise diagnostic, related equation excerpts and suggested next steps.
+For a custom error display, inspect the context on each diagnostic:
+
+```go
+var loadErr *template.LoadError
+if errors.As(err, &loadErr) {
+    for _, diagnostic := range loadErr.Diagnostics() {
+        var authoring *template.ConstraintAuthoringError
+        if errors.As(diagnostic, &authoring) {
+            fmt.Println(authoring.Explanation())
+            for _, excerpt := range authoring.Excerpts() {
+                fmt.Printf("block %d:%d: %s\n", excerpt.Location.Line,
+                    excerpt.Location.Column, excerpt.Text)
+            }
+            fmt.Println(authoring.Suggestion())
+        }
+    }
+}
+```
+
+Unresolved geometry explanations identify missing coordinates, any known border
+height and the CSS vertical anchors released or retained. Suggestions are explicit
+author choices; loading never inserts a repair. Contradictions can involve
+several relationships, so a reported equation identifies the detection point,
+not necessarily the sole cause. Combined geometry failures keep `Diagnostic.DSL`
+unset while providing related excerpts separately.
+
+Excerpts are independent copies, at most four per diagnostic and 240 bytes each.
+Their locations address the copied text within the parsed block; omitted-prefix
+and omitted-suffix flags report clipping. The built-in formatter quotes control
+characters. A custom UI should escape text for its own output medium.
+No DOM, parsed syntax, original block allocation or solver is retained for these hints.
+Work-limit and numeric/execution failures keep their own codes and original causes;
+they do not imply that the equations are mathematically inconsistent. Runtime
+height rejections and unrelated Go callback failures are not authoring errors.

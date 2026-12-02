@@ -85,6 +85,12 @@
 // A valid collection may use the geometry API without belonging to that narrower
 // pagination family. Constraint diagnostics expose block-relative [DSLLocation]
 // values alongside HTML source identities; locations are not whole-file offsets.
+// These loading diagnostics unwrap through [ConstraintAuthoringError], which
+// provides bounded copied excerpts, explanations of released anchors and
+// suggested author actions. Original codes and causes remain available. Combined
+// geometry failures use related excerpts without assigning an equation location
+// or claiming a minimal conflict set. Runtime height rejections and unrelated
+// Go callback failures retain their separate outcomes.
 //
 // # Catalog lifetime and coordinates
 //

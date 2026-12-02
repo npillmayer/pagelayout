@@ -397,7 +397,15 @@ func TestCA02DSLDiagnosticFileWrapping(t *testing.T) {
 		t.Fatal("lost failure/cause or close", err)
 	}
 	outer := err.(*LoadError).Diagnostics()
-	if !reflect.DeepEqual(outer[0], want) || outer[len(outer)-1].Code != "input.close" {
+	// Authoring context also carries the source name used for that load. Compare
+	// the public location/code and original parser cause across file wrapping.
+	got := outer[0]
+	var gotCause, wantCause dsl.Diagnostic
+	if !errors.As(got, &gotCause) || !errors.As(want, &wantCause) || gotCause != wantCause {
+		t.Fatal("file wrapping lost original parser diagnostic", err)
+	}
+	got.cause, want.cause = nil, nil
+	if !reflect.DeepEqual(got, want) || outer[len(outer)-1].Code != "input.close" {
 		t.Fatal("file wrapping lost detached DSL location", err)
 	}
 }

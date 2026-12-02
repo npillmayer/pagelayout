@@ -50,6 +50,13 @@ edges, content-height opt-in and corrections for syntax, reference and geometry
 errors. For example, `reference_err.html` reports the template `reference`, the
 head script path, `(DSL 3:1)` and `constraints.dsl.reference` on stdout.
 
+Declaration failures also report **Constraint authoring failed**, related equation
+excerpts, an explanation and a suggested next step. For unresolved geometry, the
+report identifies missing coordinates and explains which CSS anchors were released
+or retained. A contradiction may involve several equations; the reported line is
+its detection point, not necessarily its sole cause. Suggestions do not change
+the input. Work-limit failures are reported separately from inconsistent geometry.
+
 Collections requiring a Go `ConstraintLoader` must be loaded through the
 [template API](../template/README.md#supply-frame-relationships). These commands
 cannot instantiate an application loader; a `data-frame-sizing="content-height"`

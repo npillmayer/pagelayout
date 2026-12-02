@@ -57,11 +57,11 @@ func (v *sourceValidator) associateDeclarations() {
 	seen := make(map[string]sourceRef)
 	for _, d := range v.collection.declarations {
 		if v.templateIDs[d.source.templateID] == nil {
-			v.diagnostics = append(v.diagnostics, diagnostic{stage: stageConstraints, code: codeConstraintsDSLReference,
-				source: d.source, message: "data-template does not identify a valid page template"})
+			v.diagnostics = append(v.diagnostics, withAuthoringContext(diagnostic{stage: stageConstraints, code: codeConstraintsDSLReference,
+				source: d.source, message: "data-template does not identify a valid page template"}, authoringContext{}))
 		} else if first, exists := seen[d.source.templateID]; exists {
-			v.diagnostics = append(v.diagnostics, diagnostic{stage: stageStructure, code: codeHeadContent,
-				source: d.source, message: "duplicate constraint data block; first block is at " + first.path})
+			v.diagnostics = append(v.diagnostics, withAuthoringContext(diagnostic{stage: stageStructure, code: codeHeadContent,
+				source: d.source, message: "duplicate constraint data block; first block is at " + first.path}, authoringContext{}))
 		} else {
 			seen[d.source.templateID] = d.source
 		}
@@ -83,9 +83,9 @@ func parseDeclarations(c *templateCollection, options dsl.Options) ([]parsedDecl
 				if cause.Kind == dsl.LimitDiagnostic || cause.Kind == dsl.OptionsDiagnostic {
 					code = codeConstraintsDSLLimit
 				}
-				ds = append(ds, diagnostic{stage: stageConstraints, code: code, source: declaration.source,
+				ds = append(ds, withAuthoringContext(diagnostic{stage: stageConstraints, code: code, source: declaration.source,
 					dsl:     DSLLocation{Start: cause.Span.Start, End: cause.Span.End, Line: cause.Span.Line, Column: cause.Span.Column},
-					message: "constraint declaration parsing failed", cause: cause})
+					message: "constraint declaration parsing failed", cause: cause}, authoringContext{text: declaration.text}))
 			}
 			continue
 		}

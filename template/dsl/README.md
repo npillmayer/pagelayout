@@ -326,6 +326,21 @@ locations relative to the parsed block text, not the whole HTML file. Syntax
 causes remain reachable through `errors.Is` and `errors.As`. Binding and combined
 geometry failures are reported by the loader, not by `dsl.Parse`.
 
+HTML loading adds a `*template.ConstraintAuthoringError` context, reachable with
+`errors.As` from each load diagnostic. Its formatted message includes related
+equation excerpts, an explanation and a suggested next step. For example,
+`notes.height = 100px` without a position reports that the border height is known
+but top and bottom remain unresolved, explains that the height reference released
+both anchors, and suggests locating one edge explicitly.
+
+Use `Explanation()`, `Suggestion()` and `Excerpts()` for a custom presentation;
+see the [loader error-handling example](../README.md#report-errors). Excerpts are
+copied and bounded, with block-relative locations and clipping flags. Combined
+geometry failures show related lines without pretending that one line caused the
+whole failure. A contradiction can depend on multiple equations and retained CSS
+anchors. A work limit means parsing stopped, not that those equations contradict
+one another. The loader applies no suggested repairs automatically.
+
 ## Limiting work
 
 Zero options use `dsl.DefaultLimits()`. Override individual fields with positive

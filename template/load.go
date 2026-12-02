@@ -57,7 +57,8 @@ type LoadOptions struct {
 func Load(r io.Reader, opts LoadOptions) (*Catalog, error) {
 	limits, err := opts.ConstraintLimits.Normalize()
 	if err != nil {
-		return nil, constraintError(sourceRef{name: opts.SourceName}, codeConstraintsDSLLimit, "invalid constraint limits", err)
+		d := constraintDiagnostic(sourceRef{name: opts.SourceName}, codeConstraintsDSLLimit, "invalid constraint limits", err)
+		return nil, newLoadError([]diagnostic{withAuthoringContext(d, authoringContext{})})
 	}
 	source, err := parseTemplateCollection(r, opts.SourceName)
 	if err != nil {

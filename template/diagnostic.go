@@ -94,17 +94,21 @@ type cssLocation struct {
 }
 
 type diagnostic struct {
-	frames  []frameID // Structured geometry context; never inferred from messages.
-	stage   loadStage
-	code    diagnosticCode
-	source  sourceRef
-	css     cssLocation
-	dsl     DSLLocation
-	message string
-	cause   error
+	frames     []frameID           // Structured geometry context; never inferred from messages.
+	unresolved *unresolvedGeometry // Detached facts queried only on incomplete geometry.
+	stage      loadStage
+	code       diagnosticCode
+	source     sourceRef
+	css        cssLocation
+	dsl        DSLLocation
+	message    string
+	cause      error
 }
 
 func (d diagnostic) Error() string {
+	if authoring, ok := d.cause.(*ConstraintAuthoringError); ok {
+		return authoring.format(d)
+	}
 	name := d.source.name
 	if name == "" {
 		name = "<input>"
@@ -192,8 +196,9 @@ func (d Diagnostic) Error() string {
 		css:    cssLocation{rule: d.CSS.Rule, declaration: d.CSS.Declaration, line: d.CSS.Line, column: d.CSS.Column, property: d.CSS.Property, inline: d.CSS.Inline}, dsl: d.DSL, message: d.Message, cause: d.cause}).Error()
 }
 
-// Unwrap returns the original filesystem, parser, reader, styling or geometry
-// error, if any.
+// Unwrap returns the cause, if any. Declarative constraint failures expose a
+// ConstraintAuthoringError, which in turn preserves the original parser or
+// geometry cause. Other diagnostics expose their original cause directly.
 func (d Diagnostic) Unwrap() error { return d.cause }
 
 // LoadError owns an ordered diagnostic snapshot. Use errors.As to inspect it;

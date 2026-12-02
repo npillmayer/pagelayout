@@ -615,6 +615,37 @@ copies, formatted errors and file-loader wrapping preserve these locations and
 causes. Within one HTML node, non-DSL diagnostics precede DSL diagnostics;
 existing HTML/CSS and additional-sheet ordering remains unchanged.
 
+### Author-facing explanations
+
+Declarative carrier, parsing, binding, construction and default-geometry failures
+retain their existing `LoadError`/`Diagnostic` categories and wrap their original
+causes in `ConstraintAuthoringError`. Formatting introduces the general constraint
+authoring context, then the precise source diagnostic, related excerpts, an
+explanation and an explicit suggested action. `errors.Is` and `errors.As` still
+reach original parser, converter and solver causes. Invalid parser options and
+work-limit exhaustion remain distinct from contradictory equations; numeric or
+execution failures do not establish mathematical infeasibility.
+
+For incomplete defaults, checked solver queries record whether top, bottom and
+height are known on the actual failed completion clone. The authoring explanation
+combines these detached facts with syntactic mentions and CSS preferences. It
+distinguishes a known height with a free position from a missing height, states
+which vertical anchors were released or retained, and explains that either side,
+zero coefficients and cancelling terms count. It never parses solver error prose,
+restores an omitted anchor or automatically applies a suggested equation.
+
+A contradiction identifies its detection point, not a uniquely responsible
+equation or a computed minimal conflict set. Combined-geometry diagnostics keep
+their original HTML identity and zero DSL location; related statement excerpts
+are separate context. Excerpts are copied from parsed block text, ordered by
+source position, capped at four per diagnostic and 240 bytes each, with exact
+substring locations and clipping flags. Formatting quotes control characters.
+Retained failures own no DOM, parsed document, original block allocation or solver.
+
+The standalone parser continues to report syntax and work errors independently
+of HTML semantics. Unrelated Go callback failures and runtime height-resolution
+outcomes retain their existing context and are not classified as authoring errors.
+
 ## Work limits
 
 Limit configuration and failure behavior are adopted contracts. Parser options

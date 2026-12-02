@@ -54,12 +54,18 @@ func TestConstraintCommands(t *testing.T) {
 		{"missing override", []string{"load", constraintExamples + "main-notes.html", "--css", filepath.Join(t.TempDir(), "missing.css")}, 1, []string{"read additional stylesheet"}},
 		{"syntax", []string{"load", constraintExamples + "syntax_err.html"}, 1, []string{
 			`syntax_err.html: /html[1]/head[1]/script[1] (template "syntax") (DSL 3:15) [constraints/constraints.dsl.syntax]`,
+			`Constraint authoring failed for template "syntax"`, "Constraint block excerpts", "main.bottom = (400px)", "Suggestion:",
 		}},
 		{"reference", []string{"load", constraintExamples + "reference_err.html"}, 1, []string{
 			`reference_err.html: /html[1]/head[1]/script[1] (template "reference") (DSL 3:1) [constraints/constraints.dsl.reference]`,
+			"exact, case-sensitive HTML IDs", "Frame IDs in this template", "Suggestion:",
 		}},
 		{"whole collection fails", []string{"load", constraintExamples + "geometry_err.html"}, 1, []string{
 			`(template "overlap")`, "[constraints/constraints.default]", "geometry.overlap",
+			"Affected frames:", "Constraint block excerpts", "Suggestion:",
+		}},
+		{"unresolved", []string{"load", "../template/testdata/constraint-authoring/height-position_err.html"}, 1, []string{
+			"constraints.incomplete", "frameA.height releases both", "frameA.top = 10px", "Neither CSS vertical anchor remains",
 		}},
 		{"find", []string{"find", absolute}, 0, []string{absolute + "\n"}},
 		{"find validates", []string{"find", constraintExamples + "syntax_err.html"}, 1, []string{"(DSL 3:15)", "constraints.dsl.syntax"}},

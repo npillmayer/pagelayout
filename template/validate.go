@@ -26,10 +26,14 @@ func (v *sourceValidator) report(stage loadStage, code diagnosticCode, n *html.N
 			ref.templateID = id
 		}
 	}
-	v.diagnostics = append(v.diagnostics, diagnostic{
+	d := diagnostic{
 		stage: stage, code: code, source: ref,
 		message: fmt.Sprintf(format, args...),
-	})
+	}
+	if isConstraintDataBlock(n) {
+		d = withAuthoringContext(d, authoringContext{})
+	}
+	v.diagnostics = append(v.diagnostics, d)
 	if v.reported == nil {
 		v.reported = make(map[sourceNodeID]bool)
 	}
