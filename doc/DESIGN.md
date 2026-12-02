@@ -14,6 +14,7 @@ supplies geometry, never a replacement CSS ancestry.
 | `pagelayout/template/dsl` | Parse standalone flat equation text and report byte spans; standard-library-only, without HTML or geometry policy. |
 | `pagelayout/template` | Inspect collections and bind embedded declarations or accept Go systems; compile immutable defaults, paint and channels; resolve explicit height requirements on private constraint clones. |
 | `pagelayout/content` | Style the original content document, validate its profile, partition and normalize boxes, retain source mappings, and mediate preparation and fitting access. |
+| `pagelayout/extension` | Expose immutable prepared content and exact remainders; select finite fills through a host-configured service using public content APIs. |
 | `pagelayout/preparation/typography` | Adapt explicit typography services to preparation, intrinsic measurement, whole-tree layout and resumable fitting. |
 | `pagelayout` | Validate ownership and forced breaks; construct pages, search template sequences, transition spans and deliver selected output. |
 | `pagelayout/paint` | Traverse frozen pages through fixed frame and ordinary-block phases; attach coordinates and enter selected atomic interiors through paragraph callbacks. |
@@ -26,7 +27,7 @@ supplies geometry, never a replacement CSS ancestry.
 
 ![Package boundaries](diagrams/design-packages.svg)
 
-The root, content, template, paint and CSS core packages do not import the typography
+The root, content, extension, template, paint and CSS core packages do not import the typography
 bridge. The bridge uses abstract font and shaping services; concrete OpenType
 adapters live in tests and client code. A dependency in `go.mod` does not imply a
 production package import. Sibling modules can be adapted when a shared contract
@@ -41,6 +42,7 @@ CSS parsing, shaping or line breaking here.
 | Content document | Immutable source metadata and private unsized normalized trees. Qualified `content.Box` handles retain their source snapshot. |
 | Register bank | Persistent queues of `content.Box`, main first and secondary channels in first-occurrence order. Each queue retains authoring order. |
 | Prepared snapshot | Copied group input and opaque source/preparation identity. Register payloads remain unchanged. |
+| Extension content/selection | Immutable whole material or exact remainder; selections retain input, frozen output and rest. Neither value retains a session, backend or mutable service. |
 | Selected box | Read-only view over a frozen fragment's selected containers, paragraph groups and atomic interiors, reusing normalized source structure and retained placement. |
 | Preparation session | Serialized access to effectful backend handles and borrowed services. It is not stored in a box or register. |
 | Pagination state | Immutable bank version, exact head continuations, activation and span/page facts, qualified by one pagination context. |
@@ -61,6 +63,13 @@ Frozen pages also retain no template catalog, solver base, loading source view o
 loader. Exact successor states and selected sequences intentionally retain the
 context and checkpoints needed for resumption; retaining only their `Page` values
 allows that execution state to be released.
+
+`extension.LayoutService` borrows a preparation/session pair and a fitting backend,
+and owns the exact fitter cache needed by its remainders. Closing it releases those
+references without closing borrowed resources. Content inspection survives closure;
+resumption requires the originating live service. Retaining only a selection's
+`FitFragment` releases its checkpoint association. The [extension guide](../extension/README.md)
+documents finite filling; the package does not participate in page selection.
 
 `content.SelectedBox` exposes structural children, selected container decoration
 and paragraph occurrences. It preserves the existing horizontal output from

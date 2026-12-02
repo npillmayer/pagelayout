@@ -8,6 +8,7 @@
 | [template](../template/README.md) | Loading, selection, compiled geometry, CSS overrides and diagnostics. |
 | [constraint DSL](../template/dsl/README.md) | Parsing equation text, inspecting flat terms and spans, handling diagnostics and setting work limits. |
 | [content](../content/README.md) | Source styles, routing, registers, inspection and neutral preparation/fitting. |
+| [extension](../extension/README.md) | First-class prepared content, finite filling, exact remainders and frozen selections. |
 | [typography preparation](../preparation/typography/README.md) | Explicit services, preparation reuse, measurement, layout and exact fitting. |
 | [paint traversal](../paint/README.md) | Neutral page/frame/box ordering, continued decorations and call-scoped atomic interiors. |
 | [typography paint bridge](../paint/typography/README.md) | Frozen paragraph results, glyph-range submission and existing atomic-anchor joins. |
@@ -26,6 +27,8 @@
 - [Content profile, routing and source identities](CONTENT-LOADING.md).
 - [Preparation, measurement and fitting](PREPARATION.md).
 - [Pagination, loss, outcomes and delivery](SHIPOUT.md).
+- [Extension API discussion](EXTENSION_API.md): the implemented first content
+  increment and exploratory proposals for child inspection, composition and bindings.
 
 ## Examples and expected output
 

@@ -1,13 +1,75 @@
 # Extension API: first-class content
 
-Status: exploratory design discussion. The proposed API and language examples
-below are sketches, not implemented interfaces or settled decisions.
+Status: the first content increment is implemented in `pagelayout/extension`.
+The [package guide](../extension/README.md) describes the supported API. The broader
+API and language examples below remain exploratory sketches, not implemented
+interfaces or settled decisions.
 
 The intended end-user extension language is Starlark. Clients implement their
 algorithms in scripts. Our Go packages supply general content, measurement,
 layout, and page-arrangement abstractions; a binding makes those services
 available to Starlark. Flexbox is a motivating client implementation, not a
 Flexbox implementation or Flexbox-specific API supplied by these libraries.
+
+## Implemented first increment
+
+The public Go package is `pagelayout/extension` (package
+`extension`). It presents the content/layout abstractions that Starlark will
+bind. The fundamental engines remain in their current packages; their private
+state is reached through checked public services, not by moving engine code
+into the extension package. The detailed type sketches below describe behavior;
+their public wrapper declarations belong in `extension`.
+
+`pageapi` is less descriptive because the interface includes content and
+measurement before page construction. Use a simple Go package identifier with
+no dash. Import-path directories can contain dashes, but there is no benefit to
+doing that here.
+
+The first increment consists of opaque `Content`, `Selection`, and a
+small `LayoutService` supporting whole-content creation and finite filling with
+exact `Content` remainders. The existing public `PreparedSnapshot.Covers`,
+`Box.Info`, `NewFitter`, `Fit`, and alternative/continuation accessors support
+this increment without engine changes. Their session and continuation values remain
+private to the wrapper implementation and host configuration.
+
+The factory belongs to the new package:
+`extension.NewContent(prepared, root)`. A separate package cannot add the earlier
+sketched `Content` method to `content.PreparedSnapshot`.
+
+The implemented boundary is:
+
+1. `NewLayoutService(prepared, session, backend)` checks and borrows the matching
+   preparation resources. The service owns a lazy fitter cache. Its idempotent
+   `Close` drops that cache and borrowed references without closing host resources;
+   copies share lifecycle. All use remains serialized.
+2. Whole, exact-remainder, and exhausted `Content` values have copied source
+   inspection and invalid-zero behavior. Opaque `Selection` retains the exact
+   input/output/rest association. Neither value retains mutable execution services.
+3. `Fill` delegates finite fitting to the public content fitter and preserves its
+   exact checkpoint. `MostProgress` selects the furthest endpoint after complete
+   enumeration, retaining stable order for ties. `FillRequest.MaxSteps` optionally
+   caps core fitting work; zero imposes no core cap. No fit returns unchanged input;
+   errors publish no selection. Exhausted input still checks execution availability.
+4. Remainders, including exhausted values, belong to their originating service.
+   Whole content requires the same preparation but is not service-bound. Frozen
+   fragments remain independent of execution and checkpoints; retain a fragment
+   alone when resumption is no longer needed.
+
+External-package tests and an executable example cover unequal-width receivers,
+reusable earlier remainders, exact equal-position alternatives, exhaustion,
+no fit, failure preservation, immutable inspection and foreign/closed execution.
+
+This forms one reviewable implementation change. `Items`, scoped child
+execution, composition, page drafts, CSS extensions, and the Starlark binding
+remain later increments; none needs placeholder implementations in this one.
+
+Later extension services may require additional native operations. Those should
+be added at their owning boundaries rather than exposing trees or copying core
+algorithms. Keep dependency direction from `extension` toward the engines.
+If an engine calls user code, its injected callback contract remains below the
+facade, with an adapter above it; the engine does not import `extension` back.
+The public surface can therefore stay in one package even when its implementation
+uses several native services.
 
 ## Starting point
 
@@ -823,17 +885,15 @@ receiving geometry and does not advance when inspected or tried.
 
 | Candidate operation | Meaning |
 | --- | --- |
-| `prepared.Content(root)` | Obtain a whole prepared subtree after identity and coverage validation |
+| `extension.NewContent(prepared, root)` | Obtain a whole prepared subtree after identity and coverage validation |
 | `content.Info()` | Inspect source root, preparation identity, and copied metadata; distinguish source identity from the remaining selection |
 | `content.Empty()` | Report material exhaustion, not absence of visible ink or nonzero dimensions |
-| `content.Items()` | Obtain ordered child content views for a supported whole container |
+| `content.Items()` | Inspect remaining immediate layout items; each item can provide a supported scoped `Content` view |
 
-`Items` is an initial name for structural child access, not an instruction to
-apply Flexbox item-generation rules. The first useful version can extract whole
-immediate block children. Extracting independently executable children from a
-partial remainder needs a further contract and must fail explicitly until
-supported. It must never return the original unconsumed subtree by mistake.
-Read-only source inspection can remain available without authorizing extraction.
+`Items` describes structural child access, not Flexbox item-generation rules.
+The detailed proposal below separates read-only item inspection from obtaining
+an independently executable content view. A continued child requires exact
+scoped execution support; it must never be reconstructed as a whole subtree.
 
 The private representation retains source/preparation qualification and, for a
 remainder, exact fitter/checkpoint state. The execution service owns live sessions;
@@ -923,15 +983,17 @@ Owner: `pagelayout/content` for material ownership; the CSS core handles numeric
 placement and geometry aggregation without knowing fonts or source documents.
 
 ```text
-ComposeComplete(ownerContent, allocation, childPlacements) -> Selection
+service.Compose(ownerContent, request) -> Selection
 ```
 
-This operation certifies a complete layout of a supported whole container from
-its already-laid-out children. The client calculates sizes and positions. The
-service preserves the owner's decoration and each child's geometry, frozen
-paragraphs, source coverage, and events, and verifies complete nonduplicated
-coverage. It does not choose an arrangement algorithm or reshape the children.
-Its result has an exhausted remainder for that owner content.
+In its complete mode, this operation certifies a complete layout of a supported
+container from its already-laid-out children. The client calculates sizes and
+positions. The service preserves the owner's decoration and each child's
+geometry, frozen paragraphs, source coverage, and events, and verifies complete
+nonduplicated coverage. It does not choose an arrangement algorithm or reshape
+the children. Its result has an exhausted remainder for that owner content.
+The detailed proposal below adds prefix composition and uses child `Selection`
+values, rather than fragments alone, as evidence of exact consumption.
 
 Composition and physical acceptance remain distinct. Occupied bounds outside
 the allocation must stay inspectable; placement into a finite receiver requires
@@ -942,8 +1004,9 @@ This is neither text concatenation nor creation of new unsized content. The
 existing `ComposeFragments` specifically performs vertical flow composition of
 independent fitted roots with margin handling; it does not supply arbitrary
 child coordinates. The proposed composition is additional capability with its
-own source and coordinate contract. Partial-container composition, repeated
-source placement, and combining unrelated documents remain separate questions.
+own source and coordinate contract. Prefix composition is specified below;
+arbitrary disjoint residuals, repeated source placement, and combining unrelated
+documents remain separate questions.
 
 ### 6. Template/frame inspection and page proposals
 
@@ -985,12 +1048,13 @@ Page drafts then connect those results to the existing pagination engine.
 The earlier whole-subtree `Material` sketch is only a starting representation;
 it must not displace the agreed content-and-remainder behavior.
 
-## Concrete Content API sketch
+## Concrete Content API
 
-This proposal concentrates on whole prepared block subtrees and their exact
-suffixes. It introduces no arbitrary text slicing or content editing. The code
-below describes proposed declarations in package `content`; it is not an
-implementation or an executable example against the current module.
+The implemented first increment concentrates on whole prepared block subtrees
+and their exact suffixes. It introduces no arbitrary text slicing or content
+editing. These abbreviated declarations belong to package `extension` and use
+source and preparation types from `content`; the package guide supplies current
+usage and the complete host-lifetime contract.
 
 ### Public value and construction
 
@@ -1005,13 +1069,13 @@ type Content struct {
 // ContentInfo identifies the original prepared source subtree.
 // Root does not describe the shape of the remaining suffix.
 type ContentInfo struct {
-    Root        Box
-    Preparation PreparationID
+    Root        content.Box
+    Preparation content.PreparationID
 }
 
-// Content returns the whole covered subtree. It performs no font or layout
+// NewContent returns the whole covered subtree. It performs no font or layout
 // work and does not require access to a live preparation session.
-func (p *PreparedSnapshot) Content(root Box) (Content, error)
+func NewContent(prepared *content.PreparedSnapshot, root content.Box) (Content, error)
 
 func (c Content) Valid() bool
 func (c Content) Info() (ContentInfo, bool)
@@ -1051,6 +1115,14 @@ type LayoutService struct {
     state *layoutServiceState
 }
 
+// Host wiring borrows resources; Close releases only service-owned references.
+func NewLayoutService(
+    prepared *content.PreparedSnapshot, session *content.PreparationSession,
+    backend content.GroupFitter,
+) (*LayoutService, error)
+
+func (s *LayoutService) Close() error
+
 type FillPolicy uint8
 
 const (
@@ -1062,6 +1134,7 @@ const (
 type FillRequest struct {
     Width, Height float32 // finite, nonnegative CSS pixels
     Policy        FillPolicy
+    MaxSteps      uint64  // zero imposes no core work cap
 }
 
 // Selection preserves the association between input, output, and exact rest.
@@ -1075,15 +1148,15 @@ func (s *LayoutService) Fill(
 ) (Selection, error)
 
 func (s Selection) Valid() bool
-func (s Selection) Fragment() *FitFragment
+func (s Selection) Fragment() *content.FitFragment
 func (s Selection) Rest() Content
 func (s Selection) Progress() bool
 ```
 
-This narrow sketch uses the existing `FitFragment` for output. It does not
+This narrow API uses the existing `FitFragment` for output. It does not
 require the proposed common complete-layout `Fragment` representation to be
-settled first. `MostProgress` is an explicit example local policy for this
-sketch; page selection retains its existing richer ranking. Choosing a policy
+settled first. `MostProgress` is the explicit local policy for this
+increment; page selection retains its existing richer ranking. Choosing a policy
 does not make incomplete enumeration an acceptable result.
 
 The private selection retains its exact input association as well as output and
@@ -1116,13 +1189,13 @@ backend errors, cancellation, and limits remain errors with original causes.
 
 ```go
 // prepared, root, and service are supplied by the host.
-article, err := prepared.Content(root)
+article, err := extension.NewContent(prepared, root)
 if err != nil {
     return err
 }
 
-first, err := service.Fill(ctx, article, content.FillRequest{
-    Width: 240, Height: 300, Policy: content.MostProgress,
+first, err := service.Fill(ctx, article, extension.FillRequest{
+    Width: 240, Height: 300, Policy: extension.MostProgress,
 })
 if err != nil {
     return err
@@ -1134,8 +1207,8 @@ if !first.Progress() {
 
 remaining := first.Rest()
 if !remaining.Empty() {
-    second, err := service.Fill(ctx, remaining, content.FillRequest{
-        Width: 180, Height: 300, Policy: content.MostProgress,
+    second, err := service.Fill(ctx, remaining, extension.FillRequest{
+        Width: 180, Height: 300, Policy: extension.MostProgress,
     })
     if err != nil {
         return err
@@ -1179,7 +1252,9 @@ There are three valid cases:
 
 The explicit exhausted state is essential: a missing checkpoint cannot mean
 both "start at the beginning" and "nothing remains." Exhausted values preserve
-source/preparation metadata while dropping obsolete resumption data.
+source/preparation metadata and their service identity while dropping obsolete
+resumption data. An exhausted value still requires its originating live service
+for a successful no-work fill.
 
 The service owns the live fitter instances and any mutable relay state. On a
 whole-content fill it selects or creates a fitter for the source/preparation.
@@ -1190,7 +1265,7 @@ fitter from `Root` and hope that equal positions are sufficient.
 This fits the current implementation's separation: `FitContinuation` retains
 qualified immutable checkpoint data, whereas `Fitter` uses mutable relay fields
 during execution. Putting `*Fitter` in `Content` would conceal rather than remove
-that execution dependency. The proposed service instead retains fitter mappings
+that execution dependency. The service instead retains fitter mappings
 for its lifetime; they cannot be evicted while reusable remainders depend on them
 without an explicit rebinding design. Serialization requirements remain intact.
 
@@ -1201,6 +1276,411 @@ filling. Frozen fragments have their existing independent lifetime, subject to
 borrowed font validity. Live remainders intentionally retain more state than
 frozen output and are not serializable reconstruction recipes.
 
-`Items()` and richer source/range inspection remain separate additions to this
-minimal value API. They must respect remaining coverage; neither is needed to
-establish that a whole article and its successive suffixes share one abstraction.
+The following `Items()` proposal extends this minimal value API with inspection
+and bounded child views. It requires a refinement of the private representation,
+while retaining one public `Content` type for whole material and remainders.
+
+## Items: inspecting and laying out remaining children
+
+`Items()` should describe the immediate layout items still represented by this
+particular content value. It is not a traversal of every original DOM child.
+For a remainder, consumed children disappear and a partially consumed child is
+represented only by its remaining part.
+
+### Proposed API
+
+```go
+// Item is an immutable view of one immediate layout item within a Content.
+// It retains the exact parent selection from which it was obtained.
+// Its zero value is invalid.
+type Item struct {
+    data *itemData
+}
+
+type ItemKind uint8
+
+const (
+    BlockItem ItemKind = iota + 1
+    ParagraphItem
+)
+
+type ItemInfo struct {
+    Box       Box      // original normalized source box; inspection only
+    Ordinal   int      // zero-based child ordinal in its original container
+    Kind      ItemKind
+    Continued bool     // some of this item's own material has been consumed
+}
+
+// Items returns a fresh slice of immutable handles in structural source order.
+// Inspection performs no preparation, measurement, or layout.
+func (c Content) Items() ([]Item, error)
+
+func (i Item) Valid() bool
+func (i Item) Info() (ItemInfo, bool)
+
+// Content returns exactly the material of this item still available.
+// It does not consume, detach, restyle, or recreate source content.
+func (i Item) Content() (Content, error)
+```
+
+The `Item` descriptor separates structural inspection from executable material.
+The returned `ItemInfo.Box.Info()` supplies copied source constraints, paint,
+and typography.
+That source box describes the original node; `Item.Content()` determines which
+part remains. Calling `extension.NewContent(prepared, info.Box)` instead would deliberately
+request a whole subtree and could replay consumed material.
+
+Ordinals remain stable when earlier siblings disappear. They are local to the
+original container, not globally unique identities. `Continued` concerns actual
+consumed item material or opening obligations, not whether an ancestor has been
+opened. A wholly untouched child of a continued parent is still a whole item.
+
+The initial item vocabulary follows the existing normalized layout structure:
+
+- Block containers expose their immediate block children, including anonymous
+  block wrappers where normalization creates them.
+- A container holding inline material exposes its normalized paragraph group
+  as one `ParagraphItem`, rather than one item per span or text node.
+- Paragraph-group content is a leaf for this API. Its inline atomics remain part
+  of paragraph layout; their interiors are not promoted to sibling items.
+
+This vocabulary is intentionally independent of future CSS layout modes. It
+does not claim that normal-flow items already implement CSS flex item generation.
+Nested children can be inspected by obtaining a child's content and calling its
+`Items` again. Ordinary source inspection remains available separately.
+
+Invalid content returns an error. Exhausted content returns no items and no
+error. A paragraph leaf also has no child items while it can remain nonempty.
+Consequently, `len(items) == 0` does not replace `Content.Empty()`.
+
+Zero-height and empty-looking items remain present when they have pending
+structural, edge, or event obligations. Enumeration must not use visible text
+length or paint bounds to decide whether an item has been consumed.
+
+### Example: an unfinished middle child
+
+Consider a source container with three children, `A`, `B`, and `C`:
+
+```text
+whole.Items()       → A whole, B whole, C whole
+
+after filling A and part of B:
+remainder.Items()   → B continued, C whole
+```
+
+The returned ordinal for `B` remains 1, and that for `C` remains 2. At a cut
+before `B` has consumed any of its own material, `B` is whole instead. After `B`
+is fully consumed, only `C` remains. If the cut is inside a descendant of `B`,
+the top-level item is still `B`; recursive inspection reveals the surviving
+descendants without flattening the tree.
+
+```go
+items, err := remaining.Items()
+if err != nil {
+    return err
+}
+if len(items) == 0 {
+    return nil // No child items to inspect; not a claim of exhaustion.
+}
+
+info, _ := items[0].Info() // B, ordinal 1, Continued true in this example
+child, err := items[0].Content()
+if err != nil {
+    return err
+}
+choice, err := service.Fill(ctx, child, extension.FillRequest{
+    Width: 180, Height: 240, Policy: extension.MostProgress,
+})
+if err != nil {
+    return err
+}
+_ = info
+_ = choice // inspect Progress, Fragment, and Rest before placement
+```
+
+The child content begins at the exact remaining point inside `B` and ends at
+`B`'s boundary. It cannot consume `C`, even if the receiving frame has room.
+If all of `B`'s suffix fits, `choice.Rest().Empty()` is true for that child view.
+The original parent remainder still describes `B`'s suffix followed by `C`.
+If only part fits, the returned rest remains bounded to `B` and can be filled
+again through the same public `Content` API.
+
+### Child layout and parent ownership
+
+An independently laid-out item uses its own allocated receiving geometry and
+retains its source styling. A continued item's top edges already consumed must
+not reappear; its remaining bottom edges and side decoration follow the existing
+fragment rules. Exact paragraph discretionary state and consumed atomic
+realizations must also survive.
+
+Ancestor decorations and other parent-owned obligations stay with the parent.
+They are not copied into every child result. Conversely, laying out all children
+does not silently consume the parent's own structure or events. A subsequent
+parent composition must account for those obligations exactly once.
+
+Child margins remain distinct from parent geometry and sibling margin handling.
+Laying out a child alone does not reproduce the original parent's complete
+margin-collapse arrangement. The eventual composition/layout policy decides how
+the independently positioned children participate together.
+
+Obtaining or laying out item content is observational/speculative with respect
+to the parent. There is no implicit parent advance. For a whole-container
+arrangement, the proposed composition service can validate complete child
+coverage and produce a selection for that parent. The following composition
+contract also describes contiguous prefixes and continued parents, preserving
+already-consumed edges and exact remaining coverage.
+
+In particular, independently consuming parts of both `B` and `C` can leave a
+disjoint set of residual material, not one source-order suffix of the parent.
+That cannot silently become an ordinary parent `Content` under the current
+suffix model. The proposed prefix composition below rejects such a selection;
+ordinary sequential pouring through the parent remains another option.
+
+### Required private support and implementation limits
+
+Item content introduces a bounded scope as well as an exact starting state.
+Conceptually, its private representation needs:
+
+```text
+source/preparation identity
+selected child as layout root
+exact starting state, or an untouched child start
+exclusive child-end boundary
+association with the parent content selection
+```
+
+The remaining child must keep the original checkpoint qualification or use a
+checked core operation that derives an equivalent child-scoped execution program.
+A numeric text offset, a fresh child fitter, or a new `Box` alone is insufficient.
+Exhaustion now means reaching the end of the selected content scope, which can
+precede the end of the original parent fitter's program. No such boundary or
+checkpoint appears in the public API.
+
+The existing fitter's stop mechanism is useful evidence but not a complete
+implementation of this behavior. It still lays out open ancestors; moreover,
+its after-boundaries deliberately include adjoining ancestor closing operations.
+Child-only geometry, separated parent obligations, and exact child-end exhaustion
+therefore need a dedicated scoped-execution contract. Merely changing `Root` or
+passing an existing `Stop` is not enough.
+
+Inspection can be implemented independently of this execution support. A first
+implementation may provide extraction of whole normal-flow block items and
+inspection of continued or paragraph items. Where exact executable extraction
+is unavailable, `Item.Content()` returns a structured unsupported-operation
+error, never whole material substituted for a remainder. The intended completed
+contract supports a continued item through the same `Content` abstraction.
+
+Neither enumeration nor creation of a supported immutable child view should
+call typography or require live execution. Actual measurement/filling still
+requires the matching live service. The view and its source/continuation data
+retain the same lifetime distinctions as other `Content` values.
+
+## Composition: child selections become a parent selection
+
+The inputs must contain the selected child results, not just their frozen
+fragments. Geometry alone cannot establish what source material was consumed
+or which exact checkpoint remains. Composition returns the same `Selection`
+abstraction as filling: a parent fragment and a parent `Content` remainder.
+
+### Proposed API
+
+The following declarations are a concrete design sketch in package `content`.
+`layout.Point` and `layout.Size` stand for the proposed small geometry values;
+they do not imply that these types or methods already exist.
+
+```go
+type CompositionMode uint8
+
+const (
+    RequireComplete CompositionMode = iota + 1
+    AllowPrefix
+)
+
+type ItemPlacement struct {
+    Item      Item
+    Selection Selection
+    At        layout.Point
+}
+
+type ComposeRequest struct {
+    ContainingWidth float32       // containing-width basis, CSS pixels
+    ContentSize     layout.Size   // assigned parent content-box allocation
+    Parts           []ItemPlacement
+    Mode            CompositionMode
+}
+
+func (s *LayoutService) Compose(
+    ctx context.Context, parent Content, request ComposeRequest,
+) (Selection, error)
+```
+
+`At` translates the child result's local receiving origin into the parent's
+content coordinates. It does not assign a new child width or scale its output.
+Root margins already represented in that result must not be added a second time.
+`ContentSize` is the proposed parent content allocation; effective padding and
+borders are added using the parent's fragment state and source style. The
+separate containing width supplies required percentage-resolution context.
+Further unsupported sizing dependencies remain explicit errors.
+
+The script supplies positions and sizes; composition performs neither space
+distribution nor a hidden relayout. The request's parts are in logical item
+order. Physical coordinates need not increase in that order. This initial API
+retains source-order child painting within the parent; independent paint-order
+control would need a separate contract.
+
+### Qualifying the inputs
+
+Each part must identify an item of the exact supplied parent selection and a
+successful progressing selection from that item's available content. Matching
+source `Box` values alone is insufficient. The host checks preparation, item
+scope, exact starting state, and execution qualification. Alternative trials
+with the same numeric endpoint cannot substitute for one another's checkpoints.
+
+The initial contract admits at most one selection for each immediate item.
+Supporting several successive pieces of one item in a single composition can
+be added only with exact chain validation; it is not inferred by concatenating
+fragments. No-fit child results are not placements. If the caller has no child
+progress to offer in prefix mode, an empty parts list returns a valid no-progress
+selection with the parent unchanged and no manufactured decoration fragment.
+
+Invalid or foreign inputs, repeated items, mismatched selections, nonfinite
+geometry, and unsupported source conditions return structured errors with no
+result. Skipping an earlier unfinished item is a coverage error, not no fit.
+The service does not silently sort, complete, trim, or discard supplied parts.
+
+### Deriving the remainder
+
+In `RequireComplete` mode, every remaining immediate item must be represented
+and exhausted by its selection. Parent-owned closing obligations are included
+as well. The returned parent remainder is exhausted. An incomplete supplied
+selection is an incomplete-composition error; it does not trigger implicit
+filling of the rest.
+
+In `AllowPrefix` mode, the accepted selections must form a contiguous prefix of
+the parent's remaining source order:
+
+1. Zero or more items are completed in order.
+2. At most one following item is partially consumed.
+3. Every later item remains untouched and is not included in the request.
+
+Completion still occurs if that prefix exhausts all remaining items and parent
+obligations. The mode cannot be used to defer final parent edges to an otherwise
+empty later fragment.
+
+For a parent whose remaining items are `A`, `B`, and `C`:
+
+| Supplied progressing selections | Parent remainder |
+| --- | --- |
+| Complete `A` | Untouched `B`, then `C` |
+| Complete `A`, prefix of `B` | Exact `B` rest, then untouched `C` |
+| Complete `A`, complete `B`, complete `C` | Exhausted |
+| Prefix of `A`, then any part of `B` | Coverage error: residual is not a suffix |
+| `B` while `A` is still available | Coverage error: source-order gap |
+
+The same rules apply when the parent already represents a remainder. If its
+items are `B` continued and `C` whole, completing the remaining part of `B` leaves
+`C`; partially filling it leaves the new exact `B` suffix followed by `C`. None
+of the material consumed before the supplied parent value can reappear.
+
+An exhausted parent and no parts returns an unchanged exhausted no-work result.
+A nonexhausted leaf is not made complete merely because `Items()` is empty:
+composition operates on supported containers, while paragraph leaf output comes
+from native layout/fitting. Empty-looking normalized items with structural or
+event obligations must still be accounted for.
+
+### Example use
+
+Assume `items` came from `parent.Items()`, `a` completely consumes the available
+content of `items[0]`, and `b` consumes a proper prefix of `items[1]`:
+
+```go
+combined, err := service.Compose(ctx, parent, content.ComposeRequest{
+    ContainingWidth: 400,
+    ContentSize: layout.Size{W: 400, H: 220},
+    Mode: content.AllowPrefix,
+    Parts: []content.ItemPlacement{
+        {Item: items[0], Selection: a, At: layout.Point{X: 0, Y: 0}},
+        {Item: items[1], Selection: b, At: layout.Point{X: 210, Y: 0}},
+    },
+})
+if err != nil {
+    return err
+}
+
+fragment := combined.Fragment()
+remaining := combined.Rest() // exact B rest, then C
+```
+
+The coordinates illustrate that placement and consumption order are independent.
+The selected child layouts must have compatible allocations and fit the eventual
+receiver; the numbers alone do not prove this. For the anchored indivisible row,
+the client instead supplies complete selections for every item and uses
+`RequireComplete`.
+
+### Parent-owned geometry and events
+
+Composition creates a frozen parent container around the selected child output.
+It preserves the children's frozen paragraphs and their retained source
+coverage, applying placement exactly once. It derives the parent's `First` and
+`Last` facts from the input scope and resulting remainder. Opening edges appear
+only when still owed; closing edges appear on the final fragment; side edges
+follow the existing split-container rules.
+
+Parent-owned structural events must be accounted for at the corresponding
+selected boundaries. Only events factually carried by the accepted child
+fragments and parent structure are published. Inspection metadata and earlier
+unselected trials cannot activate an anchor. Source events and edges are neither
+dropped nor duplicated when transitioning between parent and child scopes.
+
+Child margins and sibling placement policy remain explicit. This operation
+honors supplied coordinates rather than silently invoking ordinary block-flow
+margin collapse. The parent used-value/edge contract must still be satisfied;
+broader margin or sizing cases are not admitted by this example alone.
+
+Parent closing edges count in the final physical bounds. If the children fit
+but the parent's closing decoration does not, the complete selection may fail
+page acceptance. The caller must choose another arrangement or earlier cut;
+the service cannot return a supposedly exhausted parent and leave its bottom
+border for later.
+
+### Composition is a trial, not acceptance
+
+Successful composition certifies source accounting and produces frozen geometry;
+it does not assert that the result fits a particular page receiver. Occupied
+layout bounds remain distinct from the requested allocation. Final acceptance
+checks the selected output and parent edges against the receiving rectangle.
+Finite overflow is a physical non-fit, distinct from invalid geometry.
+
+The result is a hypothetical parent selection. The parent, child inputs, their
+selections, and register state remain unchanged. A page proposal can subsequently
+attach the combined selection and its exact parent remainder to the original
+target. Anchoring and page scoring remain the host's responsibility.
+
+The execution service is useful here even though no child shaping or line
+breaking should run: it qualifies existing selections, accounts for work, and
+constructs the exact executable parent rest. Pure geometry operations remain
+independent. If a necessary composition case would require an unrequested
+relayout, the operation must report that limitation rather than silently change
+the supplied child selections.
+
+### New core support required
+
+A child's checkpoint belongs to its own scope/program; it cannot simply be
+assigned to the parent's fitter. Composition needs a checked join of the parent
+context with the exact selected child state, including open ancestors,
+remaining siblings, edge obligations, and consumed atomic realizations. That
+join must produce a reusable parent continuation without reshaping or replaying
+already consumed material. The existing fitter does not expose this operation.
+
+The private representation may need an execution plan containing a scoped child
+remainder and its untouched siblings rather than the single checkpoint in the
+earliest `contentData` sketch. This is a refinement of private execution data;
+the public result is still `Content`, and `Items`, `Empty`, and filling retain
+their meanings. Source offsets or equal logical positions do not establish an
+equivalent join.
+
+The initial prefix restriction preserves the current source-order suffix model.
+Allowing multiple unfinished items, as in fragmented parallel columns, would
+require a richer residual structure with several independent states. The public
+`Content` type could eventually hide that structure, but it is a separate
+contract. It is not necessary for a complete row kept on one page.

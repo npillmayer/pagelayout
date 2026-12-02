@@ -16,6 +16,7 @@ import "github.com/npillmayer/pagelayout"
 | `pagelayout` | Validate owning links and page spans, paginate prepared content, and deliver selected pages. |
 | [`template`](template/README.md) | Load collections and inspect compiled page sizes, frames, paint and flow chains. |
 | [`content`](content/README.md) | Load styled HTML, inspect boxes and channels, and prepare or fit material with a supplied backend. |
+| [`extension`](extension/README.md) | Fill immutable prepared content and carry exact remainders through a host-configured layout service. |
 | [`preparation/typography`](preparation/typography/README.md) | Supply fonts and shaping services; measure, lay out and fit prepared paragraphs. |
 | [`pgtmpl`](pgtmpl/README.md) | Check, find and preview template collections from the command line. |
 
