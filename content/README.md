@@ -289,6 +289,30 @@ origins use receiver-relative CSS pixels; box geometry uses the content origin
 identified by `RelativeTo`. Use the retained container edges and paint when drawing
 split boxes. Consumed inline-block interiors stay fixed across width changes.
 
+## Measure an exact scope
+
+A reusable fitter measures whole or continued block/paragraph material:
+
+```go
+widths, err := fitter.MeasureIntrinsic(ctx, prepared, session,
+    content.IntrinsicRequest{Width: 200, Continuation: continuation}, groupMeasurer)
+```
+
+Zero continuation selects the fitter's whole scope. Blocks return source-resolved
+border-box contributions excluding root margins; detached paragraphs exclude the
+owner box. This reuses the native intrinsic pass over available structure with
+exact paragraph checkpoint evidence. It does not produce layout or consume input.
+Unresolved percentages and unsupported backend policies remain errors; failed or
+canceled queries return zero widths. Whole-source `content.MeasureIntrinsic`
+remains available when no fitter scope is needed.
+
+`GroupMeasurer.MeasureGroup` receives a `context.Context` and an
+`InlineMeasureRequest`. `From` is inspection data; `Checkpoint` supplies exact
+suffix evidence. `ConsumedAtomics` identifies the accepted source-order prefix,
+absent from the intrinsic views. Measure only remaining occurrences, including
+the checkpoint's pending discretionary carry. Honor cancellation, keep borrowed
+handles/views call-local, and preserve the checkpoint and earlier output.
+
 ## Complete an exact scope
 
 Use `content.FitRequest{Width: width, Complete: true, Continuation: cursor}` with

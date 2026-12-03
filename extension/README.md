@@ -42,6 +42,43 @@ the cache and borrowed references; it never closes the session or backend. The
 host closes the preparation session separately. Copies of `LayoutService` share
 closure. Serialize all use, including closure, with other uses of shared services.
 
+## Measure whole or remaining content
+
+```go
+widths, err := service.Intrinsic(ctx, remaining, extension.IntrinsicRequest{
+    Width: 200,
+})
+if err != nil {
+    return err
+}
+fmt.Println(widths.MinContent, widths.MaxContent)
+```
+
+The request has no `MaxSteps`. Width is a finite, nonnegative containing width
+for source dimension resolution, not a paragraph line measure; zero is definite.
+Results are finite CSS pixels with `0 <= MinContent <= MaxContent`.
+
+For blocks, this reports source-resolved border-box contributions, excluding the
+root's margins. Auto widths measure available children; an authored 300px width
+contributes 300px at both endpoints plus horizontal padding/borders. Child
+margins participate in their contributions. Detached paragraphs report natural
+inline widths without their owner's width or decoration. No query certifies
+physical fit; use `Layout` to inspect geometry and overflow.
+
+Whole, continued and extracted scopes use the same operation. Measurement excludes
+consumed children and atomics, retaining the exact paragraph checkpoint and pending
+discretionary carry. It does not consume, extract or service-bind input, create a
+selection, or perform a layout trial. An exhausted value returns zero widths after
+normal validation; an unconsumed empty paragraph can measure zero without being
+exhausted. Empty blocks may still contribute source widths and horizontal edges.
+
+Unresolved percentages inside an auto intrinsic scope remain errors, even when
+the request supplies a containing width. A consumed percentage-width atomic is
+skipped; an unresolved remaining one still fails. Supported manual hyphenation
+uses the backend's bounded intrinsic profile. Failure/cancellation returns zero
+widths and leaves input and prior output reusable. Calls require the same live
+serialized execution and service qualification as `Layout` and `Fill`.
+
 ## Complete layout at a containing width
 
 ```go
@@ -198,7 +235,7 @@ cause through `Unwrap`. Use `errors.Is` for extension validation/lifecycle error
 `errors.As` for preparation and backend diagnostics. Failures publish no
 provisional best, advance no input and leave earlier selections reusable.
 
-The package uses the existing preparation and fitting profiles. Intrinsic measurement, composition,
+The package uses the existing preparation and fitting profiles. Composition,
 frame editing, CSS extension hooks and Starlark bindings remain proposals in the
 [design discussion](../doc/EXTENSION_API.md).
 

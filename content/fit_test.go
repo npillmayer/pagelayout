@@ -27,7 +27,7 @@ type neutralFitter struct {
 	repeatComplete bool
 }
 
-func (neutralFitter) MeasureGroup(GroupHandle, InlineMeasureRequest) (layout.IntrinsicWidths, error) {
+func (neutralFitter) MeasureGroup(context.Context, GroupHandle, InlineMeasureRequest) (layout.IntrinsicWidths, error) {
 	return layout.IntrinsicWidths{MinContent: 1, MaxContent: 20}, nil
 }
 func (b neutralFitter) FitGroup(_ context.Context, h GroupHandle, r GroupFitRequest, yield func(layout.ParagraphAlternative) bool) (layout.FitEnumeration, error) {

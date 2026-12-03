@@ -1,6 +1,7 @@
 package typography
 
 import (
+	"context"
 	"fmt"
 	"math"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/npillmayer/khipu/contracts"
 	"github.com/npillmayer/khipu/dimen"
 	"github.com/npillmayer/pagelayout/content"
+	"github.com/npillmayer/typography/glyphing/paragraph"
 )
 
 // MeasureIntrinsic returns a covered block container's border-box bounds in CSS
@@ -27,7 +29,13 @@ func MeasureIntrinsic(p *content.PreparedSnapshot, s *content.PreparationSession
 
 type groupMeasurer struct{}
 
-func (groupMeasurer) MeasureGroup(handle content.GroupHandle, r content.InlineMeasureRequest) (layout.IntrinsicWidths, error) {
+func (groupMeasurer) MeasureGroup(ctx context.Context, handle content.GroupHandle, r content.InlineMeasureRequest) (layout.IntrinsicWidths, error) {
+	if ctx == nil {
+		return layout.IntrinsicWidths{}, content.ErrInvalidPreparation
+	}
+	if err := ctx.Err(); err != nil {
+		return layout.IntrinsicWidths{}, err
+	}
 	h, ok := handle.(*preparedGroup)
 	if !ok || h == nil || h.paragraph == nil || h.input.Group != r.Group || h.input.Owner != r.Owner {
 		return layout.IntrinsicWidths{}, content.ErrInvalidPreparation
@@ -42,8 +50,21 @@ func (groupMeasurer) MeasureGroup(handle content.GroupHandle, r content.InlineMe
 	if err != nil {
 		return fail(err)
 	}
-	w, err := h.paragraph.MeasureIntrinsic(khipu.MeasureRequest{Atomics: atoms})
+	var checkpoint *paragraph.TrialCheckpoint
+	if r.Checkpoint != nil {
+		cp, ok := r.Checkpoint.(*fitCheckpoint)
+		if !ok || cp == nil || cp.group != r.Group || cp.position != r.From || cp.checkpoint == nil {
+			return fail(content.ErrPreparationProtocol)
+		}
+		checkpoint = cp.checkpoint
+	} else if r.From != (layout.ParagraphPosition{}) || len(r.ConsumedAtomics) != 0 {
+		return fail(content.ErrPreparationProtocol)
+	}
+	w, err := h.paragraph.MeasureIntrinsic(paragraph.MeasureRequest{Atomics: atoms, Prefix: checkpoint})
 	if err != nil {
+		return fail(err)
+	}
+	if err := ctx.Err(); err != nil {
 		return fail(err)
 	}
 	result, err := intrinsicSummary(w)
@@ -55,8 +76,20 @@ func (groupMeasurer) MeasureGroup(handle content.GroupHandle, r content.InlineMe
 
 func atomicIntrinsics(g content.GroupInput, r content.InlineMeasureRequest) ([]khipu.AtomicIntrinsic, error) {
 	atoms := make([]khipu.AtomicIntrinsic, 0, len(g.Occurrences))
-	for _, occurrence := range g.Occurrences {
+	if len(r.ConsumedAtomics) > len(g.Occurrences) {
+		return nil, invalidMeasurement("too many consumed atomics")
+	}
+	for index, occurrence := range g.Occurrences {
 		info, _ := occurrence.Box.Info()
+		if index < len(r.ConsumedAtomics) {
+			if r.ConsumedAtomics[index] != info.ID {
+				return nil, invalidMeasurement("consumed atomic prefix identity")
+			}
+			if _, present := r.Atomics.Lookup(info.ID); present {
+				return nil, invalidMeasurement("consumed atomic was remeasured")
+			}
+			continue
+		}
 		atom, ok := r.Atomics.Lookup(info.ID)
 		if !ok || atom.BoxID != info.ID {
 			return nil, invalidMeasurement("missing or mismatched atomic bounds")

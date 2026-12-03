@@ -12,7 +12,7 @@ var (
 	ErrInvalidContent = errors.New("invalid extension content")
 	// ErrInvalidRequest indicates a missing context, unsupported policy or
 	// dimensions that are negative or nonfinite.
-	ErrInvalidRequest = errors.New("invalid extension fill request")
+	ErrInvalidRequest = errors.New("invalid extension request")
 	// ErrClosedService indicates a nil, zero or closed LayoutService.
 	ErrClosedService = errors.New("extension layout service is closed")
 	// ErrServiceBusy indicates reentrant use of a LayoutService.

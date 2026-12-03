@@ -90,7 +90,7 @@ func (r *Pagination) drainEmptyMain(ctx context.Context, s State) (State, error)
 
 type emptyFitter struct{ prepared *content.PreparedSnapshot }
 
-func (emptyFitter) MeasureGroup(content.GroupHandle, content.InlineMeasureRequest) (layout.IntrinsicWidths, error) {
+func (emptyFitter) MeasureGroup(context.Context, content.GroupHandle, content.InlineMeasureRequest) (layout.IntrinsicWidths, error) {
 	return layout.IntrinsicWidths{}, content.ErrPreparationProtocol
 }
 func (f emptyFitter) FitGroup(_ context.Context, _ content.GroupHandle, req content.GroupFitRequest, yield func(layout.ParagraphAlternative) bool) (layout.FitEnumeration, error) {

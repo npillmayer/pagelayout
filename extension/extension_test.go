@@ -34,7 +34,7 @@ func (*cellBackend) Preflight([]content.GroupInput) error { return nil }
 func (b *cellBackend) PrepareGroup(g content.GroupInput) (content.GroupPreparation, error) {
 	return content.GroupPreparation{Group: g.Group, Owner: g.Owner, Handle: &cellHandle{g, b}}, nil
 }
-func (*cellBackend) MeasureGroup(content.GroupHandle, content.InlineMeasureRequest) (layout.IntrinsicWidths, error) {
+func (*cellBackend) MeasureGroup(context.Context, content.GroupHandle, content.InlineMeasureRequest) (layout.IntrinsicWidths, error) {
 	return layout.IntrinsicWidths{MinContent: 10, MaxContent: 100}, nil
 }
 

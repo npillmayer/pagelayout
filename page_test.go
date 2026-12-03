@@ -44,7 +44,7 @@ func (b *pageBackend) PrepareGroup(g content.GroupInput) (content.GroupPreparati
 	b.prepared++
 	return content.GroupPreparation{Group: g.Group, Owner: g.Owner, Handle: &pageHandle{g}}, nil
 }
-func (*pageBackend) MeasureGroup(content.GroupHandle, content.InlineMeasureRequest) (layout.IntrinsicWidths, error) {
+func (*pageBackend) MeasureGroup(context.Context, content.GroupHandle, content.InlineMeasureRequest) (layout.IntrinsicWidths, error) {
 	return layout.IntrinsicWidths{MinContent: 10, MaxContent: 100}, nil
 }
 func (b *pageBackend) FitGroup(ctx context.Context, h content.GroupHandle, r content.GroupFitRequest, yield func(layout.ParagraphAlternative) bool) (layout.FitEnumeration, error) {

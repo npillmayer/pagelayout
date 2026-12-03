@@ -1,6 +1,7 @@
 package content
 
 import (
+	"context"
 	"errors"
 	"reflect"
 	"testing"
@@ -10,7 +11,7 @@ import (
 
 type groupMeasureFunc func(GroupHandle, InlineMeasureRequest) (layout.IntrinsicWidths, error)
 
-func (f groupMeasureFunc) MeasureGroup(h GroupHandle, r InlineMeasureRequest) (layout.IntrinsicWidths, error) {
+func (f groupMeasureFunc) MeasureGroup(ctx context.Context, h GroupHandle, r InlineMeasureRequest) (layout.IntrinsicWidths, error) {
 	return f(h, r)
 }
 

@@ -1,6 +1,7 @@
 package typography
 
 import (
+	"context"
 	"errors"
 	"math"
 	"reflect"
@@ -29,7 +30,7 @@ func measureGroup(p *content.PreparedSnapshot, s *content.PreparationSession, r 
 	var w layout.IntrinsicWidths
 	err := s.WithGroup(p, r.Group, r.Owner, func(h content.GroupHandle) error {
 		var err error
-		w, err = (groupMeasurer{}).MeasureGroup(h, r)
+		w, err = (groupMeasurer{}).MeasureGroup(context.Background(), h, r)
 		return err
 	})
 	return w, err

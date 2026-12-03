@@ -1,8 +1,9 @@
 # Extension API: first-class content
 
 Status: content, remaining-item inspection, exact block/paragraph extraction,
-finite filling and complete layout are implemented in `pagelayout/extension`.
-Intrinsic measurement and composition remain proposed.
+finite filling, complete layout and intrinsic measurement are implemented in
+`pagelayout/extension`.
+Composition remains proposed.
 The [package guide](../extension/README.md) describes the supported API. The broader
 API and language examples below remain exploratory sketches, not implemented
 interfaces or settled decisions.
@@ -955,7 +956,7 @@ discover fonts or install an implicit typography backend.
 
 | Operation | Status and purpose |
 | --- | --- |
-| `service.Intrinsic(ctx, content, request)` | Proposed: source-resolved width contributions of the exact available scope; see the intrinsic-measurement sketch below |
+| `service.Intrinsic(ctx, content, request)` | Implemented: source-resolved width contributions of the exact available scope; see the intrinsic-measurement contract below |
 | `service.Layout(ctx, content, request)` | Implemented: complete exact-scope layout at a containing width, without a finite-height cut |
 | `service.Fit(content, receiverSize, options)` | Proposed facade operation: all prefix choices with frozen output and exact rest; native enumeration exists |
 | `service.Fill(ctx, content, request)` | Implemented: one selection under explicit `MostProgress` policy after complete enumeration |
@@ -984,13 +985,12 @@ partial choice set or provisional selection. Stop-boundary facts remain
 available where required by span orchestration. Assigning `choice.rest` updates
 the user's variable, not the original value or a pagination register.
 
-Existing `MeasureIntrinsic`, `Layout`, and `Fit` supply substantial machinery.
-The filling wrapper and selection relationship are implemented; complete layout,
-intrinsic measurement still need extension-facing
-contracts and native support. Existing whole-tree layout and intrinsic measurement are not automatically
-correct for a remainder: those paths must honor its checkpoint semantics or
-report unsupported input, rather than silently measuring the original root.
-Filling exact remainders is the central supported behavior to preserve.
+`Intrinsic`, `Layout`, and `Fill` execute whole and exact remaining scopes through
+one service. Native whole-tree operations remain useful for original roots;
+scoped execution instead uses retained structural programs and paragraph
+checkpoints. Measurement returns scalar widths, while layout/filling return the
+frozen selection and exact rest association. No operation reconstructs a
+remainder from the original source root or logical text position.
 
 Execution-service infrastructure is therefore already present: host configuration,
 serialized access, qualification, closure, work limits and transactional failures.
@@ -1146,12 +1146,11 @@ and root margin advances. It is not a full bounding rectangle for material at
 negative coordinates, or a glyph ink measurement. Paragraph allocation needs its
 own description despite having no enclosing block in published geometry.
 
-**Intrinsic measurement remains proposed.** The
-[concrete sketch](#intrinsic-measurement-of-available-content-proposal) below keeps
-source sizing authoritative for block contributions, uses the exact available
-paragraph material, and distinguishes those results from physical fit. Existing
-whole-source measurement supplies useful machinery, but it does not yet accept
-remainder checkpoints.
+**Intrinsic measurement is implemented.** The
+[contract](#intrinsic-measurement-of-available-content) keeps source sizing
+authoritative for block contributions, uses the exact available paragraph
+material and distinguishes those results from physical fit. Whole and continued
+scopes share one operation; the request contains only `Width`.
 
 Expose all fit alternatives when a concrete client needs its own prefix choice.
 The anchored row that stays on one page needs complete children and does not yet
@@ -1273,10 +1272,9 @@ The current API deliberately does not add that alternate sizing mechanism.
 A restricted row example remains useful without making a full Flexbox claim.
 Composition remains later work; complete layout is implemented.
 
-## Intrinsic measurement of available content (proposal)
+## Intrinsic measurement of available content
 
-This section sketches an API; no intrinsic operation on `extension.LayoutService`
-is implemented. The proposed query always describes the material available in
+`LayoutService.Intrinsic` describes the material available in
 its particular `Content`, whether whole, continued, or extracted. It produces
 width facts without consuming material, creating a `Selection`, or freezing layout.
 
@@ -1290,7 +1288,7 @@ whose full outer-box definitions include margins. Our existing native
 source-resolved **border-box** contributions, excluding the root's own margins:
 a definite source width supplies both endpoints; auto width measures content.
 
-For this first extension operation, I recommend retaining that native contract.
+The extension operation retains that native contract.
 For blocks, `MinContent` and `MaxContent` mean the border-box contributions under
 our supported source-sizing rules. For detached paragraphs, they mean natural
 inline widths, with no owner box. These are not a pair of permitted replacement
@@ -1307,8 +1305,8 @@ contribution even when its text could occupy less space.
 Paragraph extraction serves a separate, optional question: what are this
 paragraph's natural inline widths independently of its owner's box? That question
 can be useful for inspecting or diagnosing content inside either a fixed-width
-or an auto-width block; it is not a step required to size the block. Under the
-proposed measurement API, `Item.Content()` supplies the paragraph view for that
+or an auto-width block; it is not a step required to size the block. Through the
+measurement API, `Item.Content()` supplies the paragraph view for that
 query. Extraction creates an immutable view: it does not remove the paragraph
 from its parent, restyle it, or change the width used when laying out the parent.
 Observing text widths never authorizes shrinking an authored fixed-width block.
@@ -1318,25 +1316,26 @@ own agreed semantics.
 Here, "inspect independently" means an optional extension-level measurement
 request, not metadata inspection through `Item.Info()`. An extension obtains a
 `ParagraphItem` through `Content.Items()`, calls its existing `Item.Content()`
-method, and passes that paragraph content to the proposed
-`LayoutService.Intrinsic`. This uses the same general measurement operation;
+method, and passes that paragraph content to `LayoutService.Intrinsic`. This uses
+the same general measurement operation;
 there is no additional paragraph-inspection method to introduce. The future
 Starlark binding would expose this sequence through the same content abstractions.
 
 Internal block measurement has a different entry path. The CSS core traverses
 the available block scope and invokes the native prepared-group measurer through
 the content bridge where content-based sizing requires it. It does not call
-the public `Content.Items()` method, extract public child handles, or reenter `LayoutService`.
+the public `Content.Items()` method, extract public child handles, or reenter
+`LayoutService`.
 The internal paragraph-measurement capability is necessary for auto-width block
 measurement. Offering that capability on an independently obtained paragraph
 `Content` is a client-facing use of the same machinery, not a prerequisite for
-measuring a block. For a definite-width block, the proposed contribution query
+measuring a block. For a definite-width block, the contribution query
 can determine its width from source sizing and edges without measuring its text.
 
-### Public sketch
+### Public API
 
 ```go
-// Proposed additions to package extension.
+// Package extension.
 type IntrinsicRequest struct {
     // Definite containing width in CSS pixels, for source-size resolution.
     // Finite and nonnegative; zero is a definite zero, not "unknown".
@@ -1361,16 +1360,16 @@ remains usable after closure. It certifies no consumption or parent composition.
 a supplied containing width. Intrinsic measurement does not find its answer by
 trying extremely narrow/wide layouts or searching for a fitting width.
 
-There is no proposed iteration toward a stable width. Measurement traverses the
+There is no iteration toward a stable width. Measurement traverses the
 available tree, scans prepared paragraph material and evaluates supported break
 opportunities. Those operations contain ordinary loops and recursion, but do not
 repeatedly lay out content until an answer converges.
 
-The initial intrinsic request does not need `MaxSteps`. In `Layout` and `Fill`,
+The intrinsic request has no `MaxSteps`. In `Layout` and `Fill`,
 that field bounds counted core work, such as structural traversal and paragraph
 alternatives; exceeding it fails the operation rather than publishing an
 approximate answer. It is an execution budget, not an iteration count or accuracy
-setting. No corresponding intrinsic step unit or counter is currently defined.
+setting. No intrinsic step counter is exposed.
 Cancellation through `context.Context` and existing backend limits still apply;
 a public intrinsic work budget is a separate design decision. Cancellation is
 cooperative and is not a deterministic work bound.
@@ -1480,36 +1479,36 @@ measurable. Unsupported alternatives, unresolved dimensions, numeric failures,
 work limits and cancellation return errors without a partial pair. Missing
 backend capability never triggers implicit preparation or approximate measurement.
 
-### Native work required
+### Execution boundary and evidence
 
-The public method is small; the missing support lies below it:
+`extension` validates lifecycle, input and width, reuses the exact scope's fitter,
+and calls `content.Fitter.MeasureIntrinsic`. The request has no `MaxSteps`.
+Measurement does not bind independent input to the service. Zero results for
+exhausted content still require valid, available execution.
 
-1. **Typography and khipu:** extend measurement to accept their own immutable
-   prefix checkpoint and measure its exact suffix, including carry and remaining
-   atomics. Extend the existing requests rather than creating a parallel whole-only
-   algorithm. Measurement must not create a dummy binding or layout trial merely
-   to recover continuation state.
-2. **CSS core:** add measurement over the existing exact scoped structural program.
-   Walk available blocks/groups and retained edges, with fresh scratch and cooperative
-   context checks. Reuse intrinsic arithmetic and source resolution;
-   a pruned tree alone cannot represent a partially consumed paragraph.
-3. **Content bridge:** qualify the scope and preparation, borrow matching handles,
-   and forward opaque paragraph checkpoint evidence with copied/borrowed numeric
-   views. Extend the existing group-measurement contract with context and suffix
-   inputs. No typography types enter `content` or the CSS core.
-4. **Extension:** expose the scalar query through the same `LayoutService`, with
-   the same immutable input and lifecycle rules. No sessions or continuations
-   appear in the client request or result.
+The content bridge reserves preparation and borrows matching group handles.
+The core projects the available structural scope into private per-call scratch,
+omitting consumed children/atomics and opening edges. Its existing intrinsic
+arithmetic handles source widths and nested contributions. Paragraph requests
+carry cloned opaque checkpoint evidence and consumed atomic identities; no
+logical offset is used to reconstruct state.
 
-Whole-source measurement currently accepts no checkpoint at any of these
-measurement boundaries. This proposal therefore cannot be implemented by simply
-wrapping `content.MeasureIntrinsic`. Regression evidence should cover the numeric
-example above, changed resolution contexts, consumed wide siblings, continued
-nested blocks, zero-offset discretionary carry, consumed/unconsumed atomics,
-empty versus exhausted content, repeated queries followed by unchanged layout,
-foreign/closed execution, and failures with no result. Whole and continued
-scopes belong to the same intended API; any narrower first implementation must
-reject unsupported scopes explicitly. Composition remains outside this proposal.
+Typography forwards `paragraph.MeasureRequest.Prefix` to khipu's intrinsic
+request with its matching immutable checkpoint. Measurement begins at the exact
+suffix, using retained post-break material without rediscovering the accepted
+split. Atomic ranges must cover exactly the unconsumed occurrences. No binding,
+layout trial, final atomic height or vertical metrics are needed. Source
+incarnation, occurrence association, signed arithmetic and numeric bounds remain
+checked. Whole and continued measurement use the same underlying algorithm.
+
+Regression coverage includes source widths and percentage contexts, nested
+remainders, consumed wide siblings, exact checkpoint identity, empty versus
+exhausted material, manual carry including empty/silent replacements, consumed
+atomic ranges, foreign/closed/reentrant execution, cancellation, failure/retry
+and unchanged later layout. Pinned real-font proofs compare manual suffix widths
+with independently prepared post-break spelling, preserve frozen rendering, and
+verify that consumed percentage atomics are skipped while unresolved remaining
+percentages still fail. Composition remains outside this API.
 
 ## Concrete Content API
 

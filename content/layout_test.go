@@ -1,6 +1,7 @@
 package content
 
 import (
+	"context"
 	"errors"
 	"reflect"
 	"slices"
@@ -14,7 +15,7 @@ type testLayouter struct {
 	flow    func(GroupHandle, InlineLayoutRequest) (layout.InlineResult, error)
 }
 
-func (b testLayouter) MeasureGroup(h GroupHandle, r InlineMeasureRequest) (layout.IntrinsicWidths, error) {
+func (b testLayouter) MeasureGroup(ctx context.Context, h GroupHandle, r InlineMeasureRequest) (layout.IntrinsicWidths, error) {
 	return b.measure(h, r)
 }
 func (b testLayouter) LayoutGroup(h GroupHandle, r InlineLayoutRequest) (layout.InlineResult, error) {

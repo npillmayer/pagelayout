@@ -204,3 +204,44 @@ func ExampleLayoutService_Layout() {
 	// exhausted: true
 	// input still available: true
 }
+
+func ExampleLayoutService_Intrinsic() {
+	backend := &intrinsicCells{cellBackend: &cellBackend{}} // test's ten-pixel ASCII advances
+	doc, err := content.Load(strings.NewReader(`<body style="hyphens:none">AAAA BBB CC</body>`), content.LoadOptions{})
+	if err != nil {
+		panic(err)
+	}
+	prepared, session, err := content.Prepare(doc, backend)
+	if err != nil {
+		panic(err)
+	}
+	defer session.Close()
+	service, err := extension.NewLayoutService(prepared, session, backend)
+	if err != nil {
+		panic(err)
+	}
+	defer service.Close()
+	whole, err := extension.NewContent(prepared, doc.Residual().Root)
+	if err != nil {
+		panic(err)
+	}
+	widths, err := service.Intrinsic(context.Background(), whole, extension.IntrinsicRequest{Width: 200})
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println("whole:", widths.MinContent, widths.MaxContent)
+	prefix, err := service.Fill(context.Background(), whole, extension.FillRequest{Width: 50, Height: 10, Policy: extension.MostProgress})
+	if err != nil {
+		panic(err)
+	}
+	widths, err = service.Intrinsic(context.Background(), prefix.Rest(), extension.IntrinsicRequest{Width: 200})
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println("remaining:", widths.MinContent, widths.MaxContent)
+	fmt.Println("still available:", !prefix.Rest().Empty())
+	// Output:
+	// whole: 40 110
+	// remaining: 30 60
+	// still available: true
+}

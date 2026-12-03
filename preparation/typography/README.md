@@ -164,6 +164,15 @@ return an unsupported-policy error. Such a failure leaves the preparation
 usable. Manual alternatives can be shaped lazily during measurement or layout,
 so reuse does not guarantee zero later service calls.
 
+`FittingAdapter()` also supports `extension.LayoutService.Intrinsic` and
+`content.Fitter.MeasureIntrinsic` for exact whole/continued block and paragraph
+scopes. The adapter forwards its retained paragraph checkpoint through
+`paragraph.MeasureRequest.Prefix`. Consumed atomic occurrences are excluded;
+remaining ranges include their margins once. Measurement uses no final layout,
+atomic heights or vertical metrics. Empty and silent discretionary carry remain
+part of the suffix's trimming state. Existing unsupported-policy and percentage
+limits apply without changing input or earlier output.
+
 ## Lay out and inspect results
 
 Call `Layout` with `LayoutRequest{Width: width, Breaker: paragraph.FirstFit}`.

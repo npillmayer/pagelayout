@@ -27,7 +27,7 @@ func (backend) Preflight([]content.GroupInput) error { return nil }
 func (backend) PrepareGroup(g content.GroupInput) (content.GroupPreparation, error) {
 	return content.GroupPreparation{Group: g.Group, Owner: g.Owner, Handle: &handle{g}}, nil
 }
-func (backend) MeasureGroup(content.GroupHandle, content.InlineMeasureRequest) (layout.IntrinsicWidths, error) {
+func (backend) MeasureGroup(context.Context, content.GroupHandle, content.InlineMeasureRequest) (layout.IntrinsicWidths, error) {
 	return layout.IntrinsicWidths{MinContent: 10, MaxContent: 100}, nil
 }
 

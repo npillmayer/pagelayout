@@ -288,8 +288,8 @@ func Fit(ctx context.Context, p *PreparedSnapshot, s *PreparationSession, f *Fit
 		if req.Continuation.id != nil && req.Continuation.id != f.id || req.Stop.id != nil && req.Stop.id != f.id {
 			return fitFailure(f.Root(), ErrInvalidPreparation)
 		}
-		f.relay.state, f.relay.backend = st, backend
-		defer func() { f.relay.state, f.relay.backend = nil, nil }()
+		f.relay.state, f.relay.backend, f.relay.ctx = st, backend, ctx
+		defer func() { f.relay.state, f.relay.backend, f.relay.ctx = nil, nil, nil }()
 		var choices []layout.FitAlternative
 		status, err := f.core.Enumerate(ctx, layout.FitRequest{Width: req.Width, Height: req.Height, Complete: req.Complete, Continuation: req.Continuation.core, Stop: req.Stop.core, IncludeEmpty: req.IncludeEmpty, MaxSteps: req.MaxSteps, DeferVerticalBounds: req.DeferVerticalBounds}, func(a layout.FitAlternative) bool { choices = append(choices, a); return true })
 		if err != nil {
@@ -360,6 +360,7 @@ func fitFailure(root Box, err error) error {
 }
 
 type fitRelay struct {
+	ctx     context.Context
 	fitter  *Fitter
 	state   *preparationState
 	backend GroupFitter
@@ -397,7 +398,7 @@ func (r *fitRelay) MeasureInline(req layout.InlineMeasureRequest) (layout.Intrin
 	var out layout.IntrinsicWidths
 	err := r.state.useGroup(g, owner, func(h GroupHandle) error {
 		var err error
-		out, err = r.backend.MeasureGroup(h, InlineMeasureRequest{g, owner, req.Edges, req.Atomics})
+		out, err = r.backend.MeasureGroup(r.ctx, h, InlineMeasureRequest{Group: g, Owner: owner, Edges: req.Edges, Atomics: req.Atomics})
 		if err != nil {
 			return preparationFailure(StageMeasurement, info, err)
 		}

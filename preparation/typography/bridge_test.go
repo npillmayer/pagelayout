@@ -402,7 +402,7 @@ func TestBridgeManualDiscoveryRemainsLazy(t *testing.T) {
 			g := p.Groups()[0]
 			err = session.WithGroup(p, g.Group, g.Owner, func(h content.GroupHandle) error {
 				// Check the facade directly, alongside public measurement tests.
-				_, err := h.(*preparedGroup).paragraph.MeasureIntrinsic(khipu.MeasureRequest{})
+				_, err := h.(*preparedGroup).paragraph.MeasureIntrinsic(paragraph.MeasureRequest{})
 				return err
 			})
 			if name == "manual-many.html" {
@@ -426,7 +426,7 @@ func TestBridgeManualDiscoveryRemainsLazy(t *testing.T) {
 	defer session.Close()
 	g := p.Groups()[0]
 	err = session.WithGroup(p, g.Group, g.Owner, func(h content.GroupHandle) error {
-		_, err := h.(*preparedGroup).paragraph.MeasureIntrinsic(khipu.MeasureRequest{})
+		_, err := h.(*preparedGroup).paragraph.MeasureIntrinsic(paragraph.MeasureRequest{})
 		return err
 	})
 	input, _ := p.Input(g.Group)

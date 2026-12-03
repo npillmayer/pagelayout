@@ -9,7 +9,7 @@ import (
 	"github.com/npillmayer/pagelayout/content"
 )
 
-// LayoutService lays out and fills Content using explicit preparation and fitting
+// LayoutService measures, lays out and fills Content using explicit preparation and fitting
 // services. Copies share a lifecycle and fitter cache. All use, including Close,
 // must be serialized with other uses of the borrowed session and backend.
 type LayoutService struct{ state *layoutServiceState }
@@ -144,22 +144,9 @@ func (s *LayoutService) execute(ctx context.Context, input Content, request Fill
 	if input.Empty() {
 		return unchanged, nil
 	}
-	key := fitterKey{info.Root, input.data.scope}
-	fitter := st.fitters[key]
-	if fitter == nil {
-		var err error
-		if input.data.continuation.Valid() {
-			fitter, err = content.NewFitterFrom(&st.prepared, &st.session, input.data.continuation)
-		} else {
-			fitter, err = content.NewFitter(&st.prepared, &st.session, info.Root)
-		}
-		if err != nil {
-			return fail(err)
-		}
-		st.fitters[key] = fitter
-	}
-	if input.data.service != nil && !fitter.Owns(input.data.continuation) {
-		return fail(ErrInvalidContent)
+	fitter, err := st.fitter(input)
+	if err != nil {
+		return fail(err)
 	}
 	choices, err := content.Fit(ctx, &st.prepared, &st.session, fitter, content.FitRequest{
 		Width: request.Width, Height: request.Height, Complete: complete,

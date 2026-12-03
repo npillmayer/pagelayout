@@ -102,8 +102,8 @@ type proofFitter struct {
 	calls, choices int
 }
 
-func (f *proofFitter) MeasureGroup(h content.GroupHandle, r content.InlineMeasureRequest) (layout.IntrinsicWidths, error) {
-	return f.inner.MeasureGroup(h.(*proofHandle).inner, r)
+func (f *proofFitter) MeasureGroup(ctx context.Context, h content.GroupHandle, r content.InlineMeasureRequest) (layout.IntrinsicWidths, error) {
+	return f.inner.MeasureGroup(ctx, h.(*proofHandle).inner, r)
 }
 func (f *proofFitter) FitGroup(ctx context.Context, h content.GroupHandle, r content.GroupFitRequest, yield func(layout.ParagraphAlternative) bool) (layout.FitEnumeration, error) {
 	f.calls++

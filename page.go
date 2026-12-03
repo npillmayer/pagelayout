@@ -222,14 +222,14 @@ type pageFitter struct {
 	work    *constrainedWork // optional operation counts for bounded enumeration
 }
 
-func (b *pageFitter) MeasureGroup(h content.GroupHandle, r content.InlineMeasureRequest) (layout.IntrinsicWidths, error) {
+func (b *pageFitter) MeasureGroup(ctx context.Context, h content.GroupHandle, r content.InlineMeasureRequest) (layout.IntrinsicWidths, error) {
 	if err := b.budget.before(b.ctx); err != nil {
 		return layout.IntrinsicWidths{}, err
 	}
 	if b.work != nil {
 		b.work.Measure++
 	}
-	w, err := b.backend.MeasureGroup(h, r)
+	w, err := b.backend.MeasureGroup(ctx, h, r)
 	if err != nil {
 		return layout.IntrinsicWidths{}, err
 	}

@@ -1,9 +1,10 @@
-// Package extension exposes immutable prepared content, complete layout and finite filling for
-// client-defined layout algorithms. Whole material and exact remainders share
+// Package extension exposes immutable prepared content, intrinsic measurement,
+// complete layout and finite filling for client-defined layout algorithms. Whole material and exact remainders share
 // the Content abstraction; Selection couples frozen output with its exact rest.
 // Content.Items exposes immutable inspection handles for the immediate normalized
 // children still available, preserving source ordinals and continuation facts.
-// Item.Content extracts whole or continued block and paragraph items for independent layout or filling.
+// Item.Content extracts whole or continued block and paragraph items for
+// independent measurement, layout or filling.
 //
 // The host supplies a matching preparation/session pair and an explicit fitting
 // backend to NewLayoutService. The service borrows these resources and owns its
