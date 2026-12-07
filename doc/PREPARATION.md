@@ -171,9 +171,12 @@ Weak-reference checks distinguish retained output/font resources from released
 execution handles, factories, streams and rejected alternatives.
 
 Broader hyphenation, whitespace, line-height and inline-edge policies require
-explicit backend contracts. Floats, general replaced content and incremental
-preparation are deferred. Concurrent execution requires guarantees from shared
-services; it cannot be inferred from immutable source or output.
+explicit backend contracts. The [whitespace implementation plan](WHITESPACE.md)
+describes the proposed processing, sibling changes and delivery gates; the current
+pipeline still admits only normal whitespace. Floats, general replaced content
+and incremental preparation are deferred. Concurrent execution requires
+guarantees from shared services; it cannot be inferred from immutable source or
+output.
 
 ```sh
 go test ./content ./preparation/typography

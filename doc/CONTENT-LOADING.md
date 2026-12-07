@@ -661,6 +661,8 @@ This list grants container/text participation, not automatic browser decorations
 generated quotes or superscript sizing. Active unknown/custom/foreign elements,
 replaced content, lists, tables, forms, `br` and `hr` require later explicit
 contracts. `pre` needs author `white-space:normal` to override its HTML hint.
+The [whitespace implementation plan](WHITESPACE.md) describes the proposed
+extension; it does not change this supported profile.
 An active `hidden` attribute requires explicit `display:none` in this slice.
 
 Display suppression skips effective box/element/text-style checks for the whole

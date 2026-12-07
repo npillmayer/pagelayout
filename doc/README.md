@@ -26,6 +26,8 @@
   and a [completed implementation checklist](CONSTRAINT-AUTHORING-PLAN.md).
 - [Content profile, routing and source identities](CONTENT-LOADING.md).
 - [Preparation, measurement and fitting](PREPARATION.md).
+- [Whitespace implementation plan](WHITESPACE.md): proposed preserved-whitespace
+  processing, sibling responsibilities, delivery gates and remaining decisions.
 - [Pagination, loss, outcomes and delivery](SHIPOUT.md).
 - [Extension API discussion](EXTENSION_API.md): implemented content/filling,
   child inspection and block/paragraph extraction, with proposals for composition
