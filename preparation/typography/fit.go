@@ -319,7 +319,7 @@ func (i fitInvocation) FitGroup(ctx context.Context, handle content.GroupHandle,
 		if err != nil {
 			return fail(err)
 		}
-		w, err := pointsToCSS(info.Width, false)
+		w, err := widthToCSS(info.Width)
 		if err != nil {
 			return fail(err)
 		}

@@ -1,8 +1,6 @@
 package typography
 
 import (
-	"math"
-
 	"github.com/npillmayer/css-box-layout/layout"
 	"github.com/npillmayer/khipu/dimen"
 	"github.com/npillmayer/typography/glyphing/paragraph"
@@ -17,15 +15,11 @@ func firstLineMinimum(m layout.FirstLineMinimum) (paragraph.FirstLineMinimum, er
 		px   float32
 		dest *dimen.DU
 	}{{m.Above, &out.Above}, {m.Below, &out.Below}} {
-		if _, err := cssToDU(v.px, false); err != nil {
+		n, err := cssMinimumToDU(v.px)
+		if err != nil {
 			return out, err
 		}
-		// A minimum is an inequality: round outward so a fractional CSS
-		// requirement cannot become smaller during conversion to integral DU.
-		*v.dest = dimen.DU(math.Ceil(float64(v.px) * duPerCSSPixel))
-		if *v.dest >= dimen.Fil {
-			return out, invalidMeasurement("first-line minimum overflow")
-		}
+		*v.dest = n
 	}
 	return out, nil
 }

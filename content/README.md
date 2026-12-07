@@ -185,6 +185,11 @@ ordinary block geometry, intrinsic sizing, margins and empty-line behavior.
 w3c-dom resolves shorthand/longhands, inheritance, overrides and nested HTML
 defaults before routing. Ordered lists, custom counters/strings, marker
 images, inline/flow-root items and RTL outer layout remain unsupported.
+Visible markers require the source item's effective direction to be LTR. Loading
+rejects RTL items with `profile.list-marker`, source location, effective
+`direction:rtl`, and `layout.ErrUnsupportedList`. This uses the shared resolved
+text-style snapshot, including inherited CSS/HTML direction and `dir=auto`.
+Markerless RTL items and RTL text/isolates inside LTR items remain supported.
 
 Visible markers are geometric material, not text or a font glyph. The source
 item's resolved size `F` and color produce diameter `0.35F`, gap `0.5F`, metric

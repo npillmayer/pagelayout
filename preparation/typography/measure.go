@@ -72,6 +72,18 @@ func (groupMeasurer) MeasureGroup(ctx context.Context, handle content.GroupHandl
 	if err := ctx.Err(); err != nil {
 		return fail(err)
 	}
+	// Khipu already includes each leading advance. The public CSS bounds must
+	// also contain its retained metric box plus gap, which may exceed the sum
+	// of the separately rounded DU primitives. Cover that inequality in DU
+	// before publication so a containing auto-width atomic cannot round it away.
+	for _, m := range r.Markers {
+		advance, err := cssMinimumToDU(m.Metrics.Width + m.Metrics.Gap)
+		if err != nil {
+			return fail(err)
+		}
+		w.MinContent = max(w.MinContent, advance)
+		w.MaxContent = max(w.MaxContent, advance)
+	}
 	result, err := intrinsicSummary(w)
 	if err != nil {
 		return fail(err)
@@ -109,14 +121,22 @@ func atomicIntrinsics(g content.GroupInput, r content.InlineMeasureRequest) ([]k
 		}
 		var values [4]dimen.DU
 		for i, px := range []float32{atom.BorderWidths.MinContent, atom.BorderWidths.MaxContent, edges.Margin.Left, edges.Margin.Right} {
-			v, err := cssToDU(px, i >= 2)
+			var v dimen.DU
+			var err error
+			if i < 2 {
+				v, err = cssMinimumToDU(px)
+			} else {
+				v, err = cssToDU(px, true)
+			}
 			if err != nil {
 				return nil, fmt.Errorf("atomic box %d: %w", info.ID, err)
 			}
 			values[i] = v
 		}
-		// Convert each primitive once; add in int64 and check the complete signed
-		// advances. A wide intermediate prefix may be canceled by a margin.
+		// Border widths are conservative intrinsic bounds, not physical sizes:
+		// round them outward before the enclosing paragraph measures its advance.
+		// Signed margins retain nearest primitive conversion. Add in int64 and
+		// check the complete advances; a wide prefix may be canceled by a margin.
 		lo := int64(values[0]) + int64(values[2]) + int64(values[3])
 		hi := int64(values[1]) + int64(values[2]) + int64(values[3])
 		if lo <= -int64(dimen.Fil) || hi >= int64(dimen.Fil) || lo > hi {
@@ -147,13 +167,30 @@ func cssToDU(px float32, signed bool) (dimen.DU, error) {
 	return dimen.DU(v), nil
 }
 
+// cssMinimumToDU converts a nonnegative CSS lower bound, rather than a physical
+// primitive. Round outward; nearest conversion is retained for material itself.
+func cssMinimumToDU(px float32) (dimen.DU, error) {
+	if _, err := cssToDU(px, false); err != nil {
+		return 0, err
+	}
+	v := math.Ceil(float64(px) * duPerCSSPixel)
+	if v >= float64(dimen.Fil) {
+		return 0, invalidMeasurement("CSS minimum outside finite DU domain")
+	}
+	return dimen.DU(v), nil
+}
+
 func intrinsicSummary(w khipu.IntrinsicWidths) (layout.IntrinsicWidths, error) {
 	if w.MinContent < 0 || w.MaxContent < w.MinContent || w.MaxContent >= dimen.Fil {
 		return layout.IntrinsicWidths{}, invalidMeasurement("invalid paragraph intrinsic bounds")
 	}
-	lo, hi := float32(float64(w.MinContent)/duPerCSSPixel), float32(float64(w.MaxContent)/duPerCSSPixel)
-	if float64(hi)*duPerCSSPixel >= float64(dimen.Fil) {
-		return layout.IntrinsicWidths{}, invalidMeasurement("CSS summary rounds outside finite DU domain")
+	lo, err := widthToCSS(w.MinContent.Points())
+	if err != nil {
+		return layout.IntrinsicWidths{}, err
+	}
+	hi, err := widthToCSS(w.MaxContent.Points())
+	if err != nil {
+		return layout.IntrinsicWidths{}, err
 	}
 	return layout.IntrinsicWidths{MinContent: lo, MaxContent: hi}, nil
 }

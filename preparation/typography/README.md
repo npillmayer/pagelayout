@@ -153,6 +153,13 @@ Changing source styles or selected fonts requires a new preparation.
 and borders but exclude its own margins. The root must be a covered block
 container from the prepared document.
 
+Incoming atomic border-box bounds round outward to DU before paragraph
+measurement; nearest conversion could otherwise erase a conservative CSS bound
+after fractional edges were added. Signed margins keep checked nearest primitive
+conversion and are added once. Realized atomic sizes and coordinates also retain
+their existing physical conversion. CSS core owns edge aggregation and auto-width
+reconstruction; no marker-specific padding adjustment belongs in this adapter.
+
 Use `layout.ResolveContext{ContainingBlock: layout.Rect{W: 600}}` when root
 percentage lengths need a containing width. This context resolves constraints;
 it is not a line-breaking width. Dependencies on an unknown auto width can
@@ -339,9 +346,16 @@ Khipu measures and breaks that same material. A marker-only prefix advances
 `ParagraphPosition.Step` with `Offset=0`; opaque checkpoints also retain the
 accepted marker IDs. Suffix measurement/fitting cross-check pending and consumed
 IDs, excluding the advance after consumption. Generated placements come from the
-selected VList/Fragment, with CSS summaries rounded outward only as needed to
-contain their public metric primitives. Core remains the placement/consumption
-validator. The adapter does not recompute line breaks or add intrinsic widths.
+selected VList/Fragment. Intrinsic and layout width summaries round outward to
+representable CSS values; fitting quantizes receiving widths inward. Coordinates
+and physical marker primitives retain their existing conversion.
+
+For a pending leading marker, both intrinsic bounds also contain its retained
+CSS width-plus-gap. This minimum rounds outward to DU before publication, so
+subsequent auto-width atomic conversion cannot erase it. Khipu already includes
+the advance: the adapter takes the maximum of these bounds, never adds it twice.
+Consumed markers impose no suffix minimum. Core remains the placement/consumption
+validator; actual overflow is neither clamped nor admitted by a tolerance.
 
 Inside markers paint at the selected paragraph occurrence before glyphs/atomics,
 including independent paragraph scopes and accepted atomic interiors. Current
@@ -350,3 +364,14 @@ real-font, scope, intrinsic and continuation tests are in
 [inside_numeric_test.go](inside_numeric_test.go) and
 [inside_marker_test.go](inside_marker_test.go). The numeric control is min/max
 24/69 before the 17px marker prefix and 24/52 afterward; marker-only is 17/17.
+
+[Fractional sizing regressions](marker_fractional_test.go) cover measured min/max
+receivers, two levels of auto-width atomic nesting, sub-DU overflow rejection,
+marker-only continuation and pinned-font retained output. The same outward-bound
+conversion applies to ordinary paragraph widths; it does not move retained glyph
+or marker coordinates. [Box-bound regressions](width_bounds_test.go) additionally
+cover fractional padding/borders and margins, markerless controls, two levels of
+atomic nesting, and an atomic suffix after a marker-only prefix. Measured min/max
+bounds must be usable finite receivers for these admitted cases.
+Visible RTL list-item admission belongs to content; generic
+paragraph bidi and leading-box support remain unchanged.

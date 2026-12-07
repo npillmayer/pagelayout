@@ -213,11 +213,28 @@ func pointsToCSS(points float64, signed bool) (float32, error) {
 	return px, nil
 }
 
+// Width summaries bound retained horizontal material and are checked against
+// CSS receivers. Never round them inward or turn sub-DU overflow into a fit.
+// Coordinates keep pointsToCSS: moving an origin would change retained placement.
+func widthToCSS(points float64) (float32, error) {
+	px, err := pointsToCSS(points, false)
+	if err != nil {
+		return 0, err
+	}
+	if float64(px)*.75 < points {
+		px = math.Nextafter32(px, float32(math.Inf(1)))
+		if float64(px)*duPerCSSPixel >= float64(dimen.Fil) {
+			return 0, invalidMeasurement("CSS width bound rounds outside finite domain")
+		}
+	}
+	return px, nil
+}
+
 func inlineSummary(g content.GroupInput, r *paragraph.Result) (layout.InlineResult, error) {
 	var out layout.InlineResult
 	var err error
 	box := r.VList.Box()
-	if out.Extent.W, err = pointsToCSS(box.Width, false); err != nil {
+	if out.Extent.W, err = widthToCSS(box.Width); err != nil {
 		return layout.InlineResult{}, err
 	}
 	if out.Extent.H, err = pointsToCSS(box.Extent, false); err != nil {

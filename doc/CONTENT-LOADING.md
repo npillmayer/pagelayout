@@ -575,7 +575,7 @@ checked sibling parsers; CONT-03 implements the routing restrictions.
 | Concern | Adopted first slice | Later extension or decision |
 | --- | --- | --- |
 | Input root | Whole body; style full document | Arbitrary selected subtree and out-of-scope material policy |
-| Elements | Ordinary supported block/inline containers and text, including headings, article/section/aside and outside geometric ul/li | Replaced images, ordered lists/inside markers, tables, forms and other generated content require explicit handling |
+| Elements | Ordinary supported block/inline containers and text, including headings, article/section/aside and inside/outside geometric ul/li | Replaced images, ordered lists, tables, forms and other generated content require explicit handling |
 | Display | Block/inline with flow/flow-root; static block-flow list items; display:none suppression | Inline/flow-root items and flex/grid/table/ruby/contents remain unsupported |
 | Flow roots | Non-nested block branches under block ancestry; repeated names concatenate branch references | Nested flows, inline extraction and extraction from inside atomics |
 | Residual | Explicit residual tree; no automatic `main` name | Default-channel assignment and collision/interleaving policy |
@@ -630,7 +630,7 @@ expanded by `w3c-dom`, including their resets. CSS-wide `initial`, `inherit` and
 | Properties | Accepted authored/effective values |
 | --- | --- |
 | `display` | `none`, or block/inline outer display with flow/flow-root inner display, including `inline-block`; list-item is admitted only with static block flow and the supported list profile. Body must be block flow/flow-root unless suppressed. |
-| `list-style`, `list-style-type/position/image` | Shared shorthand expansion; authored none/disc/circle/square, inside/outside, image:none. Active items support outside disc/circle/square and none in either position; visible inside markers produce located `profile.list-marker` failures. |
+| `list-style`, `list-style-type/position/image` | Shared shorthand expansion; authored none/disc/circle/square, inside/outside, image:none. Active items support disc/circle/square in either position with an LTR source item, and none in either direction. Visible markers on RTL items produce located `profile.list-marker` failures. |
 | `position`, `float`, `visibility`, `box-sizing`, `writing-mode` | `static`, `none`, `visible`, `content-box`, `horizontal-tb`, respectively. |
 | `flow-into`, `flow-from` | Checked decoded names or none for `flow-into`; only none for `flow-from`. Named-root eligibility is checked in CONT-03. |
 | `width` | Auto, absolute lengths, percentages, em/rem. |
@@ -668,22 +668,36 @@ An active `hidden` attribute requires explicit `display:none` in this slice.
 
 List participation is selected by resolved display, not tag name. Containers
 carry inherited declarations but no typed item style; actual item principal
-boxes carry `ComputedStyle.List` for outside disc/circle/square or none in either
-position. Anonymous wrappers do not inherit item semantics. The DOM resolves
+boxes carry `ComputedStyle.List` for inside/outside disc/circle/square or none. Anonymous wrappers do not inherit item semantics. The DOM resolves
 local HTML defaults and author overrides before partitioning. Neither routing
 nor normalization recomputes them. Inspection copies the list-style pointer.
 Ordinary margins/padding supply list spacing. Empty markerless items retain
 ordinary block/margin-collapse behavior.
 
-Visible outside occurrences retain source-item size/color and geometric drawing
-values in `MarkerInfo`, qualified by item box and marker ID. A pure per-tree
-metric service binds to layout, intrinsic and structural fitting calls. Outside
-markers add no inline advance or intrinsic width. The paragraph backend honors
-`FirstLineMinimum`, including an empty target, and returns its real line anchor.
+Visible occurrences retain source-item size/color and geometric drawing values
+in `MarkerInfo`, qualified by item box and marker ID. Loading requires an LTR
+source item, as resolved by `w3c-dom/style/textstyle` from CSS/HTML direction,
+inheritance and `dir=auto`. An RTL item with a visible marker produces a
+`profile.list-marker` diagnostic identifying the item and effective direction,
+wrapping `layout.ErrUnsupportedList`. Markerless RTL items and mixed-direction
+text inside LTR items remain supported.
+
+A pure per-tree metric service binds to layout, intrinsic and structural fitting
+calls. Outside markers add no inline advance or intrinsic width. The paragraph
+backend honors `FirstLineMinimum`, including an empty target, and returns its
+real line anchor. Inside occurrences retain their owning paragraph group and
+map to one zero-byte generated leading box. Its width plus gap contributes once
+to intrinsic sizing and breaking. A marker-only prefix advances the exact step
+without source bytes; suffix requests carry consumed marker IDs and cannot repeat
+it. Width summaries conservatively contain both frozen DU material and retained
+CSS marker metrics, including through auto-width atomic nesting.
+
 Core retains placement/consumption authority; successful results copy only
-selected marker facts, including atomic interiors. No fake source bytes, marker
-fonts, or renderer dependency enter content. See the [content guide](../content/README.md)
-and [PR 2 contract](../../tytui/doc/LIST-STYLE.md#second-pr-outside-geometric-markers).
+selected marker facts, including atomic interiors. Paint visits outside records
+at the item and inside records at their selected paragraph, including detached
+scopes. No fake source bytes, marker fonts, or renderer dependency enter content.
+See the [content guide](../content/README.md) and
+[inside/outside integration contract](../../tytui/doc/LIST-STYLE.md).
 
 Display suppression skips effective box/element/text-style checks for the whole
 subtree, retaining its provenance. It does not bypass authored CSS auditing or
