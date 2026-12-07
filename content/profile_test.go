@@ -11,7 +11,7 @@ import (
 func TestContentAuthoredProfileChecksEveryDeclaration(t *testing.T) {
 	for _, decl := range []string{
 		"float:right", "position:fixed", "visibility:hidden", "box-sizing:border-box", "writing-mode:vertical-rl",
-		"display:contents", "display:grid", "display:table", "display:list-item", "flow-from:article",
+		"display:contents", "display:grid", "display:table", "display:inline list-item", "display:flow-root list-item", "flow-from:article",
 		"height:10px", "min-width:10px", "max-width:100%", "top:1px", "width:1vw", "padding:1ch",
 		"border-left:1em dashed red", "white-space:pre", "line-height:1.2", "unicode-bidi:bidi-override",
 		"word-spacing:1px", "letter-spacing:1px", "word-break:break-all", "overflow-wrap:anywhere",

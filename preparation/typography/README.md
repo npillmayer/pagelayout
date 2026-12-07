@@ -308,3 +308,45 @@ fitting failures preserve the preparation for another request. Use `errors.As`
 with `*content.PreparationError` to inspect stage, qualified group/owner and
 source/range information when available. `errors.Is` and `errors.As` also reach
 underlying font, policy, shaping and cleanup errors.
+
+## Outside marker line constraints
+
+The content adapter supplies `FirstLineMinimum` for a selected outside marker's
+target paragraph. This bridge converts minima outward to DU (ceil after checked
+CSS-pixel scaling), passes `paragraph.LayoutRequest.FirstLine`, and reports
+`Top/Baseline/Bottom` from the assembled VList or selected Fragment. Active targets
+cannot collapse margins. Empty targets retain a glyph-free owner-strut line;
+nonempty targets keep their existing shaping, advances and break positions.
+
+Core chooses the target, consumes the occurrence once and removes the requirement
+on continuation. Typography checkpoints retain the accepted first-line geometry;
+changed-width suffixes do not repeat it. No marker text, paint or bullet font
+enters paragraph preparation. `Result.Markers()` delegates copied retained
+records for whole layout; fitted fragments retain their selected records through
+content. Tests in [marker_test.go](marker_test.go) cover real fonts, mixed bidi,
+empty targets, signed margins, fallback barriers, atomic interiors, continuation,
+physical overflow, source-scope extraction and painting after session closure.
+
+## Inside generated markers
+
+`GroupInput.Markers` maps to one copied `paragraph.Input.Leading` with generated
+ID 1, separately qualified back to the core occurrence. The source item's fixed
+metric width, height, baseline and gap are converted once per primitive into DU.
+No bullet, space or U+FFFC is inserted; color and ink stay in retained content
+records. All later pending metric requests must match the preparation snapshot.
+
+Khipu measures and breaks that same material. A marker-only prefix advances
+`ParagraphPosition.Step` with `Offset=0`; opaque checkpoints also retain the
+accepted marker IDs. Suffix measurement/fitting cross-check pending and consumed
+IDs, excluding the advance after consumption. Generated placements come from the
+selected VList/Fragment, with CSS summaries rounded outward only as needed to
+contain their public metric primitives. Core remains the placement/consumption
+validator. The adapter does not recompute line breaks or add intrinsic widths.
+
+Inside markers paint at the selected paragraph occurrence before glyphs/atomics,
+including independent paragraph scopes and accepted atomic interiors. Current
+FirstFit and none/manual policy remain unchanged; marker-only, block-first,
+real-font, scope, intrinsic and continuation tests are in
+[inside_numeric_test.go](inside_numeric_test.go) and
+[inside_marker_test.go](inside_marker_test.go). The numeric control is min/max
+24/69 before the 17px marker prefix and 24/52 afterward; marker-only is 17/17.

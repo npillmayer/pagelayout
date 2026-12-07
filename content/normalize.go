@@ -244,12 +244,35 @@ func (s *snapshot) indexTree(id TreeID) error {
 	t := &s.trees[id]
 	t.nodes = make(map[layout.BoxID]*layout.LayoutNode)
 	t.contexts = make(map[layout.BoxID]layout.NodeID)
+	t.markers = make(map[layout.BoxID]MarkerInfo)
 	var walk func(*layout.LayoutNode, layout.NodeID) error
 	walk = func(n *layout.LayoutNode, context layout.NodeID) error {
-		if n == nil || n.BoxID == 0 || t.nodes[n.BoxID] != nil || n.Style == nil {
+		if n == nil || n.BoxID == 0 || t.nodes[n.BoxID] != nil || (n.Style == nil && n.Box != layout.BoxMarker) {
 			return fmt.Errorf("missing or duplicate box identity/style")
 		}
 		t.nodes[n.BoxID] = n
+		if n.Box == layout.BoxMarker {
+			if n.Marker == nil || n.NodeID != 0 || n.Style != nil || len(n.Children) != 0 || n.Marker.Position != layout.ListPositionInside {
+				return fmt.Errorf("invalid generated marker leaf")
+			}
+			m, ok := t.markers[n.Marker.ID]
+			if !ok || m.Item.id != n.Marker.Item || m.Source.NodeID != n.Marker.Source || m.Type != n.Marker.Type || m.Position != n.Marker.Position {
+				return fmt.Errorf("marker leaf/principal mismatch")
+			}
+			t.contexts[n.BoxID] = m.Source.NodeID
+			return nil
+		}
+		if n.Marker != nil {
+			if n.Marker.Source == 0 || uint64(n.Marker.Source) >= uint64(len(s.sources)) {
+				return fmt.Errorf("marker source missing")
+			}
+			marker, err := prepareMarker(Box{s, id, n.BoxID}, *n.Marker, s.sources[n.Marker.Source], n.Style.FontSizePx)
+			if err != nil {
+				return err
+			}
+			t.markers[n.Marker.ID] = marker
+			t.markerOrder = append(t.markerOrder, n.Marker.ID)
+		}
 		if n.NodeID != 0 {
 			if uint64(n.NodeID) >= uint64(len(s.sources)) || s.sources[n.NodeID].Tree != id {
 				return fmt.Errorf("box %d references source outside its tree", n.BoxID)
@@ -302,6 +325,15 @@ func (s *snapshot) indexTree(id TreeID) error {
 		}
 		for _, atomic := range g.Atomics {
 			info.Atomics = append(info.Atomics, Box{s, id, atomic.BoxID})
+		}
+		for _, occurrence := range g.Markers {
+			m, ok := t.markers[occurrence.ID]
+			if !ok || m.Group.Valid() || m.Position != layout.ListPositionInside || m.Item.id != occurrence.Item || m.Source.NodeID != occurrence.Source || m.Type != occurrence.Type {
+				return fmt.Errorf("invalid group marker association")
+			}
+			m.Group = info.Group
+			t.markers[m.ID] = m
+			info.Markers = append(info.Markers, m)
 		}
 		t.groups = append(t.groups, info)
 	}

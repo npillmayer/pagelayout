@@ -54,8 +54,12 @@ import (
 
 // Decorations supplies output callbacks, each responsible for a complete
 // decoration: background before borders. Page currently has only background
-// paint. All three callbacks are required; use a no-op to omit drawing.
+// paint. Page, Frame and Box are required; Marker is required when selected
+// markers are present. Use a no-op callback to deliberately omit drawing.
 type Decorations struct {
+	// Marker draws one selected geometric occurrence using a page-local metric
+	// rectangle. Required whenever the selected page contains markers.
+	Marker func(content.PlacedMarker, layout.Rect) error
 	// Page receives the page dimensions and background paint, in CSS pixels.
 	Page func(template.PageInfo) error
 	// Frame receives page-local border/content rectangles and effective borders,
@@ -147,6 +151,15 @@ func WalkPage(ctx context.Context, page *pagelayout.Page, decorations Decoration
 		return failure(where, "input", ErrInvalidRequest)
 	}
 	info, frames := page.Info(), page.Frames()
+	if decorations.Marker == nil {
+		for _, frame := range frames {
+			for _, f := range frame.Fragments() {
+				if len(f.Markers()) != 0 {
+					return failure(where, "input", ErrInvalidRequest)
+				}
+			}
+		}
+	}
 	w := walker{ctx: ctx, decorations: decorations, paragraph: paragraph}
 	if err := w.call(where, "page", func() error { return decorations.Page(info) }); err != nil {
 		return err
@@ -159,7 +172,14 @@ func WalkPage(ctx context.Context, page *pagelayout.Page, decorations Decoration
 		var fragments []*fragmentWalk
 		for _, fragment := range frame.Fragments() {
 			f := &fragmentWalk{walker: &w, fragment: fragment, frame: frame.Frame, where: where,
-				geometry: make(map[layout.BoxID]layout.LayoutGeometry)}
+				geometry: make(map[layout.BoxID]layout.LayoutGeometry), markers: make(map[content.Box][]content.PlacedMarker)}
+			for _, m := range fragment.Markers() {
+				key := m.Marker.Item
+				if m.Marker.Position == layout.ListPositionInside {
+					key = m.Marker.Group
+				}
+				f.markers[key] = append(f.markers[key], m)
+			}
 			// BoxIDs are scoped to this fragment's tree. Maps are lookup indexes,
 			// never traversal order; selected children supply structural order.
 			for box, geometry := range fragment.Geometry() {
@@ -217,6 +237,7 @@ type fragmentWalk struct {
 	frame    template.FrameInfo
 	where    Error
 	geometry map[layout.BoxID]layout.LayoutGeometry
+	markers  map[content.Box][]content.PlacedMarker
 }
 
 func (f *fragmentWalk) decorate(node content.SelectedBox) error {
@@ -265,6 +286,17 @@ func (f *fragmentWalk) pageBorder(g layout.LayoutGeometry) (layout.Rect, error) 
 func (f *fragmentWalk) contents(node content.SelectedBox) error {
 	if !node.Valid() {
 		return nil
+	}
+	for _, m := range f.markers[node.Box()] {
+		rect, err := f.pageBorder(layout.LayoutGeometry{Frame: m.Geometry.Rect, RelativeTo: m.Geometry.RelativeTo})
+		if err != nil {
+			return failure(f.where, "marker", err)
+		}
+		where := f.where
+		where.Box = node.Box()
+		if err := f.call(where, "marker", func() error { return f.decorations.Marker(m, rect) }); err != nil {
+			return err
+		}
 	}
 	if _, ok := node.Container(); ok {
 		for _, child := range node.Children() {

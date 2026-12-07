@@ -133,12 +133,23 @@ func (b Box) Info() (BoxInfo, bool) {
 		v.Source = b.owner.sources[n.NodeID].Source
 		v.Paint = b.owner.paint[n.NodeID]
 	}
-	v.Constraints = *n.Style
-	if n.Style.Fixed != nil {
-		fixed := *n.Style.Fixed
-		v.Constraints.Fixed = &fixed
+	if n.Style != nil {
+		v.Constraints = cloneComputedStyle(*n.Style)
 	}
 	return v, true
+}
+
+// Copy pointer-valued style members at projection and inspection boundaries.
+func cloneComputedStyle(s layout.ComputedStyle) layout.ComputedStyle {
+	if s.Fixed != nil {
+		fixed := *s.Fixed
+		s.Fixed = &fixed
+	}
+	if s.List != nil {
+		list := *s.List
+		s.List = &list
+	}
+	return s
 }
 
 // TreeInfo identifies a tree and its root. A fully suppressed body has a
@@ -168,15 +179,18 @@ type GroupInfo struct {
 	Source       SourceRef
 	TextStyle    textstyle.Style
 	Atomics      []Box
+	Markers      []MarkerInfo // Immediate generated occurrences, in source order.
 	ParentAtomic Box
 }
 
 type materialTree struct {
-	provenance *layout.NormalizationProvenance
-	root       *layout.LayoutNode
-	nodes      map[layout.BoxID]*layout.LayoutNode
-	contexts   map[layout.BoxID]layout.NodeID
-	groups     []GroupInfo
+	markers     map[layout.BoxID]MarkerInfo
+	markerOrder []layout.BoxID
+	provenance  *layout.NormalizationProvenance
+	root        *layout.LayoutNode
+	nodes       map[layout.BoxID]*layout.LayoutNode
+	contexts    map[layout.BoxID]layout.NodeID
+	groups      []GroupInfo
 }
 
 type snapshot struct {
@@ -243,6 +257,7 @@ func (d *Document) Groups(tree TreeID) []GroupInfo {
 	groups := slices.Clone(d.material.trees[tree].groups)
 	for i := range groups {
 		groups[i].Atomics = slices.Clone(groups[i].Atomics)
+		groups[i].Markers = slices.Clone(groups[i].Markers)
 	}
 	return groups
 }

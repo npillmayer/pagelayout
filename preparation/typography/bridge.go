@@ -75,7 +75,8 @@ func (b *Backend) Preflight(groups []content.GroupInput) error {
 	return nil
 }
 
-// PrepareGroup itemizes and base-shapes one group exactly once without dimensions.
+// PrepareGroup itemizes and base-shapes once without receiver dimensions.
+// Generated leading geometry is source-fixed and copied with the group.
 // Use content.Prepare to ensure every group's preflight precedes all service work.
 // The returned handle belongs only to its session; its concrete type stays private.
 func (b *Backend) PrepareGroup(g content.GroupInput) (content.GroupPreparation, error) {
@@ -103,7 +104,7 @@ func (b *Backend) PrepareGroup(g content.GroupInput) (content.GroupPreparation, 
 	if m.policy == khipu.ExplicitHyphenation {
 		hyphenator = b.config.Hyphenator
 	}
-	p, err := paragraph.Prepare(paragraph.Input{Text: text, Direction: m.owner.Direction, Markup: m.markup, Atomics: m.anchors},
+	p, err := paragraph.Prepare(paragraph.Input{Leading: m.leading, Text: text, Direction: m.owner.Direction, Markup: m.markup, Atomics: m.anchors},
 		khipu.PrepareOptions{Hyphenation: m.policy}, khipu.Config{Hyphenator: hyphenator, Streaming: &khipu.StreamingConfig{
 			Resolver: r, Defaults: defaults, NewShaper: b.config.NewShaper, BufferOptions: b.config.BufferOptions,
 		}})
@@ -133,6 +134,7 @@ func (g *preparedGroup) Release() error {
 func copyInput(g content.GroupInput) content.GroupInput {
 	g.Events = slices.Clone(g.Events)
 	g.Atomics = slices.Clone(g.Atomics)
+	g.Markers = slices.Clone(g.Markers)
 	g.Styles = slices.Clone(g.Styles)
 	g.Paint = slices.Clone(g.Paint)
 	g.Hyphens = slices.Clone(g.Hyphens)

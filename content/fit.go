@@ -22,6 +22,10 @@ var ErrFitInterrupted = errors.New("content fitting interrupted before exhaustio
 // At a fixed width and exact input checkpoint, height only limits acceptance:
 // raising it must preserve legal prefixes and their continuation behavior.
 type GroupFitRequest struct {
+	Markers         []layout.InlineMarker
+	ConsumedMarkers []layout.BoxID
+
+	FirstLine     layout.FirstLineMinimum
 	Group, Owner  Box
 	Width, Height float32
 	Complete      bool
@@ -145,9 +149,9 @@ func newFitter(p *PreparedSnapshot, s *PreparationSession, root Box, from FitCon
 		f.relay = &fitRelay{fitter: f}
 		var err error
 		if from.Valid() {
-			f.core, err = layout.NewStructuralFitterFrom(from.core, f.relay, f.relay)
+			f.core, err = layout.NewStructuralFitterFrom(from.core, f.relay, layout.StructuralFitOptions{Intrinsic: f.relay, Markers: markerService{root}})
 		} else {
-			f.core, err = layout.NewStructuralFitterWithOptions(root.node(), f.relay, layout.StructuralFitOptions{Intrinsic: f.relay})
+			f.core, err = layout.NewStructuralFitterWithOptions(root.node(), f.relay, layout.StructuralFitOptions{Intrinsic: f.relay, Markers: markerService{root}})
 		}
 		if err != nil {
 			return fitFailure(root, err)
@@ -375,7 +379,7 @@ func (r *fitRelay) EnumerateParagraph(ctx context.Context, req layout.ParagraphF
 	var status layout.FitEnumeration
 	err := r.state.useGroup(g, owner, func(h GroupHandle) error {
 		var err error
-		status, err = r.backend.FitGroup(ctx, h, GroupFitRequest{Group: g, Owner: owner, Width: req.Width, Height: req.Height, Complete: req.Complete, From: req.From, Checkpoint: req.Checkpoint, Used: req.Used, Atomics: req.Atomics}, yield)
+		status, err = r.backend.FitGroup(ctx, h, GroupFitRequest{Markers: slices.Clone(req.Markers), ConsumedMarkers: slices.Clone(req.ConsumedMarkers), FirstLine: req.FirstLine, Group: g, Owner: owner, Width: req.Width, Height: req.Height, Complete: req.Complete, From: req.From, Checkpoint: req.Checkpoint, Used: req.Used, Atomics: req.Atomics}, yield)
 		if err != nil {
 			return preparationFailure(StageFitting, info, err)
 		}
@@ -398,7 +402,7 @@ func (r *fitRelay) MeasureInline(req layout.InlineMeasureRequest) (layout.Intrin
 	var out layout.IntrinsicWidths
 	err := r.state.useGroup(g, owner, func(h GroupHandle) error {
 		var err error
-		out, err = r.backend.MeasureGroup(r.ctx, h, InlineMeasureRequest{Group: g, Owner: owner, Edges: req.Edges, Atomics: req.Atomics})
+		out, err = r.backend.MeasureGroup(r.ctx, h, InlineMeasureRequest{Markers: slices.Clone(req.Markers), ConsumedMarkers: slices.Clone(req.ConsumedMarkers), Group: g, Owner: owner, Edges: req.Edges, Atomics: req.Atomics})
 		if err != nil {
 			return preparationFailure(StageMeasurement, info, err)
 		}
@@ -444,6 +448,7 @@ type FitContainer struct {
 // session or backend. Geometry/paint are copied; paragraph payloads are cloned
 // on inspection. It includes consumed atomic interiors, never suffix interiors.
 type FitFragment struct {
+	markers    []PlacedMarker
 	root       Box
 	extent     layout.InlineExtent
 	geometry   map[Box]layout.LayoutGeometry
@@ -535,6 +540,11 @@ func (a FitAlternative) StopReached() bool { return a.stop }
 
 func (f *Fitter) freezeFragment(a layout.FitAlternative) (*FitFragment, error) {
 	out := &FitFragment{root: f.Root(), extent: a.Extent(), geometry: map[Box]layout.LayoutGeometry{}, used: map[Box]layout.UsedValues{}}
+	markers, err := retainMarkers(f.Root(), a.Markers())
+	if err != nil {
+		return nil, err
+	}
+	out.markers = markers
 	geometry := a.Geometry()
 	for id, g := range geometry {
 		out.geometry[f.boxes[id]] = g

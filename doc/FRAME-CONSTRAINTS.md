@@ -60,9 +60,8 @@ space between columns.
 
 | Component | Responsibility |
 | --- | --- |
-| `template/dsl` | Parse inert equation text into owned flat terms and source spans; no HTML, CSS or solver dependencies. |
-| `template` | Discover HTML blocks, bind frame IDs, generate CSS anchors, compile equations, resolve defaults and selected heights, validate geometry and publish immutable catalogs/results. |
-| Optional caller-supplied `ConstraintLoader` | Construct a complete border-box equation system for a template without an HTML declaration. It receives no implicit CSS anchors. |
+| Caller-supplied `ConstraintLoader` | Interpret application-specific source annotations and construct border-box equations. |
+| `template` | Inspect CSS and sizing, snapshot equations, resolve defaults and selected heights, validate numeric geometry, and publish immutable catalogs/results. |
 | Root `pagelayout` | Explore content selections, form height requirements, validate activation and fit, advance exact remainders, score pages and search sequences. |
 | `content` and its fitting backend | Fit prepared source at explicit dimensions, preserve exact continuations and source events, and compose frozen fragments. |
 | `arithm/polyn` and `arithm/boxeq` | Linear equations, checked expression queries, solver cloning and box rebinding. They carry no CSS or pagination policy. |
@@ -76,8 +75,7 @@ do not change register payloads or introduce solver objects into content boxes.
 
 ```mermaid
 flowchart TD
-    H[HTML data block and CSS preferences] --> L[Declarative compiler or Go loader system]
-    L -->|Clone and Rebind| B[Immutable private base]
+    L[Loader construction system] -->|Clone and Rebind| B[Immutable private base]
     B -->|Independent clone| D[Resolve CSS defaults]
     D --> C[Catalog default rectangles]
     B -->|Independent clone per requirement vector| R[Resolve selected heights]
@@ -167,44 +165,7 @@ geometry checks. With a contributed system, it is the resolved arrangement that
 must be valid. Without a system, the preferred arrangement itself is validated.
 This distinction allows main's 80px and notes' 40px preferences on a 100px page.
 
-### Embedded equations
-
-Ordinary reader and file loaders compile a direct-head data block associated
-with one template ID:
-
-```html
-<script type="application/x-pagelayout-constraints" data-template="article">
-main.bottom = notes.top
-</script>
-```
-
-Start with complete CSS rectangles. Frame IDs use `[A-Za-z]+[0-9]*`; references
-are exact and template-local. One physical line contains an equality or chain
-of equalities, with flat sums, literal scaling, absolute lengths and `#` comments.
-Frame properties are `top`, `bottom` and `height`; `@page` supplies fixed viewport
-coordinates and dimensions. See [constraint authoring](CONSTRAINT-AUTHORING.md)
-for the full grammar and diagnostic contract.
-
-Collecting all syntactic mentions determines the exceptions to CSS: top/bottom
-mentions release their respective border edges, while height releases both.
-This applies on either side of an equation, including zero or cancelling terms.
-All horizontal edges and unmentioned vertical edges are anchored to their CSS
-coordinates. No separate height anchor is added. In the block above, main's
-top and notes' bottom remain fixed by CSS, and their shared boundary moves.
-Mark notes for content-height sizing to supply its default and selected heights.
-
-`template/dsl` owns syntax only. The parent package handles checked absolute-unit
-conversion, frame binding and compilation through `arithm/boxeq` and `polyn`.
-`LoadOptions.ConstraintLimits` configures independent block budgets. Their
-[measured counts and costs](CONSTRAINT-AUTHORING-MEASUREMENTS.md) are separate
-from pagination work limits; numerical defaults remain working hypotheses.
-
-All blocks are checked before Go callbacks. The sole equation contribution for
-each definition is snapshotted and completed through the same geometry path.
-`pgtmpl load`, `serve` and `find` accept these collections automatically; `serve`
-shows compiled defaults rather than selected content-height arrangements.
-
-### Go loader lifecycle
+### Loader lifecycle
 
 `LoadOptions.Constraints` accepts these interfaces, shared by `Load`,
 `LoadFSWithOptions` and `LoadFileWithOptions`:
@@ -232,13 +193,9 @@ Errors take precedence over returned values and stop subsequent callbacks.
 The loader must propagate every submission error, including fluent-chain
 `Err()` results: a failed equation submission is not transactional.
 
-A nil loader, a `nil, nil` session, or a `nil, nil` finished system abstains from
-contributing. Loading then uses an associated HTML declaration when present,
-otherwise fixed CSS geometry unless a content-height directive requires a system.
-A nonnil Go system conflicts with a declaration for the same template. Declarations
-are preflighted before callbacks; see [constraint authoring](CONSTRAINT-AUTHORING.md).
-Go systems receive no implicit CSS anchors. A nonnil system explicitly selects
-constraint resolution, including a system containing
+A nil loader, a `nil, nil` session, or a `nil, nil` finished system selects fixed
+CSS geometry unless a content-height directive requires a system. A nonnil
+system explicitly selects constraint resolution, including a system containing
 only box-alignment equations. There must be exactly one distinct box per frame,
 all owned by the supplied initialized solver. Missing, extra, aliased or foreign
 associations are errors.
@@ -585,8 +542,7 @@ rectangles and the frozen content's existing offsets, never catalog defaults.
 [runnable example](../examples/constraints/README.md) shows notes changing from
 54px to 29.30px while main grows from 124px to 148.70px, with its 2px notes border
 preserved. `pgtmpl` previews numeric defaults and cannot instantiate arbitrary
-application Go loaders; those collections use the programmatic API. Embedded
-declarations use the ordinary CLI loading path, including `--css` for load/serve.
+application Go loaders; those collections use the programmatic API.
 
 The private base is read-only. Each default or requirement operation owns a fresh
 solver clone and rebound boxes; failed submissions discard that clone rather than
@@ -607,7 +563,6 @@ valid. `Shipout` delivers only selected sequences and has no solver/session acce
 
 | Concern | Entry points and evidence |
 | --- | --- |
-| HTML equation authoring | [Parser](../template/dsl/README.md), [declaration compiler](../template/declaration_compile.go), [HTML fixtures](../template/testdata/constraint-authoring/README.md), [measurement report](CONSTRAINT-AUTHORING-MEASUREMENTS.md). |
 | Sizing and source input | [sizing.go](../template/sizing.go), [constraint_input.go](../template/constraint_input.go), and their focused tests. |
 | Loader ownership | [constraints.go](../template/constraints.go), [lifecycle tests](../template/constraints_test.go), [loading tests](../template/constraint_loading_test.go). |
 | Defaults and numeric publication | [constraint_geometry.go](../template/constraint_geometry.go), [compile.go](../template/compile.go), [numeric fixtures](../template/testdata/constraints/README.md). |
@@ -616,7 +571,6 @@ valid. `Shipout` delivers only selected sequences and has no solver/session acce
 | Independent arrangement references | [Main/notes](../frame_exploration_test.go), [main chains](../frame_chain_reference_test.go), [cross-channel ownership](../frame_channels_reference_test.go), and [fixture guide](../testdata/frame-constraints/README.md). |
 | Real typography and lifetime | [Selected-page proofs](../frame_constraints_realfont_test.go), [ceiling/continuation proofs](../frame_constraints_fit_proof_test.go), [paint checks](../paint/constraints_test.go). |
 | Search quality | [Constrained search comparisons](../frame_constraints_search_test.go) and [pinned observations](../testdata/frame-constraints/search-quality.json). |
-| Declarative equivalence and ownership | [Real-font/Go comparisons](../constraint_authoring_proof_test.go), [enumeration/search comparisons](../constraint_authoring_search_test.go), [loading isolation/lifetime](../template/declaration_proof_test.go). |
 
 The independent arrangement references enumerate scalar cuts and calculate
 geometry, source conservation, activation and rational loss without production
@@ -651,6 +605,5 @@ go test . -run '^ExampleNewPagination_constrainedFrames$' -v
 Broader content/receiver families, tighter exploration bounds or local pruning
 need their own coverage and lifetime evidence before admission. Floats into
 designated frames require separate material-matching and placement contracts.
-Equation-block overrides, richer expression syntax and CLI-selectable application
-Go loaders remain outside the public contract. None of these extensions is implied
-by numeric solver support.
+A standard source notation or CLI-selectable constraint loader is also outside
+the public contract. None of these extensions is implied by numeric solver support.

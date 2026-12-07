@@ -13,6 +13,9 @@ import (
 // Width and core geometry are CSS pixels. Atomics are border dimensions realized
 // for this layout invocation, separate from retained paragraph preparation.
 type InlineLayoutRequest struct {
+	Markers []layout.InlineMarker
+
+	FirstLine    layout.FirstLineMinimum
 	Group, Owner Box
 	Width        float32
 	Used         layout.UsedValuesView
@@ -31,6 +34,7 @@ type GroupLayouter interface {
 // LayoutResult owns completed CSS geometry and source identities, not a session.
 // Accessors return copies; Box identities remain qualified by their source tree.
 type LayoutResult struct {
+	markers  []PlacedMarker
 	root     Box
 	geometry map[Box]layout.LayoutGeometry
 	groups   []GroupInfo
@@ -61,6 +65,7 @@ func (r *LayoutResult) Groups() []GroupInfo {
 	out := slices.Clone(r.groups)
 	for i := range out {
 		out[i].Atomics = slices.Clone(out[i].Atomics)
+		out[i].Markers = slices.Clone(out[i].Markers)
 	}
 	return out
 }
@@ -103,20 +108,25 @@ func Layout(p *PreparedSnapshot, s *PreparationSession, root Box, width float32,
 		if err != nil {
 			return fail(err)
 		}
-		flow, err := layout.FlowLayout(root.node(), used, i, i, layout.LayoutContext{ContainingBlock: ctx.ContainingBlock}, layout.LayoutOptions{})
+		flow, err := layout.FlowLayout(root.node(), used, i, i, layout.LayoutContext{ContainingBlock: ctx.ContainingBlock}, layout.LayoutOptions{Markers: markerService{root}})
 		if err != nil {
 			return fail(err)
 		}
 		if len(i.started) != len(i.expected) {
 			return fail(ErrPreparationProtocol)
 		}
-		out = &LayoutResult{root: root, geometry: make(map[Box]layout.LayoutGeometry, len(flow.Geometry))}
+		markers, err := retainMarkers(root, flow.Markers)
+		if err != nil {
+			return fail(err)
+		}
+		out = &LayoutResult{markers: markers, root: root, geometry: make(map[Box]layout.LayoutGeometry, len(flow.Geometry))}
 		for id, g := range flow.Geometry {
 			out.geometry[Box{root.owner, root.tree, id}] = g
 		}
 		for _, g := range groups {
 			info := st.owned[st.index[Box{root.owner, root.tree, g.Group.BoxID}]].info
 			info.Atomics = slices.Clone(info.Atomics)
+			info.Markers = slices.Clone(info.Markers)
 			out.groups = append(out.groups, info)
 		}
 		return nil
@@ -150,7 +160,7 @@ func (i *layoutAdapter) LayoutInline(r layout.InlineRequest) (layout.InlineResul
 	var out layout.InlineResult
 	err := i.state.useGroup(g, owner, func(h GroupHandle) error {
 		var err error
-		out, err = i.backend.LayoutGroup(h, InlineLayoutRequest{g, owner, r.ContentWidth, r.Used, r.Atomics})
+		out, err = i.backend.LayoutGroup(h, InlineLayoutRequest{Markers: slices.Clone(r.Markers), Group: g, Owner: owner, Width: r.ContentWidth, Used: r.Used, Atomics: r.Atomics, FirstLine: r.FirstLine})
 		if err != nil {
 			return preparationFailure(StageLayout, i.state.owned[i.state.index[g]].info, err)
 		}

@@ -12,6 +12,9 @@ func TestPreparedEmptyRange(t *testing.T) {
 		empty      bool
 	}{
 		{"body", `<body></body>`, true},
+		{"inside marker", `<body><ul style="list-style-position:inside"><li></li></ul></body>`, false},
+		{"outside marker", `<body><ul><li></li></ul></body>`, false},
+		{"markerless item", `<body><ul style="list-style:none"><li></li></ul></body>`, true},
 		{"whitespace", "<body><p> \n </p><!-- ignored --></body>", true},
 		{"annotation", `<body><p><a href="#n" data-flow-anchor></a></p><aside id="n" style="flow-into:notes">note</aside></body>`, true},
 		{"text", `<body><p>X</p></body>`, false},

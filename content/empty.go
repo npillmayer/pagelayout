@@ -40,7 +40,7 @@ func (p *PreparedSnapshot) EmptyRange(root Box, from, to LogicalPosition) bool {
 		if !intersects(n.BoxID) {
 			return true
 		}
-		if n.Box == layout.BoxInlineBlock || n.Style == nil {
+		if n.Marker != nil || n.Box == layout.BoxInlineBlock || n.Style == nil {
 			return false
 		}
 		style := n.Style

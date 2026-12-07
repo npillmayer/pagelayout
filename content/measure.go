@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/npillmayer/css-box-layout/layout"
 )
@@ -13,6 +14,9 @@ import (
 // in this group's tree. Border widths already include padding/borders, exclude
 // margins and carry no final heights. Both views are borrowed only for this call.
 type InlineMeasureRequest struct {
+	Markers         []layout.InlineMarker
+	ConsumedMarkers []layout.BoxID
+
 	Group, Owner Box
 	Edges        layout.ResolvedEdgesView
 	Atomics      layout.IntrinsicAtomicsView
@@ -47,7 +51,7 @@ func MeasureIntrinsic(p *PreparedSnapshot, s *PreparationSession, root Box, ctx 
 		}
 		m := intrinsicAdapter{state: st, root: root, backend: backend}
 		var err error
-		result, err = layout.MeasureIntrinsic(root.node(), ctx, m)
+		result, err = layout.MeasureIntrinsic(root.node(), ctx, m, markerService{root})
 		if err != nil {
 			var detail *PreparationError
 			if errors.As(err, &detail) {
@@ -82,7 +86,7 @@ func (m intrinsicAdapter) MeasureInline(r layout.InlineMeasureRequest) (layout.I
 	var result layout.IntrinsicWidths
 	err := m.state.useGroup(g, owner, func(h GroupHandle) error {
 		var err error
-		result, err = m.backend.MeasureGroup(context.Background(), h, InlineMeasureRequest{Group: g, Owner: owner, Edges: r.Edges, Atomics: r.Atomics})
+		result, err = m.backend.MeasureGroup(context.Background(), h, InlineMeasureRequest{Markers: slices.Clone(r.Markers), ConsumedMarkers: slices.Clone(r.ConsumedMarkers), Group: g, Owner: owner, Edges: r.Edges, Atomics: r.Atomics})
 		if err != nil {
 			return preparationFailure(StageMeasurement, m.state.owned[m.state.index[g]].info, err)
 		}

@@ -33,6 +33,16 @@ func validateGroupInput(g GroupInput) error {
 			return bad("invalid parent atomic")
 		}
 	}
+	var expected []MarkerInfo
+	for _, v := range s.trees[g.Group.tree].groups {
+		if v.Group == g.Group {
+			expected = v.Markers
+			break
+		}
+	}
+	if !slices.Equal(g.Markers, expected) || len(g.Markers) > 1 {
+		return bad("invalid generated marker correspondence")
+	}
 	end := uint64(0)
 	for _, span := range g.Styles {
 		if span.Start != end || span.Start == span.End || !validByteRange(g.Text, span.Start, span.End) {

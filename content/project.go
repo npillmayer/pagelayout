@@ -183,7 +183,7 @@ func projectSource(s *styledSource) (*sourceProjection, error) {
 		} else {
 			descriptor.DataAtom = s.source.nodes[id].node.DataAtom
 			n.Display = r.display
-			constraints := r.constraints
+			constraints := cloneComputedStyle(r.constraints)
 			n.Style = &constraints
 		}
 		p.nodes[id] = n
@@ -213,7 +213,7 @@ func (a *projectionAdapter) fail(id sourceID, stage, code, key, message string, 
 	a.diagnostics = append(a.diagnostics, diagnostic{stage: stage, code: code, source: a.out.sources[id].ref, css: cssLocation{property: key, value: value}, message: message, cause: cause})
 }
 
-var supportedElements = strings.Fields(`html body div p address article section aside main header footer nav blockquote
+var supportedElements = strings.Fields(`html body div p address article section aside main header footer nav blockquote ul li
  h1 h2 h3 h4 h5 h6 hgroup figure figcaption pre
  a abbr b bdi cite code data del dfn em i ins kbd mark q s samp small span strong sub sup time u var`)
 
@@ -254,6 +254,9 @@ func (a *projectionAdapter) element(id sourceID) {
 	s := layout.DefaultComputedStyle()
 	s.FontSizePx = float32(float64(r.typography.FontSize) / float64(dimen.PX))
 	s.WhiteSpace = layout.WhiteSpaceNormal
+	if r.display.ListItem {
+		s.List = a.listStyle(id)
+	}
 	for _, key := range []string{"break-before", "position", "float", "visibility", "box-sizing", "writing-mode", "direction"} {
 		word, err := css.GetBoxKeyword(n, key)
 		if err != nil || !profileKeyword(key, word) {

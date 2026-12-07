@@ -108,6 +108,7 @@ func TestProfileRejectsUnsupportedSource(t *testing.T) {
 		{"content:'x'", "content", codeProfileProperty},
 		{"border-radius:0", "border-radius", codeProfileProperty},
 		{"font-size:12px", "font-size", codeProfileProperty}, {"unknown-extension:12px", "unknown-extension", codeProfileProperty},
+		{"--size:12px", "--size", codeProfileProperty},
 		{"width:10%", "width", codeProfileValue}, {"height:1em", "height", codeProfileValue},
 		{"width:min-content", "width", codeProfileValue}, {"width:calc(1px + 2px)", "width", codeProfileValue},
 		{"width:var(--size)", "width", codeProfileValue}, {"color:var(--ink)", "color", codeProfileValue},
@@ -302,7 +303,8 @@ func TestValidationPipelineRejectsEarlierFailures(t *testing.T) {
 	}{
 		{profileHTML("", "", `flow-from:two names`), stageCSS},
 		{profileHTML("", "", `flow-from:default`), stageCSS},
-		{profileHTML("", "", `--size:12px`), stageCSS},
+		// CSSOM accepts custom declarations; the template profile owns this rejection.
+		{profileHTML("", "", `--size:12px`), stageProfile},
 		{profileHTML("", "", `background:url(a)`), stageCSS},
 		{profileHTML(".unused[ {width:12px}", "", ""), stageCSS},
 		{profileHTML("@media print {.frame {width:12px}}", "", ""), stageCSS},

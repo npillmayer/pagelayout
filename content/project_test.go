@@ -240,7 +240,7 @@ func TestProjectionNestedAtomicsAndOwnerContext(t *testing.T) {
 
 func TestProjectionEffectiveProfileFailures(t *testing.T) {
 	for _, src := range []string{
-		`<table style="display:block"><tr><td>x</td></tr></table>`, `<ul style="display:block"><li style="display:block">x</li></ul>`,
+		`<table style="display:block"><tr><td>x</td></tr></table>`, `<ol style="display:block"><li style="display:block">x</li></ol>`,
 		`<form style="display:block">x</form>`, `<svg></svg>`, `<x-custom>x</x-custom>`, `<br>`, `<hr>`, `<pre>x</pre>`,
 		`<div hidden>x</div>`, `<body style="display:inline">x</body>`,
 		`<span style="padding:1em">x</span>`, `<span style="margin-left:auto">x</span>`, `<span style="border:1px solid">x</span>`,

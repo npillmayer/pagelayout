@@ -575,8 +575,8 @@ checked sibling parsers; CONT-03 implements the routing restrictions.
 | Concern | Adopted first slice | Later extension or decision |
 | --- | --- | --- |
 | Input root | Whole body; style full document | Arbitrary selected subtree and out-of-scope material policy |
-| Elements | Ordinary supported block/inline containers and text, including headings, article/section/aside | Replaced images, lists/markers, tables, forms and generated content require explicit handling, not silent generic DIV conversion |
-| Display | Block/inline with flow/flow-root; display:none suppression | Flex/grid/table/ruby/contents unsupported until projection contracts exist |
+| Elements | Ordinary supported block/inline containers and text, including headings, article/section/aside and outside geometric ul/li | Replaced images, ordered lists/inside markers, tables, forms and other generated content require explicit handling |
+| Display | Block/inline with flow/flow-root; static block-flow list items; display:none suppression | Inline/flow-root items and flex/grid/table/ruby/contents remain unsupported |
 | Flow roots | Non-nested block branches under block ancestry; repeated names concatenate branch references | Nested flows, inline extraction and extraction from inside atomics |
 | Residual | Explicit residual tree; no automatic `main` name | Default-channel assignment and collision/interleaving policy |
 | Position | Static in-flow material | Positioned content; template fixed frames are a separate domain |
@@ -629,7 +629,8 @@ expanded by `w3c-dom`, including their resets. CSS-wide `initial`, `inherit` and
 
 | Properties | Accepted authored/effective values |
 | --- | --- |
-| `display` | `none`, or block/inline outer display with flow/flow-root inner display, including `inline-block`; no list-item flag. Body must be block flow/flow-root unless suppressed. |
+| `display` | `none`, or block/inline outer display with flow/flow-root inner display, including `inline-block`; list-item is admitted only with static block flow and the supported list profile. Body must be block flow/flow-root unless suppressed. |
+| `list-style`, `list-style-type/position/image` | Shared shorthand expansion; authored none/disc/circle/square, inside/outside, image:none. Active items support outside disc/circle/square and none in either position; visible inside markers produce located `profile.list-marker` failures. |
 | `position`, `float`, `visibility`, `box-sizing`, `writing-mode` | `static`, `none`, `visible`, `content-box`, `horizontal-tb`, respectively. |
 | `flow-into`, `flow-from` | Checked decoded names or none for `flow-into`; only none for `flow-from`. Named-root eligibility is checked in CONT-03. |
 | `width` | Auto, absolute lengths, percentages, em/rem. |
@@ -656,14 +657,33 @@ Active supported HTML elements are `html`, `body`, `div`, `p`, `address`,
 `article`, `section`, `aside`, `main`, `header`, `footer`, `nav`, `blockquote`,
 `h1`–`h6`, `hgroup`, `figure`, `figcaption`, `pre`, `a`, `abbr`, `b`, `bdi`,
 `cite`, `code`, `data`, `del`, `dfn`, `em`, `i`, `ins`, `kbd`, `mark`, `q`,
-`s`, `samp`, `small`, `span`, `strong`, `sub`, `sup`, `time`, `u` and `var`.
+`s`, `samp`, `small`, `span`, `strong`, `sub`, `sup`, `time`, `u`, `var`, `ul` and `li`.
 This list grants container/text participation, not automatic browser decorations,
 generated quotes or superscript sizing. Active unknown/custom/foreign elements,
-replaced content, lists, tables, forms, `br` and `hr` require later explicit
+replaced content, ordered lists, tables, forms, `br` and `hr` require later explicit
 contracts. `pre` needs author `white-space:normal` to override its HTML hint.
 The [whitespace implementation plan](WHITESPACE.md) describes the proposed
 extension; it does not change this supported profile.
 An active `hidden` attribute requires explicit `display:none` in this slice.
+
+List participation is selected by resolved display, not tag name. Containers
+carry inherited declarations but no typed item style; actual item principal
+boxes carry `ComputedStyle.List` for outside disc/circle/square or none in either
+position. Anonymous wrappers do not inherit item semantics. The DOM resolves
+local HTML defaults and author overrides before partitioning. Neither routing
+nor normalization recomputes them. Inspection copies the list-style pointer.
+Ordinary margins/padding supply list spacing. Empty markerless items retain
+ordinary block/margin-collapse behavior.
+
+Visible outside occurrences retain source-item size/color and geometric drawing
+values in `MarkerInfo`, qualified by item box and marker ID. A pure per-tree
+metric service binds to layout, intrinsic and structural fitting calls. Outside
+markers add no inline advance or intrinsic width. The paragraph backend honors
+`FirstLineMinimum`, including an empty target, and returns its real line anchor.
+Core retains placement/consumption authority; successful results copy only
+selected marker facts, including atomic interiors. No fake source bytes, marker
+fonts, or renderer dependency enter content. See the [content guide](../content/README.md)
+and [PR 2 contract](../../tytui/doc/LIST-STYLE.md#second-pr-outside-geometric-markers).
 
 Display suppression skips effective box/element/text-style checks for the whole
 subtree, retaining its provenance. It does not bypass authored CSS auditing or

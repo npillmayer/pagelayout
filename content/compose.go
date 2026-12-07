@@ -116,6 +116,21 @@ func ComposeFragments(width, height float32, parts []*FitFragment) (FrameComposi
 				return fail()
 			}
 		}
+		for _, m := range q.markers {
+			r := m.Geometry.Rect
+			for parent := m.Geometry.RelativeTo; parent != 0; {
+				pg, ok := q.geometry[Box{p.root.owner, p.root.tree, parent}]
+				if !ok {
+					return fail()
+				}
+				r.X += pg.Content.X
+				r.Y += pg.Content.Y
+				parent = pg.RelativeTo
+			}
+			if !check(r) {
+				return fail()
+			}
+		}
 		for j := range q.containers {
 			q.containers[j].Geometry = q.geometry[q.containers[j].Box]
 		}

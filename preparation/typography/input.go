@@ -18,6 +18,7 @@ import (
 )
 
 type mappedInput struct {
+	leading    *paragraph.LeadingBox
 	owner      typestyle.Style
 	styles     []typestyle.Span
 	anchors    []contracts.AtomicAnchor
@@ -64,6 +65,10 @@ func (b *Backend) mapInput(g content.GroupInput) (mappedInput, error) {
 		return m, groupError(g, content.StagePreflight, fmt.Errorf("%w: invalid group input", contracts.ErrIllegalArguments))
 	}
 	var err error
+	m.leading, err = leadingMarker(g)
+	if err != nil {
+		return m, groupError(g, content.StagePreflight, err)
+	}
 	m.owner, err = mapStyle(g.TextStyle)
 	if err != nil {
 		return m, groupError(g, content.StagePreflight, err)

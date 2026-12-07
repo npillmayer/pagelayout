@@ -51,14 +51,19 @@ func (groupMeasurer) MeasureGroup(ctx context.Context, handle content.GroupHandl
 		return fail(err)
 	}
 	var checkpoint *paragraph.TrialCheckpoint
+	var consumed []layout.BoxID
 	if r.Checkpoint != nil {
 		cp, ok := r.Checkpoint.(*fitCheckpoint)
 		if !ok || cp == nil || cp.group != r.Group || cp.position != r.From || cp.checkpoint == nil {
 			return fail(content.ErrPreparationProtocol)
 		}
 		checkpoint = cp.checkpoint
+		consumed = cp.markers
 	} else if r.From != (layout.ParagraphPosition{}) || len(r.ConsumedAtomics) != 0 {
 		return fail(content.ErrPreparationProtocol)
+	}
+	if err := validateMarkers(h.input, r.Markers, r.ConsumedMarkers, consumed); err != nil {
+		return fail(err)
 	}
 	w, err := h.paragraph.MeasureIntrinsic(paragraph.MeasureRequest{Atomics: atoms, Prefix: checkpoint})
 	if err != nil {

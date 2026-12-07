@@ -103,6 +103,7 @@ func partitionSource(p *sourceProjection) (*partitionProjection, error) {
 	for i := range result.sources {
 		result.sources[i].attributes = slices.Clone(p.sources[i].attributes)
 		result.sources[i].children = slices.Clone(p.sources[i].children)
+		result.sources[i].constraints = cloneComputedStyle(p.sources[i].constraints)
 	}
 	// Copy only edges within a destination. Explicit typed styles preserve source
 	// context even when a branch root no longer has its original layout parent.
@@ -135,7 +136,7 @@ func partitionSource(p *sourceProjection) (*partitionProjection, error) {
 			c.HTML = &h
 		}
 		if n.Style != nil {
-			v := *n.Style
+			v := cloneComputedStyle(*n.Style)
 			c.Style = &v
 		}
 		if n.Text != nil {

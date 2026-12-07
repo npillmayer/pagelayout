@@ -152,3 +152,19 @@ ordinary paragraph has no atomic children, so the paragraph callback only report
 the selected origin. For paragraphs with atomics, provide the established anchor
 playback or use the typography bridge. There is no system/network font discovery.
 Run `go test ./paint` for the full package checks.
+
+## Retained geometric markers
+
+`Decorations.Marker` receives a copied `content.PlacedMarker` and its page-local
+metric rectangle. It is required only when the selected page contains markers;
+a missing handler fails before any painting callback. Markers are visited once
+in structural order during the contents phase, after ordinary block decorations.
+Outside markers precede their item's contents. Inside markers precede their
+selected paragraph's glyph/atomic playback, keyed by MarkerInfo.Group; a detached
+paragraph scope does not need its source item container. Generated leaves do
+not create a second visit. Atomic interiors enter at their existing
+paragraph anchor. The walker resolves retained `RelativeTo` origins and the frame
+origin once; the drawing adapter offsets the retained local ink within that
+rectangle. It must not infer consumption from source lists or recompute sizing.
+No live preparation, font metric or shaper service is needed. The docrender
+pagelayout adapters provide this callback for neutral capture and PDF output.

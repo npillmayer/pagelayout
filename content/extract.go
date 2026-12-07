@@ -120,6 +120,7 @@ func (s *snapshot) extractGroup(tree TreeID, index int) (*GroupInput, error) {
 	}
 	info := s.trees[tree].groups[index]
 	info.Atomics = slices.Clone(info.Atomics)
+	info.Markers = slices.Clone(info.Markers)
 	g := &GroupInput{GroupInfo: info}
 	fail := func(source SourceRef, ref *boxtext.TextRange, err error) error {
 		e := &extractionError{Group: info.Group, Owner: info.Owner, Source: source, Err: err}
@@ -137,6 +138,13 @@ func (s *snapshot) extractGroup(tree TreeID, index int) (*GroupInput, error) {
 	var scopes []extractionScope
 	var walk func(*layout.LayoutNode) error
 	walk = func(n *layout.LayoutNode) error {
+		if n != nil && n.Box == layout.BoxMarker {
+			m, ok := s.trees[tree].markers[n.BoxID]
+			if !ok || m.Group != info.Group || n.Marker == nil || m.ID != n.Marker.ID || n.NodeID != 0 || n.Style != nil || len(n.Children) != 0 || raw.Len() != 0 {
+				return fail(info.Source, nil, fmt.Errorf("invalid leading marker correspondence"))
+			}
+			return nil
+		}
 		if n == nil || n.NodeID == 0 || uint64(n.NodeID) >= uint64(len(s.sources)) || s.trees[tree].nodes[n.BoxID] != n {
 			return fail(info.Source, nil, fmt.Errorf("invalid normalized inline source"))
 		}

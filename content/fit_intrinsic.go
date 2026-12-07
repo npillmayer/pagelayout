@@ -3,6 +3,7 @@ package content
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/npillmayer/css-box-layout/layout"
 )
@@ -70,7 +71,7 @@ func (m scopeMeasurer) MeasureInline(r layout.InlineMeasureRequest) (layout.Intr
 	var out layout.IntrinsicWidths
 	err := m.state.useGroup(g, owner, func(h GroupHandle) error {
 		var err error
-		out, err = m.backend.MeasureGroup(m.ctx, h, InlineMeasureRequest{Group: g, Owner: owner, Edges: r.Edges, Atomics: r.Atomics, From: r.From, Checkpoint: r.Checkpoint, ConsumedAtomics: r.ConsumedAtomics})
+		out, err = m.backend.MeasureGroup(m.ctx, h, InlineMeasureRequest{Markers: slices.Clone(r.Markers), ConsumedMarkers: slices.Clone(r.ConsumedMarkers), Group: g, Owner: owner, Edges: r.Edges, Atomics: r.Atomics, From: r.From, Checkpoint: r.Checkpoint, ConsumedAtomics: r.ConsumedAtomics})
 		if err != nil {
 			return preparationFailure(StageMeasurement, info, err)
 		}

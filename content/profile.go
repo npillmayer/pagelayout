@@ -16,6 +16,7 @@ import (
 // Check every declaration, including losing/nonmatching and suppressed sources.
 var profileProperties = strings.Fields(`
 display position float visibility box-sizing writing-mode direction flow-into flow-from break-before
+list-style list-style-type list-style-position list-style-image
 width height min-width min-height max-width max-height top right bottom left
 margin padding margin-top margin-right margin-bottom margin-left
 padding-top padding-right padding-bottom padding-left
@@ -111,6 +112,28 @@ func checkProfileValue(key string, value style.Property) error {
 		return err
 	}
 	switch key {
+	case "list-style-type", "list-style-position", "list-style-image":
+		// The DOM owns tokenization, escapes and keyword normalization. This
+		// check only narrows its grammar to the content adapter's vocabulary.
+		v, err := style.NormalizeDeclaration(key, value)
+		if err != nil {
+			return err
+		}
+		switch key {
+		case "list-style-type":
+			if v == "none" || v == "disc" || v == "circle" || v == "square" {
+				return nil
+			}
+		case "list-style-position":
+			if v == "inside" || v == "outside" {
+				return nil
+			}
+		case "list-style-image":
+			if v == "none" {
+				return nil
+			}
+		}
+		return bad()
 	case "break-before", "position", "float", "visibility", "box-sizing", "writing-mode", "direction":
 		word, err := style.ParseBoxKeyword(key, string(value))
 		if err != nil {
@@ -194,10 +217,10 @@ func projectDisplay(v display.Value) (layout.Display, error) {
 	bad := func() (layout.Display, error) {
 		return layout.Display{}, fmt.Errorf("unsupported content display: %s", v.CSS())
 	}
-	if v.Kind() != display.Box || v.IsListItem() {
+	if v.Kind() != display.Box || v.IsListItem() && (v.Outer() != display.Block || v.Inner() != display.Flow) {
 		return bad()
 	}
-	d := layout.Display{Kind: layout.DisplayBox}
+	d := layout.Display{Kind: layout.DisplayBox, ListItem: v.IsListItem()}
 	switch v.Outer() {
 	case display.Block:
 		d.Outer = layout.OuterBlock

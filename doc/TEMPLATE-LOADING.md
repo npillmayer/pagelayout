@@ -80,6 +80,16 @@ radii, custom properties and image/effect longhands are rejected, even when set
 to a harmless reset. Transforms, clipping, images and generated content are not
 supported.
 
+CSS inspection and template-profile validation have separate responsibilities.
+Current w3c-dom accepts syntactically valid custom declarations such as
+`--size:12px`; the template loader rejects them at stage `profile`, with code
+`profile.property`, rather than treating them as CSS syntax failures. This audit
+includes inline styles, losing declarations and nonmatching rules, retaining
+source locations and causes and publishing no validated collection on failure.
+Malformed selectors, unsupported at-rules and invalid named-flow values still
+fail at stage `css`. The stage regression and custom-property cases in
+[`template/profile_test.go`](../template/profile_test.go) cover this boundary.
+
 Absolute units are px, pt, in, cm, mm, pc and Q. Sizes/insets and minima may be auto;
 margins must be zero. CSS-wide initial, inherit and unset are supported. Rollback,
 math and variable functions are rejected, including in losing/nonmatching rules.

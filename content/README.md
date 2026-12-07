@@ -167,6 +167,43 @@ line-height. Hyphenation metadata is preserved as authored. Floats, image/table
 content, constrained heights and unsupported resource requirements produce errors.
 Scripts do not execute and no resources are fetched.
 
+Unordered lists support static block-flow items with `disc`, `circle`
+and `square` markers in either position, or `none`. Indentation is authored
+padding; layout does not invent a gutter:
+
+```html
+<style>ul { padding-left:24px } li { margin-bottom:4px }</style>
+<ul><li>First item</li><li>Second item<ul><li>Nested item</li></ul></li></ul>
+```
+
+`<ul>` is an ordinary block; `<li>` defaults to list-item display. The item role
+follows resolved display, including `display:list-item` on supported ordinary
+elements and `display:block` on a `<li>`. Typed `BoxInfo.Constraints.List` is present
+only on item principal boxes and is copied on inspection. Markerless items keep
+ordinary block geometry, intrinsic sizing, margins and empty-line behavior.
+
+w3c-dom resolves shorthand/longhands, inheritance, overrides and nested HTML
+defaults before routing. Ordered lists, custom counters/strings, marker
+images, inline/flow-root items and RTL outer layout remain unsupported.
+
+Visible markers are geometric material, not text or a font glyph. The source
+item's resolved size `F` and color produce diameter `0.35F`, gap `0.5F`, metric
+height/baseline `0.5F`, and ink centered `0.25F` above the baseline. Circle stroke
+is `0.06F`, inset to keep the same outer diameter. `MarkerInfo` contains copied
+CSS-pixel drawing values; its qualified `Item` plus `ID` identifies the occurrence.
+An outside marker ID is not a `Box`. A pure per-tree service supplies metrics to
+CSS core, which owns target selection, placement, fitting and consumption.
+
+`InlineLayoutRequest.FirstLine` / `GroupFitRequest.FirstLine` carry the core's
+minimum to paragraph backends. Return the actual `FirstLineAnchor` and disable
+margin collapse for active requests. `LayoutResult.Markers()` and
+`FitFragment.Markers()` copy only successfully selected placements, including
+atomic interiors. Continuations never recreate consumed markers; `EmptyRange`
+cannot skip a pending marker. No generated source bytes or paint enter text.
+The retained records are sufficient for painting after preparation closes.
+See [marker regressions](marker_test.go) and the
+[typography adapter](../preparation/typography/README.md).
+
 Losing and nonmatching active CSS declarations are checked too. `display:none`
 removes material but does not exempt its declarations from validation. Inert
 `template` contents and metadata retain source records without becoming active
@@ -499,3 +536,22 @@ Consumed byte offsets alone do not establish visible placement. The supplied
 Use `errors.As` with `*PreparationError` for stage, group/owner and source/range
 details. `errors.Is` also reaches original causes and lifecycle sentinels such as
 `ErrInvalidPreparation`, `ErrClosedSession` and `ErrSessionBusy`.
+
+### Inside occurrences
+
+`GroupInfo.Markers` copies the immediate inside occurrence, retaining source-item
+size/color and its paragraph `Group`. Principal metadata and the nil-style,
+zero-NodeID `BoxMarker` leaf register once. Extraction appends no characters,
+styles, paint spans or atomic placeholders; normal whitespace and all byte maps
+are unchanged. Block-first items keep core's preceding marker-only anonymous
+paragraph. Markers have no independent selectable source boundary.
+
+Layout/measurement/fitting requests forward pending `Markers`; suffix requests
+also forward `ConsumedMarkers`. Backends must validate the exact checkpoint and
+source-order prefix, not infer consumption from text offsets. At 20px font size,
+advance is 17px. Empty items retain an owner-strut line; subsequent text lines use
+the full width. Actual inline placements and selected drawing records publish
+atomically. Detached paragraph scopes retain their inside marker even when the
+source item container is not selected. Outside placement and `none` are unchanged.
+See [source regressions](inside_marker_test.go) and the bridge's
+[numeric and continuation controls](../preparation/typography/inside_numeric_test.go).

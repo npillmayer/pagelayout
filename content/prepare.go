@@ -90,6 +90,7 @@ func (p *PreparedSnapshot) Groups() []GroupInfo {
 	for i, g := range p.data.inputs {
 		groups[i] = g.GroupInfo
 		groups[i].Atomics = slices.Clone(g.Atomics)
+		groups[i].Markers = slices.Clone(g.Markers)
 	}
 	return groups
 }
@@ -340,6 +341,7 @@ func releaseGroups(owned []ownedGroup) error {
 func cloneGroupInput(g GroupInput) GroupInput {
 	g.Events = slices.Clone(g.Events)
 	g.Atomics = slices.Clone(g.Atomics)
+	g.Markers = slices.Clone(g.Markers)
 	g.Styles = slices.Clone(g.Styles)
 	g.Paint = slices.Clone(g.Paint)
 	g.Hyphens = slices.Clone(g.Hyphens)

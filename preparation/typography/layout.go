@@ -123,6 +123,9 @@ func (i *layoutInvocation) LayoutGroup(handle content.GroupHandle, r content.Inl
 	if _, ok := i.groups[r.Group]; ok {
 		return fail(content.ErrPreparationProtocol)
 	}
+	if err := validateMarkers(h.input, r.Markers, nil, nil); err != nil {
+		return fail(err)
+	}
 	width, err := cssToDU(r.Width, false)
 	if err != nil {
 		return fail(err)
@@ -131,7 +134,11 @@ func (i *layoutInvocation) LayoutGroup(handle content.GroupHandle, r content.Inl
 	if err != nil {
 		return fail(err)
 	}
-	trial, err := h.paragraph.Trial(paragraph.TrialRequest{Layout: paragraph.LayoutRequest{
+	minimum, err := firstLineMinimum(r.FirstLine)
+	if err != nil {
+		return fail(err)
+	}
+	trial, err := h.paragraph.Trial(paragraph.TrialRequest{Layout: paragraph.LayoutRequest{FirstLine: minimum,
 		Params: paragraph.Params{
 			Constraints: paragraph.Constraints{Width: width}, Breaker: i.breaker,
 			Assembly: paragraph.Options{Policy: paragraph.CSSLineHeight}, LineLayout: &h.lineLayout,
@@ -146,6 +153,15 @@ func (i *layoutInvocation) LayoutGroup(handle content.GroupHandle, r content.Inl
 		return fail(err)
 	}
 	summary, err := inlineSummary(h.input, result)
+	if err == nil && r.FirstLine.Active {
+		lines := result.VList.Lines()
+		if len(lines) == 0 {
+			return fail(content.ErrPreparationProtocol)
+		}
+		l := lines[0]
+		summary.FirstLine, err = firstLineAnchor(r.FirstLine, l.Top, l.Baseline, l.Top+l.Height)
+		summary.AllowsMarginCollapse = false
+	}
 	if err != nil {
 		return fail(err)
 	}
@@ -231,6 +247,22 @@ func inlineSummary(g content.GroupInput, r *paragraph.Result) (layout.InlineResu
 	if len(pending) != 0 {
 		return layout.InlineResult{}, invalidMeasurement("missing atomic placement")
 	}
+	out.Markers, err = markerPlacements(g, r.VList.GeneratedPlacements(), nil)
+	if err != nil {
+		return layout.InlineResult{}, err
+	}
+	if len(out.Markers) != len(g.Markers) {
+		return layout.InlineResult{}, content.ErrPreparationProtocol
+	}
+	containMarkers(g, out.Markers, &out.Extent)
 	out.AllowsMarginCollapse = len(r.VList.Lines()) == 0 && out.Extent.H == 0 && len(g.Occurrences) == 0
 	return out, nil
+}
+
+// Markers returns retained inside/outside placements and drawings.
+func (r *Result) Markers() []content.PlacedMarker {
+	if r == nil {
+		return nil
+	}
+	return r.css.Markers()
 }

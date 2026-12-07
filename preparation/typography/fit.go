@@ -195,6 +195,7 @@ type fitCheckpoint struct {
 	position   layout.ParagraphPosition
 	checkpoint *paragraph.TrialCheckpoint
 	events     []eventKey
+	markers    []layout.BoxID
 }
 
 // All fields are private immutable snapshots; no checkpoint chain is retained.
@@ -256,16 +257,24 @@ func (i fitInvocation) FitGroup(ctx context.Context, handle content.GroupHandle,
 	}
 	var checkpoint *paragraph.TrialCheckpoint
 	var seen []eventKey
+	var consumed []layout.BoxID
 	if r.Checkpoint != nil {
 		cp, ok := r.Checkpoint.(*fitCheckpoint)
 		if !ok || cp == nil || cp.group != r.Group || cp.position != r.From || cp.checkpoint == nil {
 			return fail(content.ErrPreparationProtocol)
 		}
-		checkpoint, seen = cp.checkpoint, cp.events
+		checkpoint, seen, consumed = cp.checkpoint, cp.events, cp.markers
 	} else if r.From != (layout.ParagraphPosition{}) {
 		return fail(content.ErrPreparationProtocol)
 	}
-	trial, err := h.paragraph.Trial(paragraph.TrialRequest{Prefix: checkpoint, Layout: paragraph.LayoutRequest{
+	if err := validateMarkers(h.input, r.Markers, r.ConsumedMarkers, consumed); err != nil {
+		return fail(err)
+	}
+	minimum, err := firstLineMinimum(r.FirstLine)
+	if err != nil {
+		return fail(err)
+	}
+	trial, err := h.paragraph.Trial(paragraph.TrialRequest{Prefix: checkpoint, Layout: paragraph.LayoutRequest{FirstLine: minimum,
 		Params:     paragraph.Params{Constraints: paragraph.Constraints{Width: width}, Breaker: i.breaker, Assembly: paragraph.Options{Policy: paragraph.CSSLineHeight}, LineLayout: &h.lineLayout},
 		Horizontal: &paragraph.HorizontalLayout{}, Atomics: atoms,
 	}})
@@ -322,14 +331,34 @@ func (i fitInvocation) FitGroup(ctx context.Context, handle content.GroupHandle,
 		if err != nil {
 			return fail(err)
 		}
+		markers, err := markerPlacements(h.input, selected.Fragment().GeneratedPlacements(), consumed)
+		if err != nil {
+			return fail(err)
+		}
 		coverage, err := mapFragmentSources(h.input, selected.Coverage())
 		if err != nil {
 			return fail(err)
 		}
 		events := mapFragmentEvents(h.input, info, selected.Coverage(), seen)
 		end := paragraphPoint(info.To)
-		a := layout.ParagraphAlternative{End: end, Complete: info.Status == paragraph.FitComplete, Extent: layout.InlineExtent{W: w, H: ht}, Atomics: placements,
+		a := layout.ParagraphAlternative{End: end, Complete: info.Status == paragraph.FitComplete, Extent: layout.InlineExtent{W: w, H: ht}, Atomics: placements, Markers: markers,
 			Output: &fitOutput{copyInput(h.input), info, selected.Fragment(), coverage, events}, AllowsMarginCollapse: len(selected.Fragment().Lines()) == 0 && ht == 0 && len(placements) == 0}
+		containMarkers(h.input, a.Markers, &a.Extent)
+		if a.Complete && len(consumed)+len(markers) != len(h.input.Markers) {
+			return fail(content.ErrPreparationProtocol)
+		}
+		if r.FirstLine.Active {
+			lines := selected.Fragment().Lines()
+			if len(lines) == 0 {
+				return fail(content.ErrPreparationProtocol)
+			}
+			l := lines[0]
+			a.FirstLine, err = firstLineAnchor(r.FirstLine, l.Top, l.Baseline, l.Top+l.Height)
+			if err != nil {
+				return fail(err)
+			}
+			a.AllowsMarginCollapse = false
+		}
 		if !a.Complete {
 			accepted := slices.Clone(seen)
 			for _, e := range events {
@@ -338,7 +367,11 @@ func (i fitInvocation) FitGroup(ctx context.Context, handle content.GroupHandle,
 					accepted = append(accepted, key)
 				}
 			}
-			a.Checkpoint = &fitCheckpoint{r.Group, end, selected.Checkpoint(), accepted}
+			ids := slices.Clone(consumed)
+			for _, m := range markers {
+				ids = append(ids, m.Marker)
+			}
+			a.Checkpoint = &fitCheckpoint{group: r.Group, position: end, checkpoint: selected.Checkpoint(), events: accepted, markers: ids}
 		}
 		if !yield(a) {
 			return layout.FitStopped, nil
