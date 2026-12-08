@@ -263,6 +263,9 @@ are separate groups.
 Keep each `PreparedSnapshot` with its matching `PreparationSession`.
 `content.MeasureIntrinsic(prepared, session, root, context, measurer)` returns
 border-box width bounds in CSS pixels, excluding the root's own margins.
+Custom measurers must preserve conservative atomic bounds across unit conversions
+and include each atomic's signed margins once. Width measurement alone does not
+certify physical enclosure or height in a finite frame.
 `content.Layout(prepared, session, root, width, layouter)` returns copied geometry
 for a complete subtree. Pass a fresh per-invocation callback object to each
 operation. The typography backend provides convenience functions that also

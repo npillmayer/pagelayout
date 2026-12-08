@@ -159,6 +159,10 @@ after fractional edges were added. Signed margins keep checked nearest primitive
 conversion and are added once. Realized atomic sizes and coordinates also retain
 their existing physical conversion. CSS core owns edge aggregation and auto-width
 reconstruction; no marker-specific padding adjustment belongs in this adapter.
+Returned paragraph bounds round outward to CSS float32 as well. Repeated
+aggregation can conservatively widen a bound; it is not an exact frozen advance.
+Use `Fit` to check physical enclosure and height: signed margins, outside markers
+or overflowing descendants of an explicitly sized box can still prevent a fit.
 
 Use `layout.ResolveContext{ContainingBlock: layout.Rect{W: 600}}` when root
 percentage lengths need a containing width. This context resolves constraints;

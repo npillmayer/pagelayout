@@ -17,6 +17,10 @@ import (
 // pixels, excluding its own margins. It borrows the exact preparation/session
 // pair created with this bridge. ctx supplies a definite root percentage basis
 // and fallback font size; it does not constrain paragraph line widths.
+// Atomic border bounds round outward to DU and returned paragraph bounds round
+// outward to CSS float32. Signed physical margins use nearest conversion and are
+// added once. These conservative bounds are not exact frozen sizes or a substitute
+// for Fit's physical enclosure and height checks.
 //
 // CSS core aggregates nested bounds; only retained paragraphs are measured.
 // Calls are serialized with session/shared-service use. No request, geometry or
@@ -155,6 +159,8 @@ func invalidMeasurement(message string) error {
 	return fmt.Errorf("%w: %s", contracts.ErrIllegalArguments, message)
 }
 
+// cssToDU converts physical primitives to nearest DU, with checked signedness
+// and finite range. Intrinsic bounds and receiver limits need directed rounding.
 func cssToDU(px float32, signed bool) (dimen.DU, error) {
 	v := float64(px)
 	if math.IsNaN(v) || math.IsInf(v, 0) || !signed && v < 0 {

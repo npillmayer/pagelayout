@@ -21,6 +21,11 @@
 // Consumed atomic interiors remain frozen; suffix interiors can change at a new width.
 // [FittingAdapter] supplies the same fitting protocol to pagelayout.NewPagination.
 //
+// Intrinsic atomic bounds round outward to DU; published paragraph width bounds
+// round outward to CSS float32. Physical primitives, including signed margins,
+// use nearest DU conversion, while receiver limits round inward. Conservative
+// bounds are not exact frozen sizes or a finite-frame fit certificate.
+//
 // [InspectFragment] recovers typed paragraphs, source coverage and owning-event
 // associations from frozen page fragments without execution. Geometry uses CSS
 // pixels, while frozen paragraph coordinates use local big points. Apply the

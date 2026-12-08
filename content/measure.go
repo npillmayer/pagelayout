@@ -12,7 +12,8 @@ import (
 // InlineMeasureRequest qualifies a core measurement request without exposing
 // mutable tree nodes. Edges and Atomics return value copies keyed by BoxInfo.ID
 // in this group's tree. Border widths already include padding/borders, exclude
-// margins and carry no final heights. Both views are borrowed only for this call.
+// margins and carry no final heights. These are conservative bounds rather than
+// realized sizes. Both views are borrowed only for this call.
 type InlineMeasureRequest struct {
 	Markers         []layout.InlineMarker
 	ConsumedMarkers []layout.BoxID
@@ -29,8 +30,10 @@ type InlineMeasureRequest struct {
 
 // GroupMeasurer executes one already prepared group. It must consume the request
 // synchronously without retaining its views or handle, and return content widths
-// in CSS pixels. It must not release the handle, reenter the session, perform
-// final layout or silently prepare missing material. Honor context cancellation
+// in CSS pixels. Preserve incoming atomic bounds across internal unit conversions
+// and include each atomic's signed margins once. It must not release the handle,
+// reenter the session, perform final layout or silently prepare missing material.
+// Honor context cancellation
 // and exact suffix evidence; no default backend is supplied.
 type GroupMeasurer interface {
 	MeasureGroup(context.Context, GroupHandle, InlineMeasureRequest) (layout.IntrinsicWidths, error)
