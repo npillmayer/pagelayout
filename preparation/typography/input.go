@@ -13,6 +13,7 @@ import (
 	typestyle "github.com/npillmayer/typography/style"
 	"github.com/npillmayer/uax/bidi"
 	"github.com/npillmayer/w3c-dom/style/textstyle"
+	unicodebidi "golang.org/x/text/unicode/bidi"
 )
 
 type mappedInput struct {
@@ -138,6 +139,7 @@ func mapIsolates(g content.GroupInput) (bidi.OutOfLineBidiMarkup, error) {
 		return 1
 	})
 	boundaries := make(map[uint64]int)
+	authored := make(map[uint64]int)
 	var stack []uint64
 	for _, s := range ordered {
 		fail := func(err error) (bidi.OutOfLineBidiMarkup, error) {
@@ -163,11 +165,39 @@ func mapIsolates(g content.GroupInput) (bidi.OutOfLineBidiMarkup, error) {
 		if dir == bidi.RightToLeft {
 			open = bidi.MarkupRLI
 		}
-		if boundaries[s.Start]&^bidi.MarkupPDI != 0 || boundaries[s.End]&bidi.MarkupPDI != 0 {
+		if authored[s.Start]&^bidi.MarkupPDI != 0 || authored[s.End]&bidi.MarkupPDI != 0 {
 			return fail(unsupported("coincident nested bidi boundaries"))
 		}
-		boundaries[s.Start] |= open
-		boundaries[s.End] |= bidi.MarkupPDI
+		authored[s.Start] |= open
+		authored[s.End] |= bidi.MarkupPDI
+		// External isolates follow their source span across bidi scopes. End
+		// before each class-B separator and reopen after it, without inserting
+		// bytes. Separator-only pieces need no directional text markup.
+		add := func(start, end uint64) error {
+			if start == end {
+				return nil
+			}
+			if boundaries[start]&^bidi.MarkupPDI != 0 || boundaries[end]&bidi.MarkupPDI != 0 {
+				return unsupported("coincident nested bidi boundaries")
+			}
+			boundaries[start] |= open
+			boundaries[end] |= bidi.MarkupPDI
+			return nil
+		}
+		start := s.Start
+		for off, r := range g.Text[s.Start:s.End] {
+			props, _ := unicodebidi.LookupRune(r)
+			if props.Class() == unicodebidi.B {
+				at := s.Start + uint64(off)
+				if err := add(start, at); err != nil {
+					return fail(err)
+				}
+				start = at + uint64(utf8.RuneLen(r))
+			}
+		}
+		if err := add(start, s.End); err != nil {
+			return fail(err)
+		}
 	}
 	return func(pos uint64) int { return boundaries[pos] }, nil
 }

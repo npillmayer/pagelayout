@@ -139,7 +139,11 @@ Policy and service validation covers the whole document before preparation
 resolves fonts or shapes text. Empty and object-only groups use their owner's policy; processed
 text spans supply policy for other groups. Normal whitespace and normal
 line-height are required. Bidi isolates are supported except for coincident
-nested openings or closings at the same processed-text offset.
+nested openings or closings at the same processed-text offset. The adapter closes
+and reopens external isolates at Unicode bidi-class-B boundaries without inserting
+source characters. Continuation that creates coincident nested events is rejected
+in preflight as well. This does not admit preserved LF through the normal-only
+loader. Markup is evaluated during paragraph construction and is not retained.
 
 The document, its registers and its `content.Box` handles remain unchanged by
 preparation. All groups are prepared, including residual content, empty groups

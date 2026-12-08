@@ -7,7 +7,7 @@ require (
 	github.com/npillmayer/css-box-layout v0.0.0
 	github.com/npillmayer/khipu v0.0.0
 	github.com/npillmayer/typography v0.0.0
-	github.com/npillmayer/uax v0.3.0-alpha1
+	github.com/npillmayer/uax v0.3.0-alpha1.0.20261208153712-7a046efcdcb2
 	github.com/npillmayer/w3c-dom v0.0.0
 	github.com/thatisuday/commando v1.0.4
 	golang.org/x/net v0.49.0

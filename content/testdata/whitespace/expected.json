@@ -1,0 +1,487 @@
+[
+  {
+    "id": "empty",
+    "decoded": "",
+    "controls": [],
+    "normal": "",
+    "raw": [],
+    "spans": []
+  },
+  {
+    "id": "text",
+    "decoded": "A",
+    "controls": [],
+    "normal": "A",
+    "raw": [
+      {
+        "owner": "text",
+        "text": "A"
+      }
+    ],
+    "spans": [
+      {
+        "owner": "text",
+        "source": [
+          0,
+          1
+        ],
+        "processed": [
+          0,
+          1
+        ],
+        "kind": "identity"
+      }
+    ]
+  },
+  {
+    "id": "only-break",
+    "decoded": "\n",
+    "controls": [
+      [
+        0,
+        1
+      ]
+    ],
+    "normal": "",
+    "raw": [
+      {
+        "owner": "only-break",
+        "text": "\n"
+      }
+    ],
+    "spans": [
+      {
+        "owner": "only-break",
+        "source": [
+          0,
+          1
+        ],
+        "processed": [
+          0,
+          0
+        ],
+        "kind": "omitted"
+      }
+    ]
+  },
+  {
+    "id": "leading",
+    "decoded": "\nA",
+    "controls": [
+      [
+        0,
+        1
+      ]
+    ],
+    "normal": "A",
+    "raw": [
+      {
+        "owner": "leading",
+        "text": "\nA"
+      }
+    ],
+    "spans": [
+      {
+        "owner": "leading",
+        "source": [
+          0,
+          1
+        ],
+        "processed": [
+          0,
+          0
+        ],
+        "kind": "omitted"
+      },
+      {
+        "owner": "leading",
+        "source": [
+          1,
+          2
+        ],
+        "processed": [
+          0,
+          1
+        ],
+        "kind": "identity"
+      }
+    ]
+  },
+  {
+    "id": "terminal",
+    "decoded": "A\n",
+    "controls": [
+      [
+        1,
+        2
+      ]
+    ],
+    "normal": "A",
+    "raw": [
+      {
+        "owner": "terminal",
+        "text": "A\n"
+      }
+    ],
+    "spans": [
+      {
+        "owner": "terminal",
+        "source": [
+          0,
+          1
+        ],
+        "processed": [
+          0,
+          1
+        ],
+        "kind": "identity"
+      },
+      {
+        "owner": "terminal",
+        "source": [
+          1,
+          2
+        ],
+        "processed": [
+          1,
+          1
+        ],
+        "kind": "omitted"
+      }
+    ]
+  },
+  {
+    "id": "interior",
+    "decoded": "A\nB",
+    "controls": [
+      [
+        1,
+        2
+      ]
+    ],
+    "normal": "A B",
+    "raw": [
+      {
+        "owner": "interior",
+        "text": "A\nB"
+      }
+    ],
+    "spans": [
+      {
+        "owner": "interior",
+        "source": [
+          0,
+          1
+        ],
+        "processed": [
+          0,
+          1
+        ],
+        "kind": "identity"
+      },
+      {
+        "owner": "interior",
+        "source": [
+          1,
+          2
+        ],
+        "processed": [
+          1,
+          2
+        ],
+        "kind": "collapsed"
+      },
+      {
+        "owner": "interior",
+        "source": [
+          2,
+          3
+        ],
+        "processed": [
+          2,
+          3
+        ],
+        "kind": "identity"
+      }
+    ]
+  },
+  {
+    "id": "consecutive",
+    "decoded": "A\n\nB",
+    "controls": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        3
+      ]
+    ],
+    "normal": "A B",
+    "raw": [
+      {
+        "owner": "consecutive",
+        "text": "A\n\nB"
+      }
+    ],
+    "spans": [
+      {
+        "owner": "consecutive",
+        "source": [
+          0,
+          1
+        ],
+        "processed": [
+          0,
+          1
+        ],
+        "kind": "identity"
+      },
+      {
+        "owner": "consecutive",
+        "source": [
+          1,
+          3
+        ],
+        "processed": [
+          1,
+          2
+        ],
+        "kind": "collapsed"
+      },
+      {
+        "owner": "consecutive",
+        "source": [
+          3,
+          4
+        ],
+        "processed": [
+          2,
+          3
+        ],
+        "kind": "identity"
+      }
+    ]
+  },
+  {
+    "id": "two-blank",
+    "decoded": "\n\n",
+    "controls": [
+      [
+        0,
+        1
+      ],
+      [
+        1,
+        2
+      ]
+    ],
+    "normal": "",
+    "raw": [
+      {
+        "owner": "two-blank",
+        "text": "\n\n"
+      }
+    ],
+    "spans": [
+      {
+        "owner": "two-blank",
+        "source": [
+          0,
+          2
+        ],
+        "processed": [
+          0,
+          0
+        ],
+        "kind": "omitted"
+      }
+    ]
+  },
+  {
+    "id": "terminal-blank",
+    "decoded": "A\n\n",
+    "controls": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        3
+      ]
+    ],
+    "normal": "A",
+    "raw": [
+      {
+        "owner": "terminal-blank",
+        "text": "A\n\n"
+      }
+    ],
+    "spans": [
+      {
+        "owner": "terminal-blank",
+        "source": [
+          0,
+          1
+        ],
+        "processed": [
+          0,
+          1
+        ],
+        "kind": "identity"
+      },
+      {
+        "owner": "terminal-blank",
+        "source": [
+          1,
+          3
+        ],
+        "processed": [
+          1,
+          1
+        ],
+        "kind": "omitted"
+      }
+    ]
+  },
+  {
+    "id": "multibyte",
+    "decoded": "é\n\nβ",
+    "controls": [
+      [
+        2,
+        3
+      ],
+      [
+        3,
+        4
+      ]
+    ],
+    "normal": "é β",
+    "raw": [
+      {
+        "owner": "multibyte",
+        "text": "é\n\nβ"
+      }
+    ],
+    "spans": [
+      {
+        "owner": "multibyte",
+        "source": [
+          0,
+          2
+        ],
+        "processed": [
+          0,
+          2
+        ],
+        "kind": "identity"
+      },
+      {
+        "owner": "multibyte",
+        "source": [
+          2,
+          4
+        ],
+        "processed": [
+          2,
+          3
+        ],
+        "kind": "collapsed"
+      },
+      {
+        "owner": "multibyte",
+        "source": [
+          4,
+          6
+        ],
+        "processed": [
+          3,
+          5
+        ],
+        "kind": "identity"
+      }
+    ]
+  },
+  {
+    "id": "split",
+    "decoded": "A\n\nβ",
+    "controls": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        3
+      ]
+    ],
+    "normal": "A β",
+    "raw": [
+      {
+        "owner": "split",
+        "text": "A"
+      },
+      {
+        "owner": "first",
+        "text": "\n"
+      },
+      {
+        "owner": "second",
+        "text": "\nβ"
+      }
+    ],
+    "spans": [
+      {
+        "owner": "split",
+        "source": [
+          0,
+          1
+        ],
+        "processed": [
+          0,
+          1
+        ],
+        "kind": "identity"
+      },
+      {
+        "owner": "first",
+        "source": [
+          0,
+          1
+        ],
+        "processed": [
+          1,
+          2
+        ],
+        "kind": "collapsed"
+      },
+      {
+        "owner": "second",
+        "source": [
+          0,
+          1
+        ],
+        "processed": [
+          1,
+          2
+        ],
+        "kind": "collapsed"
+      },
+      {
+        "owner": "second",
+        "source": [
+          1,
+          3
+        ],
+        "processed": [
+          2,
+          4
+        ],
+        "kind": "identity"
+      }
+    ]
+  }
+]
