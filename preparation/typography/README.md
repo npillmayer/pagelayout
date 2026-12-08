@@ -146,6 +146,27 @@ preparation. All groups are prepared, including residual content, empty groups
 and inline-block interiors. Changing a layout width reuses this preparation.
 Changing source styles or selected fonts requires a new preparation.
 
+## Physical conversion policy
+
+The bridge delegates CSS-pixel and big-point conversion into DU to
+[`khipu/dimen`](../../../khipu/dimen/ReadMe.md#checked-physical-conversions).
+Property rules remain here: fonts must be positive, sizes nonnegative and
+margins may be signed. Source font sizes convert from DOM DU through big points.
+
+| Boundary | DU rounding |
+| --- | --- |
+| Physical atomics, markers and margins; source font sizes | `Nearest` |
+| Complete `Layout` paragraph receiving width | `Nearest`, retaining diagnostic overfull output |
+| Finite `Fit` paragraph receiving width | `Floor` |
+| Intrinsic atomic bounds, pending-marker minima and first-line minima | `Ceil` |
+
+Height limits and retained placements stay fractional big points. Existing
+float32 CSS coordinate summaries use nearest conversion; horizontal bounds use
+outward conversion. They do not pass through integer DU just for publication.
+Conversion failures retain `dimen.ErrConversion` alongside the bridge error
+category, stage and source location. [Integration regressions](conversion_test.go)
+check the layout/fit distinction, error causes, retry and frozen lifetime.
+
 ## Measure intrinsic widths
 
 `MeasureIntrinsic(prepared, session, root, context)` returns `MinContent` and

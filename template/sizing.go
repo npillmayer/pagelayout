@@ -69,11 +69,7 @@ func (v *boxAdapter) bound(n *html.Node, key string, frame bool) optionalBound {
 				v.fail(n, codeProfileSizeBounds, key, "page and context bounds must retain auto/none defaults", nil)
 				return optionalBound{}
 			}
-			px, conversionErr := cssPixels(l.Absolute)
-			if conversionErr == nil {
-				return optionalBound{value: px, present: true}
-			}
-			err = conversionErr
+			return optionalBound{value: float32(l.Absolute.CSSPixels()), present: true}
 		}
 	}
 	v.fail(n, codeProfileValue, key, "a nonnegative absolute bound or "+boundDefault(key)+" is required", err)

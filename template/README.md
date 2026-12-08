@@ -69,6 +69,11 @@ rectangles are already page-local: do not add the border-box origin to the
 content-box origin. `Paint` describes solid backgrounds and borders, while
 `Source` identifies the corresponding HTML node.
 
+Absolute source dimensions use w3c-dom's `DU.CSSPixels()`. Template geometry
+adapters narrow to float32; constraint literals retain float64 solver precision
+until checked geometry publication. Property/profile validation remains here;
+the DOM accessor does not impose physical-range or bound-rounding policy.
+
 Accessors return independent descriptions and slices. You can retain a catalog
 after closing its input and inspect it concurrently. A failed load returns no
 partial catalog, even when some definitions are valid.

@@ -84,7 +84,7 @@ func bindDeclarationTerm(source sourceRef, term dsl.Term, names map[string]frame
 		}
 		// Keep solver precision; narrowing to published float32 geometry belongs
 		// to the existing checked geometry adapter.
-		return declarationTerm{value: float64(length) / float64(dimen.PX)}, nil
+		return declarationTerm{value: length.CSSPixels()}, nil
 	}
 	coefficient := 1.0
 	readCoefficient := func() error {

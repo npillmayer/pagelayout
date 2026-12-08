@@ -1,12 +1,9 @@
 package template
 
 import (
-	"fmt"
 	"image/color"
-	"math"
 
 	"github.com/npillmayer/css-box-layout/layout"
-	"github.com/npillmayer/w3c-dom/dimen"
 	"github.com/npillmayer/w3c-dom/style"
 	"github.com/npillmayer/w3c-dom/style/css"
 	"golang.org/x/net/html"
@@ -132,12 +129,7 @@ func (v *boxAdapter) length(n *html.Node, key string, allowAuto bool) (layout.Le
 			return layout.Length{Kind: layout.LenAuto}, true
 		}
 		if l.Kind == style.AbsoluteLength {
-			px, err := cssPixels(l.Absolute)
-			if err == nil {
-				return layout.Length{Kind: layout.LenPx, Value: px}, true
-			}
-			v.fail(n, codeProfileSizing, key, "cannot convert absolute length", err)
-			return layout.Length{}, false
+			return layout.Length{Kind: layout.LenPx, Value: float32(l.Absolute.CSSPixels())}, true
 		}
 	}
 	v.fail(n, codeProfileSizing, key, "a supported absolute length"+autoSuffix(allowAuto)+" is required", err)
@@ -149,14 +141,6 @@ func autoSuffix(allowed bool) string {
 		return " or auto"
 	}
 	return ""
-}
-
-func cssPixels(d dimen.DU) (float32, error) {
-	px := float32(float64(d) / float64(dimen.PX))
-	if math.IsInf(float64(px), 0) || math.IsNaN(float64(px)) {
-		return 0, fmt.Errorf("nonfinite CSS pixel value")
-	}
-	return px, nil
 }
 
 func (v *boxAdapter) box(n *html.Node, frame bool) (layout.ComputedStyle, layout.Length, boxPaint) {
@@ -201,9 +185,9 @@ func (v *boxAdapter) box(n *html.Node, frame bool) (layout.ComputedStyle, layout
 			if b.Style != "none" && b.Style != "hidden" && b.Style != "solid" {
 				v.fail(n, codeProfileValue, "border-"+side+"-style", "unsupported border style", nil)
 			}
-			px, err := cssPixels(b.Width)
-			if err != nil || px < 0 || !frame && px != 0 {
-				v.fail(n, codeProfileBox, "border-"+side+"-width", "border must be nonnegative; page effective border must be zero", err)
+			px := float32(b.Width.CSSPixels())
+			if px < 0 || !frame && px != 0 {
+				v.fail(n, codeProfileBox, "border-"+side+"-width", "border must be nonnegative; page effective border must be zero", nil)
 			}
 			*borders[i] = layout.Length{Kind: layout.LenPx, Value: px}
 			paint.borders[i] = borderPaint{style: b.Style, color: b.Color}

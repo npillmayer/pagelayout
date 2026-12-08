@@ -2,7 +2,6 @@ package typography
 
 import (
 	"fmt"
-	"math"
 	"slices"
 	"unicode/utf8"
 
@@ -13,7 +12,6 @@ import (
 	"github.com/npillmayer/typography/glyphing/paragraph"
 	typestyle "github.com/npillmayer/typography/style"
 	"github.com/npillmayer/uax/bidi"
-	domdimen "github.com/npillmayer/w3c-dom/dimen"
 	"github.com/npillmayer/w3c-dom/style/textstyle"
 )
 
@@ -32,11 +30,13 @@ func unsupported(message string) error {
 }
 
 func mapStyle(s textstyle.Style) (typestyle.Style, error) {
-	// Explicit physical conversion: DOM PX is 3/4 BP; khipu PX aliases BP.
-	// Check the rounded value before narrowing to typography's finite DU domain.
-	size := math.Round(float64(s.FontSize) * float64(dimen.BP) / float64(domdimen.BP))
-	if size < 1 || size >= float64(dimen.Fil) || math.IsNaN(size) || math.IsInf(size, 0) {
-		return typestyle.Style{}, unsupported("font-size outside typography's finite range")
+	// Convert the distinct DOM and typography DU types through big points.
+	size, err := dimen.FromPoints(s.FontSize.Points(), dimen.Nearest)
+	if err != nil {
+		return typestyle.Style{}, fmt.Errorf("%w: font-size outside typography's finite range: %w", khipu.ErrUnsupportedPolicy, err)
+	}
+	if size < 1 {
+		return typestyle.Style{}, unsupported("font-size must be positive")
 	}
 	if s.WhiteSpace != "normal" || s.LineHeight.Kind != textstyle.NormalLineHeight || s.UnicodeBidi != "normal" && s.UnicodeBidi != "isolate" {
 		return typestyle.Style{}, unsupported("text requires normal whitespace/line-height and normal/isolate bidi")
@@ -46,7 +46,7 @@ func mapStyle(s textstyle.Style) (typestyle.Style, error) {
 		return typestyle.Style{}, err
 	}
 	// Foreground paint remains in GroupInput.Paint, outside shaping styles.
-	return typestyle.Style{Family: s.Family, EmSize: dimen.DU(size), Weight: s.Weight, Slant: s.Slant, Language: s.Language, Direction: dir, WhiteSpace: s.WhiteSpace, UnicodeBidi: s.UnicodeBidi}, nil
+	return typestyle.Style{Family: s.Family, EmSize: size, Weight: s.Weight, Slant: s.Slant, Language: s.Language, Direction: dir, WhiteSpace: s.WhiteSpace, UnicodeBidi: s.UnicodeBidi}, nil
 }
 
 func mapDirection(d textstyle.Direction) (bidi.Direction, error) {

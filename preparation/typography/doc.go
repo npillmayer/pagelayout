@@ -23,8 +23,11 @@
 //
 // Intrinsic atomic bounds round outward to DU; published paragraph width bounds
 // round outward to CSS float32. Physical primitives, including signed margins,
-// use nearest DU conversion, while receiver limits round inward. Conservative
-// bounds are not exact frozen sizes or a finite-frame fit certificate.
+// use nearest DU conversion. Finite Fit receiving widths round inward; complete
+// Layout receiving widths keep nearest rounding and may retain overflow. Checked
+// DU conversions use khipu/dimen; property validation and error locations stay
+// here, preserving dimen.ErrConversion as a cause. Conservative bounds are not
+// exact frozen sizes or a finite-frame fit certificate.
 //
 // [InspectFragment] recovers typed paragraphs, source coverage and owning-event
 // associations from frozen page fragments without execution. Geometry uses CSS

@@ -252,7 +252,7 @@ func (a *projectionAdapter) element(id sourceID) {
 	n := a.source.nodes[id]
 	r := &a.out.sources[id]
 	s := layout.DefaultComputedStyle()
-	s.FontSizePx = float32(float64(r.typography.FontSize) / float64(dimen.PX))
+	s.FontSizePx = float32(r.typography.FontSize.CSSPixels())
 	s.WhiteSpace = layout.WhiteSpaceNormal
 	if r.display.ListItem {
 		s.List = a.listStyle(id)
@@ -316,7 +316,7 @@ func (a *projectionAdapter) element(id sourceID) {
 			if b.Style != "solid" && b.Style != "none" && b.Style != "hidden" {
 				a.fail(id, "profile", "profile.value", "border-"+side.name+"-style", "only solid borders are supported", nil)
 			}
-			*side.border = layout.Length{Kind: layout.LenPx, Value: float32(float64(b.Width) / float64(dimen.PX))}
+			*side.border = layout.Length{Kind: layout.LenPx, Value: float32(b.Width.CSSPixels())}
 			r.paint.borders[i] = borderPaint{style: b.Style, color: b.Color}
 		}
 		if r.display.Outer == layout.OuterInline && r.display.Inner == layout.InnerFlow {
@@ -361,7 +361,7 @@ func (a *projectionAdapter) length(id sourceID, key string) layout.Length {
 		switch l.Kind {
 		case style.AbsoluteLength:
 			result.Kind = layout.LenPx
-			value = float64(l.Absolute) / float64(dimen.PX)
+			value = l.Absolute.CSSPixels()
 		case style.PercentageLength:
 			result.Kind = layout.LenPercent
 			value = l.Magnitude / 100
@@ -371,6 +371,8 @@ func (a *projectionAdapter) length(id sourceID, key string) layout.Length {
 				font = a.out.rootFontSize
 			}
 			result.Kind = layout.LenPx
+			// Multiply in source DU before division: converting the font first
+			// changes rounding near float32 geometry boundaries.
 			value = l.Magnitude * float64(font) / float64(dimen.PX)
 		case style.KeywordLength:
 			result.Kind = layout.LenAuto

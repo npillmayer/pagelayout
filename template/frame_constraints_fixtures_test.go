@@ -89,10 +89,7 @@ func fc00Preferences(t *testing.T, name string) ([]FrameInfo, []float64) {
 		}
 		var minHeight float32
 		if minimum.Kind == style.AbsoluteLength {
-			minHeight, err = cssPixels(minimum.Absolute)
-			if err != nil {
-				t.Fatal(err)
-			}
+			minHeight = float32(minimum.Absolute.CSSPixels())
 		}
 		minima = append(minima, float64(minHeight))
 		frames = append(frames, FrameInfo{ID: FrameID(f.id), Flow: v.flow(f.element, true),

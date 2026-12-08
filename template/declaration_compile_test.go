@@ -238,6 +238,7 @@ func TestCA03UnitsAndFlatArithmetic(t *testing.T) {
 	}{
 		{"96px", 96}, {"72PT", 96}, {"6pc", 96}, {"1IN", 96}, {"2.54cm", 96}, {"25.4mM", 96}, {"101.6Q", 96},
 		{".1mm", 18577.0 / 49152}, // Independently rounded physical DU / CSS-pixel DU.
+		{".1px", 4915.0 / 49152}, {"1pt", 4.0 / 3},
 		{"1e-999px", 0}, {"0", 0}, {".0", 0}, {"0e-999", 0},
 	} {
 		t.Run(tc.literal, func(t *testing.T) {

@@ -166,7 +166,7 @@ func TestFractionalSignedMarginsAndOverflow(t *testing.T) {
 	}
 	// Keep a direct control on the physical primitive contract: bounds round
 	// outward, but a quarter DU of margin or realized geometry still rounds to zero.
-	got, err := cssToDU(float32(1.0/(4*49152)), true)
+	got, err := cssToDU(float32(1.0/(4*49152)), true, dimen.Nearest)
 	if err != nil || got != dimen.DU(0) {
 		t.Fatal("physical conversion changed", got, err)
 	}

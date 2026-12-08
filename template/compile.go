@@ -282,7 +282,7 @@ func positiveRect(r Rect) bool {
 func geometryTolerance(page Rect) float64 {
 	scale := max(page.W, page.H)
 	spacing := float64(scale) - float64(math.Nextafter32(scale, 0))
-	return max(1/float64(dimen.PX), 8*spacing)
+	return max(dimen.DU(1).CSSPixels(), 8*spacing)
 }
 
 func axisTolerance(tolerance, a, b float64) float64 {

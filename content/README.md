@@ -138,7 +138,10 @@ Source text ranges use byte offsets in decoded UTF-8 text, not HTML offsets or
 rune indices. Source font sizes use DOM `dimen.DU`; box lengths use CSS pixels
 or typed auto/percentage constraints. Do not treat the numeric font size as a
 pixel value. Source-font `em`/`rem` lengths are resolved during loading; receiving
-widths and line breaks are supplied separately during layout.
+widths and line breaks are supplied separately during layout. Absolute font,
+border and box values use DOM `DU.CSSPixels()`, narrowing to float32 only at the
+typed CSS geometry boundary. Relative lengths still multiply the source DU font
+by their magnitude before division into pixels, preserving rounding order.
 
 ## Supply additional CSS
 

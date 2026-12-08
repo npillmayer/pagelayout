@@ -3,7 +3,6 @@ package typography
 import (
 	"context"
 	"fmt"
-	"math"
 	"slices"
 
 	"github.com/npillmayer/css-box-layout/layout"
@@ -163,10 +162,10 @@ func Fit(ctx context.Context, p *content.PreparedSnapshot, s *content.Preparatio
 		info, _ := f.Root().Info()
 		return nil, &content.PreparationError{Stage: content.StageFitting, Owner: f.Root(), Source: info.Context, Err: err}
 	}
-	if _, err := cssToDU(r.Width, false); err != nil {
+	if _, err := cssToDU(r.Width, false, dimen.Floor); err != nil {
 		return fail(err)
 	}
-	if _, err := cssToDU(r.Height, false); err != nil {
+	if _, err := cssToDU(r.Height, false, dimen.Nearest); err != nil {
 		return fail(err)
 	}
 	if r.Breaker != paragraph.FirstFit {
@@ -237,17 +236,16 @@ func (i fitInvocation) FitGroup(ctx context.Context, handle content.GroupHandle,
 	if err := ctx.Err(); err != nil {
 		return fail(err)
 	}
-	width, err := cssToDU(r.Width, false)
+	// A rounded-up target would turn an otherwise fitting fractional CSS width
+	// into horizontal overflow. Quantize the receiving constraint inward.
+	width, err := cssToDU(r.Width, false, dimen.Floor)
 	if err != nil {
 		return fail(err)
 	}
-	// A rounded-up target would turn an otherwise fitting fractional CSS width
-	// into horizontal overflow. Quantize the receiving constraint inward.
-	width = dimen.DU(math.Floor(float64(r.Width) * duPerCSSPixel))
 	height := 0.0
 	if !r.Complete {
 		height = float64(r.Height) * .75
-		if _, err := cssToDU(r.Height, false); err != nil {
+		if _, err := cssToDU(r.Height, false, dimen.Nearest); err != nil {
 			return fail(err)
 		}
 	}

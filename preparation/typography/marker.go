@@ -28,7 +28,7 @@ func leadingMarker(g content.GroupInput) (*paragraph.LeadingBox, error) {
 		px   float32
 		dest *dimen.DU
 	}{{m.Metrics.Width, &b.Width}, {m.Metrics.Height, &b.Height}, {m.Metrics.Baseline, &b.Baseline}, {m.Metrics.Gap, &b.Gap}} {
-		n, err := cssToDU(v.px, false)
+		n, err := cssToDU(v.px, false, dimen.Nearest)
 		if err != nil {
 			return nil, err
 		}

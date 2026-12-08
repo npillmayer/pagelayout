@@ -3,7 +3,6 @@ package typography
 import (
 	"context"
 	"fmt"
-	"math"
 
 	"github.com/npillmayer/css-box-layout/layout"
 	"github.com/npillmayer/khipu"
@@ -81,7 +80,7 @@ func (groupMeasurer) MeasureGroup(ctx context.Context, handle content.GroupHandl
 	// of the separately rounded DU primitives. Cover that inequality in DU
 	// before publication so a containing auto-width atomic cannot round it away.
 	for _, m := range r.Markers {
-		advance, err := cssMinimumToDU(m.Metrics.Width + m.Metrics.Gap)
+		advance, err := cssToDU(m.Metrics.Width+m.Metrics.Gap, false, dimen.Ceil)
 		if err != nil {
 			return fail(err)
 		}
@@ -128,9 +127,9 @@ func atomicIntrinsics(g content.GroupInput, r content.InlineMeasureRequest) ([]k
 			var v dimen.DU
 			var err error
 			if i < 2 {
-				v, err = cssMinimumToDU(px)
+				v, err = cssToDU(px, false, dimen.Ceil)
 			} else {
-				v, err = cssToDU(px, true)
+				v, err = cssToDU(px, true, dimen.Nearest)
 			}
 			if err != nil {
 				return nil, fmt.Errorf("atomic box %d: %w", info.ID, err)
@@ -159,31 +158,17 @@ func invalidMeasurement(message string) error {
 	return fmt.Errorf("%w: %s", contracts.ErrIllegalArguments, message)
 }
 
-// cssToDU converts physical primitives to nearest DU, with checked signedness
-// and finite range. Intrinsic bounds and receiver limits need directed rounding.
-func cssToDU(px float32, signed bool) (dimen.DU, error) {
-	v := float64(px)
-	if math.IsNaN(v) || math.IsInf(v, 0) || !signed && v < 0 {
-		return 0, invalidMeasurement("non-finite or negative CSS dimension")
+// cssToDU applies the bridge's signedness policy and retains both its argument
+// error category and the owning dimension package's conversion cause.
+func cssToDU(px float32, signed bool, rounding dimen.Rounding) (dimen.DU, error) {
+	if !signed && px < 0 {
+		return 0, invalidMeasurement("negative CSS dimension")
 	}
-	v = math.Round(v * duPerCSSPixel)
-	if math.Abs(v) >= float64(dimen.Fil) {
-		return 0, invalidMeasurement("CSS dimension outside finite DU domain")
+	value, err := dimen.FromCSSPixels(float64(px), rounding)
+	if err != nil {
+		return 0, fmt.Errorf("%w: CSS dimension: %w", contracts.ErrIllegalArguments, err)
 	}
-	return dimen.DU(v), nil
-}
-
-// cssMinimumToDU converts a nonnegative CSS lower bound, rather than a physical
-// primitive. Round outward; nearest conversion is retained for material itself.
-func cssMinimumToDU(px float32) (dimen.DU, error) {
-	if _, err := cssToDU(px, false); err != nil {
-		return 0, err
-	}
-	v := math.Ceil(float64(px) * duPerCSSPixel)
-	if v >= float64(dimen.Fil) {
-		return 0, invalidMeasurement("CSS minimum outside finite DU domain")
-	}
-	return dimen.DU(v), nil
+	return value, nil
 }
 
 func intrinsicSummary(w khipu.IntrinsicWidths) (layout.IntrinsicWidths, error) {

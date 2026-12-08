@@ -84,7 +84,7 @@ func Layout(p *content.PreparedSnapshot, s *content.PreparationSession, root con
 		info, _ := root.Info()
 		return nil, &content.PreparationError{Stage: content.StageLayout, Owner: root, Source: info.Context, Err: err}
 	}
-	if _, err := cssToDU(r.Width, false); err != nil {
+	if _, err := cssToDU(r.Width, false, dimen.Nearest); err != nil {
 		return fail(err)
 	}
 	if r.Breaker != paragraph.FirstFit {
@@ -126,7 +126,7 @@ func (i *layoutInvocation) LayoutGroup(handle content.GroupHandle, r content.Inl
 	if err := validateMarkers(h.input, r.Markers, nil, nil); err != nil {
 		return fail(err)
 	}
-	width, err := cssToDU(r.Width, false)
+	width, err := cssToDU(r.Width, false, dimen.Nearest)
 	if err != nil {
 		return fail(err)
 	}
@@ -191,7 +191,7 @@ func atomicBoxes(g content.GroupInput, r content.InlineLayoutRequest) ([]paragra
 			{u.Margin.Top, true, &out.Margin.Top}, {u.Margin.Right, true, &out.Margin.Right},
 			{u.Margin.Bottom, true, &out.Margin.Bottom}, {u.Margin.Left, true, &out.Margin.Left},
 		} {
-			value, err := cssToDU(v.px, v.signed)
+			value, err := cssToDU(v.px, v.signed, dimen.Nearest)
 			if err != nil {
 				return nil, err
 			}

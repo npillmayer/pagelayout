@@ -15,7 +15,7 @@ func firstLineMinimum(m layout.FirstLineMinimum) (paragraph.FirstLineMinimum, er
 		px   float32
 		dest *dimen.DU
 	}{{m.Above, &out.Above}, {m.Below, &out.Below}} {
-		n, err := cssMinimumToDU(v.px)
+		n, err := cssToDU(v.px, false, dimen.Ceil)
 		if err != nil {
 			return out, err
 		}
