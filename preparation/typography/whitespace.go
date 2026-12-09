@@ -9,15 +9,18 @@ import (
 	retainedlayout "github.com/npillmayer/typography/layout"
 )
 
-// Public admission stays closed until PRE-5; internal preparation exercises the
-// detached PRE-4 contract without a loader or configurable backend bypass.
+// Admission is independent of loader validation: only normal/pre source modes
+// are supported, and horizontal text permission belongs to the exact pre owner.
 func admitWhitespace(g content.GroupInput) error {
-	if g.AllowTextOverflow || g.TextStyle.WhiteSpace != "normal" || !g.Whitespace.NormalOnly() {
-		return groupError(g, content.StagePreflight, unsupported("document whitespace admission requires normal"))
+	if g.TextStyle.WhiteSpace != "normal" && g.TextStyle.WhiteSpace != "pre" {
+		return groupError(g, content.StagePreflight, unsupported("document whitespace admission requires normal or pre"))
+	}
+	if g.AllowTextOverflow != (g.TextStyle.WhiteSpace == "pre") {
+		return groupError(g, content.StagePreflight, content.ErrInvalidPreparation)
 	}
 	for _, s := range g.Styles {
-		if s.Style.WhiteSpace != "normal" {
-			return inputError(g, s.Start, unsupported("document whitespace admission requires normal"))
+		if s.Style.WhiteSpace != "normal" && s.Style.WhiteSpace != "pre" {
+			return inputError(g, s.Start, unsupported("document whitespace admission requires normal or pre"))
 		}
 	}
 	return nil

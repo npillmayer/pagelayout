@@ -11,45 +11,10 @@ import (
 	boxtext "github.com/npillmayer/css-box-layout/text"
 )
 
-// Fixture construction changes detached computed facts before normalization;
-// there is no public source-profile option or loader bypass.
+// Use public source admission; attributes select fixture stylesheet rules.
 func pre4Document(t *testing.T, source string) *Document {
 	t.Helper()
-	p, e := loadProjection(strings.NewReader(source), LoadOptions{})
-	if e != nil {
-		t.Fatal(e)
-	}
-	for id := 1; id < len(p.sources); id++ {
-		r := &p.sources[id]
-		if r.typography.FontSize == 0 {
-			continue
-		}
-		mode := "normal"
-		if r.parent > 0 && p.sources[r.parent].typography.WhiteSpace == "pre" {
-			mode = "pre"
-		}
-		for _, a := range r.attributes {
-			if a.Key == "data-pre" {
-				mode = "pre"
-			}
-			if a.Key == "data-normal" {
-				mode = "normal"
-			}
-		}
-		r.typography.WhiteSpace = mode
-		if n := p.nodes[sourceID(id)]; n != nil && n.Style != nil {
-			n.Style.WhiteSpace = projectedWhitespace(mode)
-		}
-	}
-	part, e := partitionSource(p)
-	if e != nil {
-		t.Fatal(e)
-	}
-	d, e := normalizePartition(part)
-	if e != nil {
-		t.Fatal(e)
-	}
-	return d
+	return loaded(t, source, LoadOptions{Stylesheets: []Stylesheet{{SourceName: "fixture.css", CSS: "[data-pre] { white-space: pre } [data-normal] { white-space: normal }"}}})
 }
 func TestPRE4ExtractionAndOwnership(t *testing.T) {
 	d := pre4Document(t, "<body style='hyphens:none'><div data-pre>\té<span style='color:red'> \tאב</span>\n\nend </div><div>normal <span data-pre> x  y </span> end</div><div data-pre>before<p data-normal>normal</p>after</div></body>")
@@ -104,8 +69,8 @@ func TestPRE4ExtractionAndOwnership(t *testing.T) {
 	if !errors.Is(validateGroupInput(broken), ErrInvalidPreparation) {
 		t.Fatal("owner policy detached")
 	}
-	if d, e := Load(strings.NewReader("<pre> x </pre>"), LoadOptions{}); e == nil || d != nil {
-		t.Fatal("public admission opened")
+	if d, e := Load(strings.NewReader("<pre style='white-space:pre-wrap'> x </pre>"), LoadOptions{}); e == nil || d != nil {
+		t.Fatal("deferred mode admitted")
 	}
 }
 

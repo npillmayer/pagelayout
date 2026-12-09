@@ -96,7 +96,7 @@ execution; intrinsic measurement retains upstream restrictions on such cases.
 
 The bidi callback can represent only one open and one close at a byte offset.
 Coincident nested boundaries fail preflight instead of changing text or narrowing
-the loader's accepted source profile. Positive fonts, normal whitespace and normal
+the loader's accepted source profile. Positive fonts, normal/pre whitespace and normal
 line height remain required. There is no installed-font discovery or network
 access in this backend.
 

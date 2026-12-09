@@ -79,6 +79,10 @@ func checkExtractedRanges(t *testing.T, g *GroupInput) {
 			if part != output {
 				t.Fatal("identity mapping")
 			}
+		case "expanded":
+			if part != "\t" || output != "    " {
+				t.Fatal("expanded mapping")
+			}
 		case "collapsed", "omitted":
 			if strings.Trim(part, " \t\n\r\f") != "" || span.Kind == "collapsed" && output != " " || span.Kind == "omitted" && output != "" {
 				t.Fatal("whitespace mapping")

@@ -86,10 +86,6 @@ func (b *Backend) PrepareGroup(g content.GroupInput) (content.GroupPreparation, 
 	if err := admitWhitespace(g); err != nil {
 		return content.GroupPreparation{}, err
 	}
-	return b.prepareGroup(g)
-}
-
-func (b *Backend) prepareGroup(g content.GroupInput) (content.GroupPreparation, error) {
 	if err := b.checkServices(); err != nil {
 		return content.GroupPreparation{}, err
 	}

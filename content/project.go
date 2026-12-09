@@ -228,7 +228,7 @@ func (a *projectionAdapter) checkTypography(id sourceID) {
 		ok  bool
 	}{
 		{"font-size", s.FontSize > 0 && s.FontSize < dimen.Fil},
-		{"white-space", s.WhiteSpace == "normal"},
+		{"white-space", s.WhiteSpace == "normal" || s.WhiteSpace == "pre"},
 		{"line-height", s.LineHeight.Kind == textstyle.NormalLineHeight},
 		{"unicode-bidi", s.UnicodeBidi == "normal" || s.UnicodeBidi == "isolate"},
 	} {

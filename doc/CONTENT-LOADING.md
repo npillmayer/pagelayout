@@ -584,7 +584,7 @@ checked sibling parsers; CONT-03 implements the routing restrictions.
 | Box sizing | Content-box | Border-box adaptation |
 | Dimensions | Auto/absolute/percentage widths and permitted margins/padding; em/rem resolved from source fonts; checked absolute or font-relative border widths | Viewport units, richer expressions and font-metric-dependent units need explicit contracts |
 | Height/min/max | Auto height; default min/max behavior | Authored constrained block heights and fragmentation |
-| Text | Positive computed font sizes, normal white-space/line-height; preserve language/direction/isolate and hyphens none/manual/auto metadata and soft-hyphen bytes | Other whitespace modes, line-height forms and zero font size need explicit representation/preparation support |
+| Text | Positive computed font sizes, normal/pre white-space and normal line-height; preserve language/direction/isolate and hyphens none/manual/auto metadata and soft-hyphen bytes | Other whitespace modes, line-height forms and zero font size need explicit representation/preparation support |
 | Inline edges | Zero on ordinary inline boxes; preserve block/inline-block edges | General inline edge binding deferred as in PREPARATION.md |
 | Paint | Checked foreground and solid background/border values retained | Rich backgrounds, decorations, effects and paint-only visibility policies |
 | Resources | Caller-provided HTML and CSS; no implicit external fetching | Resource resolver and font configuration belong to later input/preparation work |
@@ -642,7 +642,9 @@ expanded by `w3c-dom`, including their resets. CSS-wide `initial`, `inherit` and
 | `color`, `background`, `background-color` | Checked sRGB colors/currentcolor; background shorthand is solid-color only. Foreground and background resolve in source context. |
 | `font-family`, `font-size`, `font-weight`, `font-style` | Shared textstyle grammar, including source-relative sizes and weights. Computed font size must be positive. No font selection occurs. |
 | `direction`, `unicode-bidi`, `hyphens` | LTR/RTL; normal/isolate; none/manual/auto, respectively. HTML language/direction/emphasis semantics come from the shared resolver. |
-| `white-space`, `line-height`, `word-spacing`, `letter-spacing`, `word-break`, `overflow-wrap` | Normal only. |
+| `white-space` | Normal/pre, including the HTML pre hint and mixed scopes; four-space tab expansion. |
+| `line-height`, `word-spacing`, `letter-spacing`, `word-break`, `overflow-wrap` | Normal only. |
+| `overflow`, `overflow-x`, `overflow-y`, `tab-size` | Rejected, including authored overflow:visible. Pre owners receive application-profile visible text overflow. |
 
 Background and border-image reset longhands introduced by supported shorthands
 must remain at initial values. They are not independently accepted authoring
@@ -661,9 +663,10 @@ Active supported HTML elements are `html`, `body`, `div`, `p`, `address`,
 This list grants container/text participation, not automatic browser decorations,
 generated quotes or superscript sizing. Active unknown/custom/foreign elements,
 replaced content, ordered lists, tables, forms, `br` and `hr` require later explicit
-contracts. `pre` needs author `white-space:normal` to override its HTML hint.
-The [whitespace implementation plan](WHITESPACE.md) describes the proposed
-extension; it does not change this supported profile.
+contracts. `pre` preserves whitespace through its HTML hint; an author
+`white-space:normal` override removes preservation and its overflow permission.
+See [prepared whitespace](../content/README.md#prepared-whitespace-and-retained-overflow)
+for the supported normal/pre profile and retained bounds.
 An active `hidden` attribute requires explicit `display:none` in this slice.
 
 List participation is selected by resolved display, not tag name. Containers
@@ -1125,20 +1128,19 @@ Do not require general fragmentation before completing content loading. Equally,
 do not call this material prepared paragraphs: no fonts have been selected,
 base shaping performed or paragraph continuation tokens created yet.
 
-### Prepared whitespace boundary (PRE-4)
+### Prepared whitespace boundary
 
-The authored/effective loader profile remains normal-only. Detached extraction
-now delegates normal/pre processing to core PrepareInline, retaining four-space
+The authored/effective loader and typography preparation profiles admit normal/pre.
+Detached extraction delegates processing to core PrepareInline, retaining four-space
 tab expansions, normalized ancestry, source maps and owner-qualified overflow.
-The typography public preparation guard independently remains closed. Internal
-fixtures verify preparation, finite fitting, composition and retained rendering;
-no public bypass is supplied. See [the content API](../content/README.md#prepared-whitespace-and-retained-overflow)
+Public-path fixtures verify preparation, finite fitting, composition, mixed scopes
+and retained rendering after session close. See [the content API](../content/README.md#prepared-whitespace-and-retained-overflow)
 for copied layout facts and separate allocation/content bounds. Constrained
 dynamic-height enumeration retains its explicit normal-only policy guard.
 
 Final composition restores owner-local width checks even for `Complete` results
 and atomic interiors. It rebuilds each translated fragment's allocation/content
 bounds from retained geometry with outward rounding. These checks do not reshape
-text or grant whitespace admission. Regressions compare finite fitting with
+text or broaden owner-qualified overflow permission. Regressions compare finite fitting with
 completion followed by composition, include fractional and signed bounds, and
 retain source/paint inspection after session closure.

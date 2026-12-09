@@ -241,7 +241,7 @@ func TestProjectionNestedAtomicsAndOwnerContext(t *testing.T) {
 func TestProjectionEffectiveProfileFailures(t *testing.T) {
 	for _, src := range []string{
 		`<table style="display:block"><tr><td>x</td></tr></table>`, `<ol style="display:block"><li style="display:block">x</li></ol>`,
-		`<form style="display:block">x</form>`, `<svg></svg>`, `<x-custom>x</x-custom>`, `<br>`, `<hr>`, `<pre>x</pre>`,
+		`<form style="display:block">x</form>`, `<svg></svg>`, `<x-custom>x</x-custom>`, `<br>`, `<hr>`,
 		`<div hidden>x</div>`, `<body style="display:inline">x</body>`,
 		`<span style="padding:1em">x</span>`, `<span style="margin-left:auto">x</span>`, `<span style="border:1px solid">x</span>`,
 	} {
@@ -252,10 +252,6 @@ func TestProjectionEffectiveProfileFailures(t *testing.T) {
 		}
 	}
 
-	p, err := loadProjection(strings.NewReader(`<pre>x</pre>`), LoadOptions{})
-	if ds := projectionFailure(t, p, err); ds[0].css.property != "white-space" || ds[0].css.value != "pre" {
-		t.Fatalf("HTML text hint missing from effective diagnostic: %+v", ds)
-	}
 	for _, src := range []string{`<div style="width:1e100%">x</div>`, `<div style="width:1e100em">x</div>`, `<div style="width:1e-100%">x</div>`} {
 		p, err := loadProjection(strings.NewReader(src), LoadOptions{})
 		ds := projectionFailure(t, p, err)
@@ -263,7 +259,7 @@ func TestProjectionEffectiveProfileFailures(t *testing.T) {
 			t.Fatalf("range failure: %+v", ds)
 		}
 	}
-	p, err = loadProjection(strings.NewReader(`<p lang="not_a_lang_!">x</p>`), LoadOptions{})
+	p, err := loadProjection(strings.NewReader(`<p lang="not_a_lang_!">x</p>`), LoadOptions{})
 	ds := projectionFailure(t, p, err)
 	var upstream *textstyle.Error
 	if ds[0].stage != "source-style" || ds[0].css.property != "lang" || !errors.As(err, &upstream) {

@@ -2,6 +2,7 @@ package typography
 
 import (
 	"errors"
+	"html"
 	"strings"
 	"testing"
 
@@ -17,49 +18,16 @@ import (
 
 func pre4Input(t *testing.T, b *Backend, source string) content.GroupInput {
 	t.Helper()
-	// Stable qualified identities from an admitted source; build only private
-	// processed fixture data here, never a document-loading option.
-	d := load(t, `<p style="hyphens:none;font-size:20px;color:red">fixture</p>`)
-	p, s, e := content.Prepare(d, b)
-	if e != nil {
-		t.Fatal(e)
+	d := load(t, `<div style="white-space:pre;hyphens:none;font-size:20px;color:red">`+html.EscapeString(source)+`</div>`)
+	p, session, err := content.Prepare(d, b)
+	if err != nil {
+		t.Fatal(err)
 	}
 	g, _ := p.Input(p.Groups()[0].Group)
-	if e = s.Close(); e != nil {
-		t.Fatal(e)
+	if err := session.Close(); err != nil {
+		t.Fatal(err)
 	}
-	in := boxtext.InlineInput{Source: source, Scopes: []boxtext.InlineScope{{Parent: -1, WhiteSpace: boxtext.WhiteSpacePre}}, Tabs: boxtext.ExpandTabsToFourSpaces}
-	if source != "" {
-		in.Runs = []boxtext.InlineRun{{Range: boxtext.TextRange{End: uint64(len(source))}, Scope: 0}}
-	}
-	plan, e := boxtext.PrepareInline(in)
-	if e != nil {
-		t.Fatal(e)
-	}
-	origin := g.TextSources[0]
-	g.Text = plan.Text
-	g.TextStyle.WhiteSpace = "pre"
-	g.AllowTextOverflow = true
-	g.Whitespace = content.WhitespaceLayout{Scopes: plan.Scopes, Runs: plan.Runs, Boundaries: plan.Boundaries}
-	g.Styles = nil
-	g.Paint = nil
-	g.Hyphens = nil
-	g.TextSources = nil
-	if len(g.Text) > 0 {
-		g.Styles = []content.TextStyleSpan{{End: uint64(len(g.Text)), Style: g.TextStyle}}
-		g.Paint = []content.TextPaintSpan{{End: uint64(len(g.Text)), Color: g.TextStyle.Foreground}}
-	}
-	for _, span := range plan.Spans {
-		m := origin
-		m.Start, m.End = span.Start, span.End
-		m.Range = boxtext.TextRange{Start: span.SourceStart, End: span.SourceEnd}
-		m.Kind = span.Kind
-		m.Style = g.TextStyle
-		g.TextSources = append(g.TextSources, m)
-		if m.Start < m.End {
-			g.Hyphens = append(g.Hyphens, content.HyphenationSpan{Start: m.Start, End: m.End, Policy: "none", Box: m.Box, Source: m.Source, Range: m.Range})
-		}
-	}
+
 	return g
 }
 func TestPRE4TypographyPreservesSpacesAndContinuation(t *testing.T) {
@@ -68,13 +36,18 @@ func TestPRE4TypographyPreservesSpacesAndContinuation(t *testing.T) {
 		g := pre4Input(t, b, "\talpha  \n\nbeta\t")
 		g.Events = []content.GroupEvent{{Source: g.Source, Kind: content.SourceFlowAnchor, Affinity: content.AffinityVisible, Start: 11, End: uint64(len(g.Text)), CoverageSource: g.TextSources[0].Source, Range: boxtext.TextRange{Start: 8, End: 9}}}
 		before := svc.created
-		if e := b.Preflight([]content.GroupInput{g}); !errors.Is(e, khipu.ErrUnsupportedPolicy) || svc.created != before {
-			t.Fatal("public preflight opened", e)
+		if e := b.Preflight([]content.GroupInput{g}); e != nil || svc.created != before {
+			t.Fatal("pre preflight performed service work", e)
 		}
-		if _, e := b.PrepareGroup(g); !errors.Is(e, khipu.ErrUnsupportedPolicy) || svc.created != before {
-			t.Fatal("public prepare opened", e)
+		bad := copyInput(g)
+		bad.TextStyle.WhiteSpace = "pre-wrap"
+		if e := b.Preflight([]content.GroupInput{bad}); !errors.Is(e, khipu.ErrUnsupportedPolicy) || svc.created != before {
+			t.Fatal("deferred mode preflight", e)
 		}
-		p, e := b.prepareGroup(g)
+		if _, e := b.PrepareGroup(bad); !errors.Is(e, khipu.ErrUnsupportedPolicy) || svc.created != before {
+			t.Fatal("deferred mode preparation", e)
+		}
+		p, e := b.PrepareGroup(g)
 		if e != nil {
 			t.Fatal(e)
 		}
@@ -157,7 +130,7 @@ func TestPRE4TypographyPreservesSpacesAndContinuation(t *testing.T) {
 func TestPRE4RealFontRenderAfterRelease(t *testing.T) {
 	b, calls, _ := realBackend(t, "GentiumPlus-R.ttf")
 	g := pre4Input(t, b, "  ffi  \n\né  ")
-	p, e := b.prepareGroup(g)
+	p, e := b.PrepareGroup(g)
 	if e != nil {
 		t.Fatal(e)
 	}

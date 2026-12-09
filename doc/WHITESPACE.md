@@ -1,9 +1,14 @@
 # Whitespace: design and implementation plan
 
-Status: **proposed work, not implemented**. This plan adapts the whitespace work
-to pagelayout's source loading, immutable preparation, finite fitting and page
-selection. Proposed API names describe responsibilities; they are not public
-interfaces yet. Section 7 lists decisions to settle before the affected work.
+Status: **archived initial proposal**. The baseline descriptions and proposed APIs
+below record the starting point, not the current implementation. PRE-1–5 have
+since delivered normal/pre processing, fixed four-space tabs, explicit LF,
+no-wrap fixed advances, scoped overflow, public admission and retained proofs
+(2026-12-09). The maintained cross-module delivery plan is
+[tytui/doc/WHITESPACE.md](../../tytui/doc/WHITESPACE.md). Current public contracts
+are documented in [content](../content/README.md#prepared-whitespace-and-retained-overflow)
+and [typography preparation](../preparation/typography/README.md#whitespace-admission-and-retained-output).
+Deferred modes, CSS tab stops and dynamic content-height admission remain closed.
 
 ## 1. Objective and current boundary
 

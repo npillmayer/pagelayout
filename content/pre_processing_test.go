@@ -1,7 +1,6 @@
 package content
 
 import (
-	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -10,9 +9,9 @@ import (
 	"golang.org/x/net/html"
 )
 
-// Exercise the decoded-source boundary without admitting pre into the loader.
+// Exercise the decoded-source boundary through public pre admission.
 // HTML removes one initial newline and normalizes literal CRLF before processing.
-func TestPreSourceProcessingBeforeAdmission(t *testing.T) {
+func TestPreSourceProcessingThroughAdmission(t *testing.T) {
 	const source = "<pre>\r\n\r\n\té<span> \tאב</span>\n</pre>"
 	doc, err := html.Parse(strings.NewReader(source))
 	if err != nil {
@@ -67,11 +66,10 @@ func TestPreSourceProcessingBeforeAdmission(t *testing.T) {
 	if len(p.Runs) != 3 || p.Runs[1].InputRun != 1 || p.Runs[1].Range != (boxtext.TextRange{Start: 7, End: 16}) || !p.Runs[1].Preserve {
 		t.Fatal("lost inline ownership", p.Runs)
 	}
-	// This pure processing capability must not enable public document preparation.
-	snapshot, err := Load(strings.NewReader(source), LoadOptions{})
-	var failure *LoadError
-	if snapshot != nil || !errors.As(err, &failure) || failure.diagnostics()[0].css.value != "pre" {
-		t.Fatal("pre admission changed", snapshot, err)
+	snapshot := loaded(t, source, LoadOptions{})
+	actual := extractAllGroups(t, snapshot)
+	if len(actual) != 1 || actual[0].Text != p.Text || !actual[0].AllowTextOverflow {
+		t.Fatal("source preprocessing repeated or lost", actual)
 	}
 	snapshot = loaded(t, source, LoadOptions{Stylesheets: []Stylesheet{{SourceName: "normal.css", CSS: "pre { white-space: normal }"}}})
 	groups := extractAllGroups(t, snapshot)

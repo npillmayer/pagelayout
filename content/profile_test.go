@@ -13,7 +13,7 @@ func TestContentAuthoredProfileChecksEveryDeclaration(t *testing.T) {
 		"float:right", "position:fixed", "visibility:hidden", "box-sizing:border-box", "writing-mode:vertical-rl",
 		"display:contents", "display:grid", "display:table", "display:inline list-item", "display:flow-root list-item", "flow-from:article",
 		"height:10px", "min-width:10px", "max-width:100%", "top:1px", "width:1vw", "padding:1ch",
-		"border-left:1em dashed red", "white-space:pre", "line-height:1.2", "unicode-bidi:bidi-override",
+		"border-left:1em dashed red", "white-space:pre-wrap", "line-height:1.2", "unicode-bidi:bidi-override",
 		"word-spacing:1px", "letter-spacing:1px", "word-break:break-all", "overflow-wrap:anywhere",
 		"font-size:0", "font-size:2vw", "font-family:serif,", "font-weight:450.5", "font-style:oblique 10deg", "hyphens:unknown",
 		"font-size:revert", "width:calc(10px + 1em)",
@@ -32,7 +32,7 @@ func TestContentAuthoredProfileChecksEveryDeclaration(t *testing.T) {
 	}
 	for _, src := range []string{
 		`<p style="float:right;float:none">x</p>`,
-		`<div style="display:none"><p style="white-space:pre">x</p></div>`,
+		`<div style="display:none"><p style="white-space:pre-wrap">x</p></div>`,
 		`<style>#hidden {display:none} #hidden {float:left}</style><div id="hidden"></div>`,
 	} {
 		p, err := loadProjection(strings.NewReader(src), LoadOptions{})
@@ -45,7 +45,7 @@ func TestContentAuthoredProfileChecksEveryDeclaration(t *testing.T) {
 func TestProfileAdditionalSourcesAndStableOrder(t *testing.T) {
 	src := `<head><style>#unmatched {float:left}</style></head><body><p style="float:right">x</p></body>`
 	opts := LoadOptions{SourceName: "input.html", Stylesheets: []Stylesheet{
-		{SourceName: "one.css", CSS: "p {white-space:pre}"},
+		{SourceName: "one.css", CSS: "p {white-space:pre-wrap}"},
 		{SourceName: "two.css", CSS: "#missing {position:absolute; width:1vw}"},
 	}}
 	for range 3 {

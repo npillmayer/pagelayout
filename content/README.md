@@ -165,7 +165,7 @@ Loading again gives a separate document; retained boxes and banks keep their
 original styles. Content CSS is never applied to a template collection implicitly.
 
 The accepted profile includes static block/inline flow, inline-block interiors,
-content-box sizing, positive font sizes, normal whitespace and normal
+content-box sizing, positive font sizes, normal/pre whitespace and normal
 line-height. Hyphenation metadata is preserved as authored. Floats, image/table
 content, constrained heights and unsupported resource requirements produce errors.
 Scripts do not execute and no resources are fetched.
@@ -259,7 +259,7 @@ width and consumes no register items. Keep using the same source `Box` handles.
 `prepared.Groups()` lists covered groups; `prepared.Input(group)` returns copied
 processed text, source maps, style and paint spans, policies and atomic occurrences.
 Ranges in processed text are UTF-8 byte ranges. Whitespace can collapse, be omitted or expand, while source maps retain its
-provenance. Public loading still admits normal only. A structural atomic marker
+provenance. Public loading admits normal/pre, including mixed scopes. A structural atomic marker
 has an occurrence record; an authored U+FFFC remains text. Atomic interiors
 are separate groups.
 
@@ -578,9 +578,16 @@ See [source regressions](inside_marker_test.go) and the bridge's
 
 ## Prepared whitespace and retained overflow
 
-The public source profile remains **normal-only**. Internal PRE-4 fixtures exercise
-normal/pre processing without a loader option or admission bypass; `pre` admission
-and published visual examples remain a separate gate.
+The public source and typography profiles admit **normal/pre**, including the
+HTML pre hint, explicit/inherited pre, highlighting spans, inline normal/pre
+mixtures and independently styled nested block/atomic owners. A normal override
+of the hint removes preservation and the owner's overflow permission. No loader
+option or private preparation path is needed. No monospace font is inferred.
+
+Other whitespace modes and `tab-size` remain unsupported. All authored `overflow`,
+`overflow-x` and `overflow-y` declarations (including visible) are rejected with
+source locations; the application profile supplies visible horizontal text
+overflow for pre owners, without implementing CSS clipping or scrolling.
 
 Extraction uses core `text.PrepareInline` with normalized owner/inline ancestry,
 source-identified atomic occurrences and explicit four-space tab expansion.

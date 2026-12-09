@@ -289,6 +289,9 @@ func TestFC06UnsupportedBeforeBackend(t *testing.T) {
 	for _, tc := range []struct{ name, source string }{
 		{"multiple-groups", strings.Replace(base, "A<a", "<p>A</p><a", 1)},
 		{"multiple-spans", strings.Replace(base, "A<a", `A<div style="break-before:page"></div><a`, 1)},
+		{"pre-main", strings.Replace(base, "hyphens:none", "hyphens:none;white-space:pre", 1)},
+		{"pre-secondary", strings.Replace(base, "flow-into:notes", "flow-into:notes;white-space:pre", 1)},
+		{"inline-pre", strings.Replace(base, ">ab<", `><span style="white-space:pre">ab</span><`, 1)},
 		{"non-ascii", strings.Replace(base, ">ab<", ">äb<", 1)},
 		{"empty-paragraph", strings.Replace(base, ">ab<", "><", 1)},
 		{"negative-margin", strings.Replace(base, "flow-into:notes", "flow-into:notes;margin-top:-1px", 1)},

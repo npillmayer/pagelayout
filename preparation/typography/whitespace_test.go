@@ -50,8 +50,7 @@ func TestExternalIsolateContinuationRejectsCoincidenceBeforeServices(t *testing.
 	}
 }
 func TestBlankLinesPreventMarginCollapse(t *testing.T) {
-	// Private processed inputs exercise assembly facts. The HTML loader still
-	// admits only normal whitespace and cannot produce these retained LFs.
+	// Direct processed inputs isolate LF assembly facts from HTML preprocessing.
 	b, _ := testBackend(t)
 	for _, source := range []string{"", "\n", "\n\n"} {
 		for _, height := range []dimen.DU{0, 10 * dimen.BP} {

@@ -150,7 +150,7 @@ func checkProfileValue(key string, value style.Property) error {
 		if err != nil {
 			return err
 		}
-		if key == "hyphens" || word == "normal" || key == "unicode-bidi" && word == "isolate" {
+		if key == "hyphens" || word == "normal" || key == "white-space" && word == "pre" || key == "unicode-bidi" && word == "isolate" {
 			return nil
 		}
 		return bad()

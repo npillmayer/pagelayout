@@ -144,9 +144,9 @@ func TestWhitespaceNormalSourceMaps(t *testing.T) {
 	}
 }
 
-func TestWhitespaceLoaderProfileRemainsClosed(t *testing.T) {
+func TestWhitespaceLoaderAdmitsPreOnly(t *testing.T) {
 	input, _ := whitespaceInputs(t)
-	for _, mode := range []string{"nowrap", "pre", "pre-wrap", "pre-line", "break-spaces"} {
+	for _, mode := range []string{"nowrap", "pre-wrap", "pre-line", "break-spaces"} {
 		t.Run(mode, func(t *testing.T) {
 			d, err := Load(strings.NewReader(input), LoadOptions{SourceName: "explicit-lines.html", Stylesheets: []Stylesheet{{SourceName: "whitespace.css", CSS: "p { white-space: " + mode + " }"}}})
 			var failure *LoadError
@@ -159,19 +159,18 @@ func TestWhitespaceLoaderProfileRemainsClosed(t *testing.T) {
 			}
 		})
 	}
-	// The HTML default is still rejected; an explicit normal override follows
-	// current collapse semantics, including HTML's initial-LF handling for pre.
-	d, err := Load(strings.NewReader("<pre>\nA\n\nB\n</pre>"), LoadOptions{})
-	var failure *LoadError
-	if d != nil || !errors.As(err, &failure) || failure.diagnostics()[0].css.value != "pre" {
-		t.Fatal("pre default admitted", d, err)
+	// HTML removes one initial LF. The remaining explicit controls survive pre.
+	d := loaded(t, "<pre>\nA\n\nB\n</pre>", LoadOptions{})
+	groups := extractAllGroups(t, d)
+	if len(groups) != 1 || groups[0].Text != "A\n\nB\n" || !groups[0].AllowTextOverflow {
+		t.Fatal("pre hint/source controls", groups)
 	}
 	d = loaded(t, "<pre style='white-space:normal'>\nA\n\nB\n</pre>", LoadOptions{})
 	var texts []string
 	for _, g := range extractAllGroups(t, d) {
 		texts = append(texts, g.Text)
 	}
-	if !reflect.DeepEqual(texts, []string{"A B"}) {
+	if !reflect.DeepEqual(texts, []string{"A B"}) || extractAllGroups(t, d)[0].AllowTextOverflow {
 		t.Fatal("pre normal override", texts)
 	}
 }

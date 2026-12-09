@@ -137,13 +137,12 @@ sets `hyphens:none` to run without a hyphenator.
 
 Policy and service validation covers the whole document before preparation
 resolves fonts or shapes text. Empty and object-only groups use their owner's policy; processed
-text spans supply policy for other groups. Normal whitespace and normal
-line-height are required. Bidi isolates are supported except for coincident
+text spans supply policy for other groups. Whitespace supports normal/pre; normal
+line-height is required. Bidi isolates are supported except for coincident
 nested openings or closings at the same processed-text offset. The adapter closes
 and reopens external isolates at Unicode bidi-class-B boundaries without inserting
 source characters. Continuation that creates coincident nested events is rejected
-in preflight as well. This does not admit preserved LF through the normal-only
-loader. Markup is evaluated during paragraph construction and is not retained.
+in preflight as well. Effective pre preserves source LF through the public loader. Markup is evaluated during paragraph construction and is not retained.
 
 The document, its registers and its `content.Box` handles remain unchanged by
 preparation. All groups are prepared, including residual content, empty groups
@@ -405,10 +404,11 @@ bounds must be usable finite receivers for these admitted cases.
 Visible RTL list-item admission belongs to content; generic
 paragraph bidi and leading-box support remain unchanged.
 
-## Whitespace wiring before admission
+## Whitespace admission and retained output
 
-Public `Preflight` and `PrepareGroup` continue to reject non-normal whitespace
-and text-overflow permission before font/shaper work. The internal PRE-4 path
+Public `Preflight` and `PrepareGroup` admit normal/pre and reject other modes
+before font/shaper work. Overflow permission must match the exact pre owner;
+an inline pre span in a normal owner does not grant permission. The bridge
 projects `GroupInput.Whitespace` into `khipu.WhitespacePolicy` and supplies it to
 `paragraph.Prepare`. No paint enters shaping styles. Spaces retain their shaper
 advances and optional wrapping permissions remain independent of mandatory LF.
