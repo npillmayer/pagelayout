@@ -6,6 +6,7 @@ import (
 	boxtext "github.com/npillmayer/css-box-layout/text"
 	"github.com/npillmayer/pagelayout/content"
 	"github.com/npillmayer/typography/glyphing/paragraph"
+	typolayout "github.com/npillmayer/typography/layout"
 )
 
 // FragmentSource joins one indivisible rendered coverage record to original
@@ -22,7 +23,8 @@ type FragmentSource struct {
 
 // FragmentEvent associates a source annotation with rendered coverage, without
 // inserting marker material or activating a flow. Line is fragment-local; -1
-// and HasCoverage=false denote structural empty-group affinity. The page layer
+// and HasCoverage=false denote structural empty-group affinity; a nonnegative
+// Line with HasCoverage=false identifies a consumed LF control. The page layer
 // deduplicates an event spanning several groups by source identity and kind.
 type FragmentEvent struct {
 	Event       content.GroupEvent
@@ -73,7 +75,7 @@ type eventKey struct {
 	kind   content.SourceEventKind
 }
 
-func mapFragmentEvents(g content.GroupInput, info paragraph.PrefixInfo, coverage []paragraph.SourceCoverage, seen []eventKey) []FragmentEvent {
+func mapFragmentEvents(g content.GroupInput, info paragraph.PrefixInfo, coverage []paragraph.SourceCoverage, seen []eventKey, fragment *typolayout.Fragment) []FragmentEvent {
 	var out []FragmentEvent
 	keys := slices.Clone(seen)
 	for _, e := range g.Events {
@@ -98,6 +100,37 @@ func mapFragmentEvents(g content.GroupInput, info paragraph.PrefixInfo, coverage
 				if e.Affinity != content.AffinityPreceding {
 					break
 				}
+			}
+		}
+		{
+			// LF is source-consuming control material, not glyph coverage. Its
+			// terminating line owns the event, including leading/consecutive blanks.
+			controlLine := -1
+			for i, l := range fragment.Lines() {
+				r := l.Horizontal.HardBreak.Bytes
+				if r.Start == r.End {
+					continue
+				}
+				match := false
+				switch e.Affinity {
+				case content.AffinityVisible:
+					match = r.Start < e.End && e.Start < r.End
+				case content.AffinityFollowing:
+					match = r.End > e.Start
+				case content.AffinityPreceding:
+					match = info.To.Offset >= e.Start && r.Start < e.Start
+				}
+				if match {
+					controlLine = i
+					if e.Affinity != content.AffinityPreceding {
+						break
+					}
+				}
+			}
+			if controlLine >= 0 && (!found || e.Affinity != content.AffinityPreceding && controlLine < chosen.Line || e.Affinity == content.AffinityPreceding && controlLine > chosen.Line) {
+				out = append(out, FragmentEvent{Event: e, Line: controlLine})
+				keys = append(keys, key)
+				continue
 			}
 		}
 		if found {

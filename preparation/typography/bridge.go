@@ -68,6 +68,9 @@ func (b *Backend) Preflight(groups []content.GroupInput) error {
 		return err
 	}
 	for _, g := range groups {
+		if err := admitWhitespace(g); err != nil {
+			return err
+		}
 		if _, err := b.mapInput(g); err != nil {
 			return err
 		}
@@ -80,6 +83,13 @@ func (b *Backend) Preflight(groups []content.GroupInput) error {
 // Use content.Prepare to ensure every group's preflight precedes all service work.
 // The returned handle belongs only to its session; its concrete type stays private.
 func (b *Backend) PrepareGroup(g content.GroupInput) (content.GroupPreparation, error) {
+	if err := admitWhitespace(g); err != nil {
+		return content.GroupPreparation{}, err
+	}
+	return b.prepareGroup(g)
+}
+
+func (b *Backend) prepareGroup(g content.GroupInput) (content.GroupPreparation, error) {
 	if err := b.checkServices(); err != nil {
 		return content.GroupPreparation{}, err
 	}
@@ -104,7 +114,7 @@ func (b *Backend) PrepareGroup(g content.GroupInput) (content.GroupPreparation, 
 	if m.policy == khipu.ExplicitHyphenation {
 		hyphenator = b.config.Hyphenator
 	}
-	p, err := paragraph.Prepare(paragraph.Input{Leading: m.leading, Text: text, Direction: m.owner.Direction, Markup: m.markup, Atomics: m.anchors},
+	p, err := paragraph.Prepare(paragraph.Input{Whitespace: m.whitespace, Leading: m.leading, Text: text, Direction: m.owner.Direction, Markup: m.markup, Atomics: m.anchors},
 		khipu.PrepareOptions{Hyphenation: m.policy}, khipu.Config{Hyphenator: hyphenator, Streaming: &khipu.StreamingConfig{
 			Resolver: r, Defaults: defaults, NewShaper: b.config.NewShaper, BufferOptions: b.config.BufferOptions,
 		}})
@@ -132,6 +142,7 @@ func (g *preparedGroup) Release() error {
 }
 
 func copyInput(g content.GroupInput) content.GroupInput {
+	g.Whitespace = g.Whitespace.Clone()
 	g.Events = slices.Clone(g.Events)
 	g.Atomics = slices.Clone(g.Atomics)
 	g.Markers = slices.Clone(g.Markers)

@@ -17,6 +17,7 @@ import (
 )
 
 type mappedInput struct {
+	whitespace khipu.WhitespacePolicy
 	leading    *paragraph.LeadingBox
 	owner      typestyle.Style
 	styles     []typestyle.Span
@@ -39,8 +40,8 @@ func mapStyle(s textstyle.Style) (typestyle.Style, error) {
 	if size < 1 {
 		return typestyle.Style{}, unsupported("font-size must be positive")
 	}
-	if s.WhiteSpace != "normal" || s.LineHeight.Kind != textstyle.NormalLineHeight || s.UnicodeBidi != "normal" && s.UnicodeBidi != "isolate" {
-		return typestyle.Style{}, unsupported("text requires normal whitespace/line-height and normal/isolate bidi")
+	if s.WhiteSpace != "normal" && s.WhiteSpace != "pre" || s.LineHeight.Kind != textstyle.NormalLineHeight || s.UnicodeBidi != "normal" && s.UnicodeBidi != "isolate" {
+		return typestyle.Style{}, unsupported("text requires normal/pre whitespace, normal line-height and normal/isolate bidi")
 	}
 	dir, err := mapDirection(s.Direction)
 	if err != nil {
@@ -64,6 +65,15 @@ func (b *Backend) mapInput(g content.GroupInput) (mappedInput, error) {
 	var m mappedInput
 	if !g.Group.Valid() || !g.Owner.Valid() || !utf8.ValidString(g.Text) {
 		return m, groupError(g, content.StagePreflight, fmt.Errorf("%w: invalid group input", contracts.ErrIllegalArguments))
+	}
+	if err := g.Whitespace.Validate(g.Text); err != nil {
+		return m, groupError(g, content.StagePreflight, err)
+	}
+	for _, r := range g.Whitespace.Runs {
+		m.whitespace.Ranges = append(m.whitespace.Ranges, khipu.WhitespaceRange{Start: r.Range.Start, End: r.Range.End, PreserveSpaces: r.Preserve, NoWrap: !r.Wrap})
+	}
+	for _, b := range g.Whitespace.Boundaries {
+		m.whitespace.Boundaries = append(m.whitespace.Boundaries, khipu.WrapBoundary{ByteOffset: b.Offset, Wrap: b.Wrap})
 	}
 	var err error
 	m.leading, err = leadingMarker(g)

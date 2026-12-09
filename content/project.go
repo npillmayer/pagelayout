@@ -253,7 +253,7 @@ func (a *projectionAdapter) element(id sourceID) {
 	r := &a.out.sources[id]
 	s := layout.DefaultComputedStyle()
 	s.FontSizePx = float32(r.typography.FontSize.CSSPixels())
-	s.WhiteSpace = boxtext.WhiteSpaceNormal
+	s.WhiteSpace = projectedWhitespace(r.typography.WhiteSpace)
 	if r.display.ListItem {
 		s.List = a.listStyle(id)
 	}

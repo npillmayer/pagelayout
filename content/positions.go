@@ -244,13 +244,20 @@ func (s *snapshot) positionEvents(inputs []GroupInput) []PositionedEvent {
 				continue
 			}
 			value := g.Text[span.Start:span.End]
-			// CSS collapsible whitespace is not visible anchor content. NBSP remains.
-			trimmed := strings.Trim(value, " \t\r\n\f")
+			// Collapsed whitespace is not visible anchor content. Preserved spaces
+			// and LF are retained material: their terminating line owns events.
+			trimmed := value
+			if span.Style.WhiteSpace != "pre" {
+				trimmed = strings.Trim(value, " \t\r\n\f")
+			}
 			if trimmed == "" {
 				continue
 			}
-			start := span.Start + uint64(len(value)-len(strings.TrimLeft(value, " \t\r\n\f")))
-			end := span.End - uint64(len(value)-len(strings.TrimRight(value, " \t\r\n\f")))
+			start, end := span.Start, span.End
+			if span.Style.WhiteSpace != "pre" {
+				start += uint64(len(value) - len(strings.TrimLeft(value, " \t\r\n\f")))
+				end -= uint64(len(value) - len(strings.TrimRight(value, " \t\r\n\f")))
+			}
 			p := s.logical(span.Box.tree, before[span.Box], span.Source)
 			p.group = g.Group
 			p.offset = start

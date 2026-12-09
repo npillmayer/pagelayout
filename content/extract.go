@@ -1,6 +1,7 @@
 package content
 
 import (
+	"errors"
 	"fmt"
 	"image/color"
 	"slices"
@@ -23,6 +24,9 @@ import (
 type GroupInput struct {
 	// Events maps source annotations to processed bytes without inserting material.
 	Events []GroupEvent
+	// Whitespace retains processed layout facts and normalized ancestry, independently of paint.
+	Whitespace        WhitespaceLayout
+	AllowTextOverflow bool // exact normalized owner, never inherited from an enclosing block
 	GroupInfo
 	Text        string
 	Styles      []TextStyleSpan
@@ -69,7 +73,7 @@ type TextSourceSpan struct {
 	Box        Box
 	Source     SourceRef
 	Range      boxtext.TextRange
-	Kind       string // Empty for identity; otherwise collapsed or omitted.
+	Kind       string // Empty for identity; otherwise collapsed, omitted or expanded.
 	Style      textstyle.Style
 }
 
@@ -136,8 +140,10 @@ func (s *snapshot) extractGroup(tree TreeID, index int) (*GroupInput, error) {
 	var raw strings.Builder
 	var pieces []extractionPiece
 	var scopes []extractionScope
-	var walk func(*layout.LayoutNode) error
-	walk = func(n *layout.LayoutNode) error {
+	processing := boxtext.InlineInput{Scopes: []boxtext.InlineScope{{Parent: -1, WhiteSpace: info.Owner.node().Style.WhiteSpace}}, Tabs: boxtext.ExpandTabsToFourSpaces}
+	g.AllowTextOverflow = info.Owner.node().AllowTextOverflow
+	var walk func(*layout.LayoutNode, int) error
+	walk = func(n *layout.LayoutNode, parent int) error {
 		if n != nil && n.Box == layout.BoxMarker {
 			m, ok := s.trees[tree].markers[n.BoxID]
 			if !ok || m.Group != info.Group || n.Marker == nil || m.ID != n.Marker.ID || n.NodeID != 0 || n.Style != nil || len(n.Children) != 0 || raw.Len() != 0 {
@@ -151,6 +157,11 @@ func (s *snapshot) extractGroup(tree TreeID, index int) (*GroupInput, error) {
 		source := s.sources[n.NodeID]
 		if source.Tree != tree || !source.HasTextStyle {
 			return fail(source.Source, nil, fmt.Errorf("missing source text context"))
+		}
+		scope := parent
+		if n.Box != layout.BoxText {
+			processing.Scopes = append(processing.Scopes, boxtext.InlineScope{Parent: parent, WhiteSpace: n.Style.WhiteSpace})
+			scope = len(processing.Scopes) - 1
 		}
 		start := uint64(raw.Len())
 		p := extractionPiece{start: start, box: Box{s, tree, n.BoxID}, source: source.Source, style: source.TextStyle}
@@ -169,13 +180,20 @@ func (s *snapshot) extractGroup(tree TreeID, index int) (*GroupInput, error) {
 			raw.WriteString(text)
 			p.nodeStart, p.end = n.Text.Range.Start, uint64(raw.Len())
 			pieces = append(pieces, p)
+			if p.start < p.end {
+				processing.Runs = append(processing.Runs, boxtext.InlineRun{Range: boxtext.TextRange{Start: p.start, End: p.end}, Scope: scope})
+			}
 		case layout.BoxInlineBlock:
+			processing.Atomics = append(processing.Atomics, start)
 			raw.WriteRune('\uFFFC')
 			p.atomic, p.end = true, uint64(raw.Len())
 			pieces = append(pieces, p)
+			if p.start < p.end {
+				processing.Runs = append(processing.Runs, boxtext.InlineRun{Range: boxtext.TextRange{Start: p.start, End: p.end}, Scope: scope})
+			}
 		case layout.BoxInline:
 			for _, child := range n.Children {
-				if err := walk(child); err != nil {
+				if err := walk(child, scope); err != nil {
 					return err
 				}
 			}
@@ -190,12 +208,27 @@ func (s *snapshot) extractGroup(tree TreeID, index int) (*GroupInput, error) {
 		return nil
 	}
 	for _, child := range root.Children {
-		if err := walk(child); err != nil {
+		if err := walk(child, 0); err != nil {
 			return nil, err
 		}
 	}
 
-	text, transforms := boxtext.NormalizeNormal(raw.String())
+	processing.Source = raw.String()
+	plan, err := boxtext.PrepareInline(processing)
+	if err != nil {
+		var detail *boxtext.ProcessingError
+		if errors.As(err, &detail) && detail.Range.Start < detail.Range.End {
+			for _, piece := range pieces {
+				if !piece.atomic && detail.Range.Start >= piece.start && detail.Range.Start < piece.end {
+					span := boxtext.TextRange{Start: piece.nodeStart + detail.Range.Start - piece.start, End: piece.nodeStart + min(detail.Range.End, piece.end) - piece.start}
+					return nil, fail(piece.source, &span, err)
+				}
+			}
+		}
+		return nil, fail(info.Source, nil, err)
+	}
+	text, transforms := plan.Text, plan.Spans
+	g.Whitespace = WhitespaceLayout{Scopes: plan.Scopes, Runs: plan.Runs, Boundaries: plan.Boundaries}
 	g.Text = text
 	pi := 0
 	for _, tr := range transforms {
@@ -224,7 +257,7 @@ func (s *snapshot) extractGroup(tree TreeID, index int) (*GroupInput, error) {
 			}
 			// First-unit ownership applies consistently to style, paint, policy
 			// and isolate scopes. All raw contributors still have source spans.
-			if start < end && (tr.Kind == "" || tr.Kind == "collapsed" && from == tr.SourceStart) {
+			if start < end && (tr.Kind == "" || (tr.Kind == "collapsed" || tr.Kind == "expanded") && from == tr.SourceStart) {
 				g.appendStyle(start, end, p.style)
 				if !p.atomic {
 					g.Hyphens = append(g.Hyphens, HyphenationSpan{start, end, p.style.Hyphens, p.box, p.source, ref})

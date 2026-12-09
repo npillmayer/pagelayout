@@ -339,6 +339,7 @@ func releaseGroups(owned []ownedGroup) error {
 }
 
 func cloneGroupInput(g GroupInput) GroupInput {
+	g.Whitespace = g.Whitespace.Clone()
 	g.Events = slices.Clone(g.Events)
 	g.Atomics = slices.Clone(g.Atomics)
 	g.Markers = slices.Clone(g.Markers)

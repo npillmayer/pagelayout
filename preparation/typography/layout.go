@@ -153,6 +153,11 @@ func (i *layoutInvocation) LayoutGroup(handle content.GroupHandle, r content.Inl
 		return fail(err)
 	}
 	summary, err := inlineSummary(h.input, result)
+	if err == nil && r.AllowTextOverflow {
+		summary.TextBounds, err = retainedTextBounds(result.VList.Frozen(), result.VList.Lines(), summary.Extent.H)
+		summary.Extent.W = r.Width
+		containMarkers(h.input, summary.Markers, &summary.Extent)
+	}
 	if err == nil && r.FirstLine.Active {
 		lines := result.VList.Lines()
 		if len(lines) == 0 {
@@ -282,4 +287,12 @@ func (r *Result) Markers() []content.PlacedMarker {
 		return nil
 	}
 	return r.css.Markers()
+}
+
+// ParagraphBounds returns copied whole-layout allocation/text bounds in CSS pixels.
+func (r *Result) ParagraphBounds() []content.ParagraphBounds {
+	if r == nil {
+		return nil
+	}
+	return r.css.Paragraphs()
 }

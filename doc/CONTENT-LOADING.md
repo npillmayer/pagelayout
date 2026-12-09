@@ -1124,3 +1124,21 @@ material without rebuilding or restyling it.
 Do not require general fragmentation before completing content loading. Equally,
 do not call this material prepared paragraphs: no fonts have been selected,
 base shaping performed or paragraph continuation tokens created yet.
+
+### Prepared whitespace boundary (PRE-4)
+
+The authored/effective loader profile remains normal-only. Detached extraction
+now delegates normal/pre processing to core PrepareInline, retaining four-space
+tab expansions, normalized ancestry, source maps and owner-qualified overflow.
+The typography public preparation guard independently remains closed. Internal
+fixtures verify preparation, finite fitting, composition and retained rendering;
+no public bypass is supplied. See [the content API](../content/README.md#prepared-whitespace-and-retained-overflow)
+for copied layout facts and separate allocation/content bounds. Constrained
+dynamic-height enumeration retains its explicit normal-only policy guard.
+
+Final composition restores owner-local width checks even for `Complete` results
+and atomic interiors. It rebuilds each translated fragment's allocation/content
+bounds from retained geometry with outward rounding. These checks do not reshape
+text or grant whitespace admission. Regressions compare finite fitting with
+completion followed by composition, include fractional and signed bounds, and
+retain source/paint inspection after session closure.

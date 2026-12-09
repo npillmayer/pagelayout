@@ -258,8 +258,8 @@ width and consumes no register items. Keep using the same source `Box` handles.
 
 `prepared.Groups()` lists covered groups; `prepared.Input(group)` returns copied
 processed text, source maps, style and paint spans, policies and atomic occurrences.
-Ranges in processed text are UTF-8 byte ranges. Whitespace can collapse or be
-omitted, while source maps retain its provenance. A structural atomic marker
+Ranges in processed text are UTF-8 byte ranges. Whitespace can collapse, be omitted or expand, while source maps retain its
+provenance. Public loading still admits normal only. A structural atomic marker
 has an occurrence record; an authored U+FFFC remains text. Atomic interiors
 are separate groups.
 
@@ -479,9 +479,18 @@ equality of selected handles is not an occurrence identity contract.
 
 Call `ComposeFragments(width, height, fragments)` with fragments fitted at the
 receiver's width and ordered as they should appear. It returns positioned fragments,
-combined `Extent` and `Fits`, without needing a session or paragraph backend.
+combined allocated `Extent`, separate `AllocationBounds`/`ContentBounds`, and `Fits`, without needing a session or paragraph backend.
 Inputs remain unchanged. Use the composition's extent for occupied receiver space;
-individual fragments retain their standalone allocations.
+individual fragments retain their standalone `Extent`. Their receiver-relative
+bounds are rebuilt from translated placements and each fragment's standalone
+margin envelope, with outward rounding. The aggregate uses the composed margin
+geometry; it does not add each standalone margin envelope again.
+
+Composition checks each paragraph's allocation against its retained owner's
+content width, including paragraphs inside completed atomics. Unpermitted text
+must also fit that owner and the receiver. Only explicitly permitted horizontal
+text may extend beyond either; allocation and vertical bounds remain strict.
+This applies to `Complete` results too: completion alone never certifies fit.
 
 For intermediate branches whose trailing margins may collapse with a following
 negative leading margin, fit with `DeferVerticalBounds: true`. Such choices have
@@ -566,3 +575,40 @@ atomically. Detached paragraph scopes retain their inside marker even when the
 source item container is not selected. Outside placement and `none` are unchanged.
 See [source regressions](inside_marker_test.go) and the bridge's
 [numeric and continuation controls](../preparation/typography/inside_numeric_test.go).
+
+## Prepared whitespace and retained overflow
+
+The public source profile remains **normal-only**. Internal PRE-4 fixtures exercise
+normal/pre processing without a loader option or admission bypass; `pre` admission
+and published visual examples remain a separate gate.
+
+Extraction uses core `text.PrepareInline` with normalized owner/inline ancestry,
+source-identified atomic occurrences and explicit four-space tab expansion.
+`GroupInput.Whitespace` carries copied scopes, processed runs and join permissions;
+its validation checks coverage and computed normal/pre facts. Style, paint, source
+maps and events remain separate. Expanded spans map all four output spaces to one
+decoded tab; LF keeps its original source. Processing errors retain a located
+source range. Preserved spaces/LF count as event material; collapsed whitespace
+keeps its existing affinity rules.
+
+`GroupInput.AllowTextOverflow` and execution requests carry permission from the
+exact normalized block owner. Anonymous blocks use their source owner context;
+an inline pre span cannot grant its normal owner permission. Nested owners remain
+independent. Core Build never infers this policy itself.
+
+Whole layout exposes copied `ParagraphBounds` through `LayoutResult.Paragraphs()`.
+Fitted paragraphs retain `Extent`, `TextBounds` and `AllowTextOverflow` with qualified
+source identity. `FitFragment.AllocationBounds()` and `ContentBounds()` distinguish
+allocation/structural material from actual text bounds, including signed overflow.
+`ComposeFragments` returns both aggregate bounds, checks all structural/atomic/
+marker geometry, owner-local widths and vertical bounds, and exempts only permitted
+horizontal text. Completed nested paragraphs keep their own policy. Individual
+fragment bounds are recomputed after translation and enclose the retained
+placements without rounding tolerances; repeated composition does not inflate them.
+It invokes no paragraph service and leaves earlier fragments unchanged. Extension
+Fill and detached paragraph/block scopes carry the same copied facts and exact
+continuations. Closing execution leaves selected geometry/paint/source data valid.
+
+Constrained dynamic-height enumeration rejects non-normal effective scopes/runs
+or text-overflow permission before exploratory fitting. This implementation does
+not broaden that family's ceiling/exhaustive proof or its public admission.

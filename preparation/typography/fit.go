@@ -10,6 +10,7 @@ import (
 	"github.com/npillmayer/khipu/dimen"
 	"github.com/npillmayer/pagelayout/content"
 	"github.com/npillmayer/typography/glyphing/paragraph"
+	retainedlayout "github.com/npillmayer/typography/layout"
 	typolayout "github.com/npillmayer/typography/layout"
 )
 
@@ -337,10 +338,22 @@ func (i fitInvocation) FitGroup(ctx context.Context, handle content.GroupHandle,
 		if err != nil {
 			return fail(err)
 		}
-		events := mapFragmentEvents(h.input, info, selected.Coverage(), seen)
+		events := mapFragmentEvents(h.input, info, selected.Coverage(), seen, selected.Fragment())
 		end := paragraphPoint(info.To)
 		a := layout.ParagraphAlternative{End: end, Complete: info.Status == paragraph.FitComplete, Extent: layout.InlineExtent{W: w, H: ht}, Atomics: placements, Markers: markers,
 			Output: &fitOutput{copyInput(h.input), info, selected.Fragment(), coverage, events}, AllowsMarginCollapse: len(selected.Fragment().Lines()) == 0 && ht == 0 && len(placements) == 0}
+		if r.AllowTextOverflow {
+			lines := selected.Fragment().Lines()
+			placements := make([]retainedlayout.Line, len(lines))
+			for j, l := range lines {
+				placements[j] = l.Line
+			}
+			a.TextBounds, err = retainedTextBounds(selected.Fragment().Frozen(), placements, ht)
+			if err != nil {
+				return fail(err)
+			}
+			a.Extent.W = r.Width
+		}
 		containMarkers(h.input, a.Markers, &a.Extent)
 		if a.Complete && len(consumed)+len(markers) != len(h.input.Markers) {
 			return fail(content.ErrPreparationProtocol)
@@ -428,4 +441,20 @@ func fitPlacements(g content.GroupInput, r content.GroupFitRequest, p *paragraph
 		out = append(out, layout.AtomicPlacement{BoxID: r.Atomics[index].BoxID, X: x, Y: y})
 	}
 	return out, nil
+}
+
+// AllocationBounds returns the retained structural/allocated bounds in CSS pixels.
+func (f *Fragment) AllocationBounds() layout.Rect {
+	if f == nil {
+		return layout.Rect{}
+	}
+	return f.css.AllocationBounds()
+}
+
+// ContentBounds includes permitted text overflow in receiver coordinates.
+func (f *Fragment) ContentBounds() layout.Rect {
+	if f == nil {
+		return layout.Rect{}
+	}
+	return f.css.ContentBounds()
 }

@@ -232,6 +232,9 @@ func (m *constrainedEnumeration) validateMaterial(doc *content.Document, b PlanB
 		if !ok {
 			return content.ErrPreparationProtocol
 		}
+		if err := validateDynamicWhitespace(input); err != nil {
+			return err
+		}
 		if input.Text == "" {
 			return unsupported("does not support empty source paragraphs")
 		}
@@ -569,6 +572,23 @@ func (m *constrainedEnumeration) assess(frames []template.FrameInfo, main, secon
 	}
 	if prefer {
 		m.best, m.bestRank = x.best, x.bestRank
+	}
+	return nil
+}
+
+// Keep the dynamic-height family's ceiling/exhaustive proof on normal policy.
+// This guard precedes all exploratory fitting, including empty pre scopes.
+func validateDynamicWhitespace(input content.GroupInput) error {
+	unsupported := func() error {
+		return fmt.Errorf("%w: content-height fitting requires normal whitespace without text overflow", ErrUnsupported)
+	}
+	if input.AllowTextOverflow || input.TextStyle.WhiteSpace != "normal" || !input.Whitespace.NormalOnly() {
+		return unsupported()
+	}
+	for _, s := range input.Styles {
+		if s.Style.WhiteSpace != "normal" {
+			return unsupported()
+		}
 	}
 	return nil
 }

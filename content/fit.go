@@ -25,14 +25,15 @@ type GroupFitRequest struct {
 	Markers         []layout.InlineMarker
 	ConsumedMarkers []layout.BoxID
 
-	FirstLine     layout.FirstLineMinimum
-	Group, Owner  Box
-	Width, Height float32
-	Complete      bool
-	From          layout.ParagraphPosition
-	Checkpoint    layout.FitPayload
-	Used          layout.UsedValuesView
-	Atomics       []layout.ParagraphAtomic
+	FirstLine         layout.FirstLineMinimum
+	Group, Owner      Box
+	Width, Height     float32
+	AllowTextOverflow bool
+	Complete          bool
+	From              layout.ParagraphPosition
+	Checkpoint        layout.FitPayload
+	Used              layout.UsedValuesView
+	Atomics           []layout.ParagraphAtomic
 }
 
 // GroupFitter executes retained preparation synchronously under the session's
@@ -379,7 +380,7 @@ func (r *fitRelay) EnumerateParagraph(ctx context.Context, req layout.ParagraphF
 	var status layout.FitEnumeration
 	err := r.state.useGroup(g, owner, func(h GroupHandle) error {
 		var err error
-		status, err = r.backend.FitGroup(ctx, h, GroupFitRequest{Markers: slices.Clone(req.Markers), ConsumedMarkers: slices.Clone(req.ConsumedMarkers), FirstLine: req.FirstLine, Group: g, Owner: owner, Width: req.Width, Height: req.Height, Complete: req.Complete, From: req.From, Checkpoint: req.Checkpoint, Used: req.Used, Atomics: req.Atomics}, yield)
+		status, err = r.backend.FitGroup(ctx, h, GroupFitRequest{Markers: slices.Clone(req.Markers), ConsumedMarkers: slices.Clone(req.ConsumedMarkers), FirstLine: req.FirstLine, Group: g, Owner: owner, AllowTextOverflow: req.AllowTextOverflow, Width: req.Width, Height: req.Height, Complete: req.Complete, From: req.From, Checkpoint: req.Checkpoint, Used: req.Used, Atomics: req.Atomics}, yield)
 		if err != nil {
 			return preparationFailure(StageFitting, info, err)
 		}
@@ -431,6 +432,8 @@ type FitParagraph struct {
 	Complete                   bool
 	X, Y                       float32 // receiving-rectangle coordinates, CSS pixels
 	Extent                     layout.InlineExtent
+	TextBounds                 layout.Rect
+	AllowTextOverflow          bool
 	Output                     layout.FitPayload
 }
 
@@ -448,13 +451,14 @@ type FitContainer struct {
 // session or backend. Geometry/paint are copied; paragraph payloads are cloned
 // on inspection. It includes consumed atomic interiors, never suffix interiors.
 type FitFragment struct {
-	markers    []PlacedMarker
-	root       Box
-	extent     layout.InlineExtent
-	geometry   map[Box]layout.LayoutGeometry
-	used       map[Box]layout.UsedValues
-	containers []FitContainer
-	paragraphs []FitParagraph
+	markers                         []PlacedMarker
+	root                            Box
+	extent                          layout.InlineExtent
+	allocationBounds, contentBounds layout.Rect
+	geometry                        map[Box]layout.LayoutGeometry
+	used                            map[Box]layout.UsedValues
+	containers                      []FitContainer
+	paragraphs                      []FitParagraph
 }
 
 // Root returns the source block or detached paragraph group represented by this fragment.
@@ -539,7 +543,7 @@ func (a FitAlternative) Complete() bool { return a.complete }
 func (a FitAlternative) StopReached() bool { return a.stop }
 
 func (f *Fitter) freezeFragment(a layout.FitAlternative) (*FitFragment, error) {
-	out := &FitFragment{root: f.Root(), extent: a.Extent(), geometry: map[Box]layout.LayoutGeometry{}, used: map[Box]layout.UsedValues{}}
+	out := &FitFragment{root: f.Root(), extent: a.Extent(), allocationBounds: a.AllocationBounds(), contentBounds: a.ContentBounds(), geometry: map[Box]layout.LayoutGeometry{}, used: map[Box]layout.UsedValues{}}
 	markers, err := retainMarkers(f.Root(), a.Markers())
 	if err != nil {
 		return nil, err
@@ -594,7 +598,26 @@ func (f *Fitter) freezeFragment(a layout.FitAlternative) (*FitFragment, error) {
 			y += g.Content.Y
 			id = g.RelativeTo
 		}
-		out.paragraphs = append(out.paragraphs, FitParagraph{FragmentID{&fragmentIdentity{}}, box, f.boxes[p.Owner], f.groups[box].ParentAtomic, p.From, p.To, p.Complete, x, y, p.Extent, p.Output})
+		out.paragraphs = append(out.paragraphs, FitParagraph{FragmentID{&fragmentIdentity{}}, box, f.boxes[p.Owner], f.groups[box].ParentAtomic, p.From, p.To, p.Complete, x, y, p.Extent, p.TextBounds, p.AllowTextOverflow, p.Output})
 	}
 	return out, nil
+}
+
+// AllocationBounds returns copied receiver-relative allocated/structural bounds.
+// Composition rebuilds these outward bounds from translated placements and the
+// fragment's standalone margin envelope; Extent keeps its standalone value.
+func (f *FitFragment) AllocationBounds() layout.Rect {
+	if f == nil {
+		return layout.Rect{}
+	}
+	return f.allocationBounds
+}
+
+// ContentBounds adds actual text bounds, including owner-permitted overflow.
+// After composition it outwardly encloses the translated retained material.
+func (f *FitFragment) ContentBounds() layout.Rect {
+	if f == nil {
+		return layout.Rect{}
+	}
+	return f.contentBounds
 }

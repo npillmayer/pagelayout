@@ -11,12 +11,14 @@ import (
 
 // FrameComposition places independent branch fragments in source order inside
 // one receiver. Fragments keep source identity and frozen paragraph payloads.
-// Fits certifies physical bounds; finite intermediate arrangements can be too
-// tall until a following branch collapses a trailing margin.
+// Fits checks allocation and physical bounds, including each paragraph owner's
+// width, except explicitly permitted horizontal text overflow. Finite intermediate
+// arrangements can be too tall until a following branch collapses a trailing margin.
 type FrameComposition struct {
-	Fragments []*FitFragment
-	Extent    layout.InlineExtent
-	Fits      bool
+	Fragments                       []*FitFragment
+	Extent                          layout.InlineExtent
+	AllocationBounds, ContentBounds layout.Rect
+	Fits                            bool
 }
 
 type compositionReplay map[layout.BoxID]layout.InlineExtent
@@ -32,6 +34,9 @@ func (p compositionReplay) LayoutInline(r layout.InlineRequest) (layout.InlineRe
 // ComposeFragments repositions already fitted, independently rooted material.
 // Each root remains a containment boundary for its frozen interior; its outside
 // margins adjoin sibling roots through the core's normal FlowLayout rules.
+// Complete fragments are not fit certificates: owner-local allocation/text checks
+// apply again, including inside atomics. Each moved fragment's bounds are rebuilt
+// from its retained placements and standalone margin envelope, rounding outwards.
 // No paragraph service runs. Inputs, continuations and earlier output are unchanged.
 func ComposeFragments(width, height float32, parts []*FitFragment) (FrameComposition, error) {
 	fail := func() (FrameComposition, error) {
@@ -75,7 +80,11 @@ func ComposeFragments(width, height float32, parts []*FitFragment) (FrameComposi
 		return FrameComposition{}, err
 	}
 	out := FrameComposition{Fits: true, Extent: layout.InlineExtent{H: laid.Geometry[1].Frame.H}}
+	var allocated, occupied retainedBounds
 	check := func(r layout.Rect) bool {
+		if !allocated.add(r, 0, 0) || !occupied.add(r, 0, 0) {
+			return false
+		}
 		if !finite(r.X) || !finite(r.Y) || !finite(r.W) || !finite(r.H) || !finite(r.X+r.W) || !finite(r.Y+r.H) || r.W < 0 || r.H < 0 {
 			return false
 		}
@@ -104,6 +113,21 @@ func ComposeFragments(width, height float32, parts []*FitFragment) (FrameComposi
 		old.Content.X += dx
 		old.Content.Y += dy
 		q.geometry[p.root] = old
+		// Rebuild bounds from the published translated placements, not a shifted
+		// rounded rectangle. Separate float32 position updates can enlarge the
+		// envelope. Keep this fragment's standalone margins without adding them
+		// again to the composed frame's collapsed-margin envelope.
+		var partAllocated, partOccupied retainedBounds
+		margin := p.used[p.root].Margin
+		left, top := float64(old.Frame.X)-float64(margin.Left), float64(old.Frame.Y)-float64(margin.Top)
+		right := max(left, float64(old.Frame.X)+float64(old.Frame.W)+float64(margin.Right))
+		bottom := max(top, float64(old.Frame.Y)+float64(old.Frame.H)+float64(margin.Bottom))
+		if !partAllocated.addEdges(left, top, right, bottom) || !partOccupied.addEdges(left, top, right, bottom) {
+			return fail()
+		}
+		checkPart := func(r layout.Rect) bool {
+			return partAllocated.add(r, 0, 0) && partOccupied.add(r, 0, 0) && check(r)
+		}
 		for _, g := range q.geometry {
 			r := g.Frame
 			for parent := g.RelativeTo; parent != 0; {
@@ -112,7 +136,7 @@ func ComposeFragments(width, height float32, parts []*FitFragment) (FrameComposi
 				r.Y += pg.Content.Y
 				parent = pg.RelativeTo
 			}
-			if !check(r) {
+			if !checkPart(r) {
 				return fail()
 			}
 		}
@@ -127,7 +151,7 @@ func ComposeFragments(width, height float32, parts []*FitFragment) (FrameComposi
 				r.Y += pg.Content.Y
 				parent = pg.RelativeTo
 			}
-			if !check(r) {
+			if !checkPart(r) {
 				return fail()
 			}
 		}
@@ -138,9 +162,36 @@ func ComposeFragments(width, height float32, parts []*FitFragment) (FrameComposi
 			g := &q.paragraphs[j]
 			g.X += dx
 			g.Y += dy
-			if !check(layout.Rect{X: g.X, Y: g.Y, W: g.Extent.W, H: g.Extent.H}) {
+			b := g.TextBounds
+			if !partOccupied.add(b, float64(g.X), float64(g.Y)) || !occupied.add(b, float64(g.X), float64(g.Y)) {
 				return fail()
 			}
+			owner, ok := q.used[g.Owner]
+			if !ok {
+				return fail()
+			}
+			// Completion may have bypassed finite fitting. The receiving frame's
+			// width cannot replace the exact owner's narrower content allocation.
+			if g.Extent.W > owner.ContentWidth || !g.AllowTextOverflow && (b.X < 0 || float64(b.X)+float64(b.W) > float64(owner.ContentWidth)) {
+				out.Fits = false
+			}
+			left, top := float64(g.X)+float64(b.X), float64(g.Y)+float64(b.Y)
+			right, bottom := left+float64(b.W), top+float64(b.H)
+			if top < 0 || bottom > float64(height) || !g.AllowTextOverflow && (left < 0 || right > float64(width)) {
+				out.Fits = false
+			}
+			if !checkPart(layout.Rect{X: g.X, Y: g.Y, W: g.Extent.W, H: g.Extent.H}) {
+				return fail()
+			}
+		}
+		var ok bool
+		q.allocationBounds, ok = partAllocated.rect()
+		if !ok {
+			return fail()
+		}
+		q.contentBounds, ok = partOccupied.rect()
+		if !ok {
+			return fail()
 		}
 		out.Fragments = append(out.Fragments, &q)
 	}
@@ -149,6 +200,18 @@ func ComposeFragments(width, height float32, parts []*FitFragment) (FrameComposi
 	}
 	if out.Extent.H > height || out.Extent.W > width {
 		out.Fits = false
+	}
+	if !allocated.add(layout.Rect{W: out.Extent.W, H: out.Extent.H}, 0, 0) || !occupied.add(layout.Rect{W: out.Extent.W, H: out.Extent.H}, 0, 0) {
+		return fail()
+	}
+	var ok bool
+	out.AllocationBounds, ok = allocated.rect()
+	if !ok {
+		return fail()
+	}
+	out.ContentBounds, ok = occupied.rect()
+	if !ok {
+		return fail()
 	}
 	return out, nil
 }

@@ -13,7 +13,8 @@ import (
 // Width and core geometry are CSS pixels. Atomics are border dimensions realized
 // for this layout invocation, separate from retained paragraph preparation.
 type InlineLayoutRequest struct {
-	Markers []layout.InlineMarker
+	AllowTextOverflow bool
+	Markers           []layout.InlineMarker
 
 	FirstLine    layout.FirstLineMinimum
 	Group, Owner Box
@@ -34,10 +35,11 @@ type GroupLayouter interface {
 // LayoutResult owns completed CSS geometry and source identities, not a session.
 // Accessors return copies; Box identities remain qualified by their source tree.
 type LayoutResult struct {
-	markers  []PlacedMarker
-	root     Box
-	geometry map[Box]layout.LayoutGeometry
-	groups   []GroupInfo
+	paragraphs []ParagraphBounds
+	markers    []PlacedMarker
+	root       Box
+	geometry   map[Box]layout.LayoutGeometry
+	groups     []GroupInfo
 }
 
 // Root returns the source root whose complete geometry this result describes.
@@ -93,7 +95,7 @@ func Layout(p *PreparedSnapshot, s *PreparationSession, root Box, width float32,
 			return fail(ErrInvalidPreparation)
 		}
 		groups := slices.Collect(layout.InlineGroups(root.node()))
-		i := &layoutAdapter{intrinsicAdapter: intrinsicAdapter{state: st, root: root, backend: backend}, backend: backend, expected: make(map[Box]Box), started: make(map[Box]bool)}
+		i := &layoutAdapter{intrinsicAdapter: intrinsicAdapter{state: st, root: root, backend: backend}, backend: backend, expected: make(map[Box]Box), started: make(map[Box]bool), summaries: make(map[Box]layout.InlineResult)}
 		for _, g := range groups {
 			group := Box{root.owner, root.tree, g.Group.BoxID}
 			owner := Box{root.owner, root.tree, g.Owner.BoxID}
@@ -128,6 +130,12 @@ func Layout(p *PreparedSnapshot, s *PreparationSession, root Box, width float32,
 			info.Atomics = slices.Clone(info.Atomics)
 			info.Markers = slices.Clone(info.Markers)
 			out.groups = append(out.groups, info)
+			v := i.summaries[info.Group]
+			bounds := layout.Rect{W: v.Extent.W, H: v.Extent.H}
+			if v.TextBounds != nil {
+				bounds = *v.TextBounds
+			}
+			out.paragraphs = append(out.paragraphs, ParagraphBounds{Group: info.Group, Owner: info.Owner, Extent: v.Extent, TextBounds: bounds, AllowTextOverflow: info.Owner.node().AllowTextOverflow})
 		}
 		return nil
 	})
@@ -139,9 +147,10 @@ func Layout(p *PreparedSnapshot, s *PreparationSession, root Box, width float32,
 
 type layoutAdapter struct {
 	intrinsicAdapter
-	backend  GroupLayouter
-	expected map[Box]Box
-	started  map[Box]bool
+	backend   GroupLayouter
+	expected  map[Box]Box
+	started   map[Box]bool
+	summaries map[Box]layout.InlineResult
 }
 
 var _ layout.InlineLayouter = (*layoutAdapter)(nil)
@@ -160,7 +169,7 @@ func (i *layoutAdapter) LayoutInline(r layout.InlineRequest) (layout.InlineResul
 	var out layout.InlineResult
 	err := i.state.useGroup(g, owner, func(h GroupHandle) error {
 		var err error
-		out, err = i.backend.LayoutGroup(h, InlineLayoutRequest{Markers: slices.Clone(r.Markers), Group: g, Owner: owner, Width: r.ContentWidth, Used: r.Used, Atomics: r.Atomics, FirstLine: r.FirstLine})
+		out, err = i.backend.LayoutGroup(h, InlineLayoutRequest{Markers: slices.Clone(r.Markers), Group: g, Owner: owner, AllowTextOverflow: r.AllowTextOverflow, Width: r.ContentWidth, Used: r.Used, Atomics: r.Atomics, FirstLine: r.FirstLine})
 		if err != nil {
 			return preparationFailure(StageLayout, i.state.owned[i.state.index[g]].info, err)
 		}
@@ -169,5 +178,27 @@ func (i *layoutAdapter) LayoutInline(r layout.InlineRequest) (layout.InlineResul
 	if err != nil {
 		return layout.InlineResult{}, err
 	}
+	if out.TextBounds != nil {
+		b := *out.TextBounds
+		out.TextBounds = &b
+	}
+	i.summaries[g] = out
 	return out, nil
+}
+
+// ParagraphBounds retains whole-layout allocation and text-only bounds relative
+// to the qualified owner's content origin. Values never borrow callback scratch.
+type ParagraphBounds struct {
+	Group, Owner      Box
+	Extent            layout.InlineExtent
+	TextBounds        layout.Rect
+	AllowTextOverflow bool
+}
+
+// Paragraphs returns copied paragraph bounds in normalized source order.
+func (r *LayoutResult) Paragraphs() []ParagraphBounds {
+	if r == nil {
+		return nil
+	}
+	return slices.Clone(r.paragraphs)
 }

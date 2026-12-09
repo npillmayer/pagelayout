@@ -318,6 +318,7 @@ func (s *snapshot) indexTree(id TreeID) error {
 			return fmt.Errorf("group %d has no block owner", g.Group.BoxID)
 		}
 		c := s.sources[t.contexts[g.Owner.BoxID]]
+		g.Owner.AllowTextOverflow = c.TextStyle.WhiteSpace == "pre"
 		info := GroupInfo{Group: Box{s, id, g.Group.BoxID}, Owner: Box{s, id, g.Owner.BoxID},
 			Source: c.Source, TextStyle: c.TextStyle}
 		if g.ParentAtomic != nil {

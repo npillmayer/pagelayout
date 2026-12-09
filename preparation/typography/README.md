@@ -404,3 +404,26 @@ atomic nesting, and an atomic suffix after a marker-only prefix. Measured min/ma
 bounds must be usable finite receivers for these admitted cases.
 Visible RTL list-item admission belongs to content; generic
 paragraph bidi and leading-box support remain unchanged.
+
+## Whitespace wiring before admission
+
+Public `Preflight` and `PrepareGroup` continue to reject non-normal whitespace
+and text-overflow permission before font/shaper work. The internal PRE-4 path
+projects `GroupInput.Whitespace` into `khipu.WhitespacePolicy` and supplies it to
+`paragraph.Prepare`. No paint enters shaping styles. Spaces retain their shaper
+advances and optional wrapping permissions remain independent of mandatory LF.
+
+For permitted overflow, allocated width is the receiver width while `TextBounds`
+is computed from frozen knot advances, including preserved spaces. Atomics and
+generated markers retain separate strict geometry. No font query, reshaping or
+ink measurement is used to report bounds. Ordinary groups retain existing extent
+behavior. `Result.ParagraphBounds()` and fitted `Fragment.AllocationBounds()` /
+`ContentBounds()` expose copies through the neutral content results.
+
+Height-fitting reuses Trial/FitPrefixes. Continuation uses first-fit as before;
+no additional breaker profile is admitted. Source maps retain tab expansion and
+blank/terminal LF consumption. Events on LF belong to the terminating line,
+including blank lines, using retained HardBreak ranges rather than fabricated
+glyph coverage. Such FragmentEvents have a nonnegative Line and HasCoverage=false.
+Retained proof tests close preparation and seal font/shaper preparation services
+before rendering, preserving the separate paint input.

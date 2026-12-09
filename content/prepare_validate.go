@@ -23,6 +23,12 @@ func validateGroupInput(g GroupInput) error {
 		g.Source != owner.Context || g.TextStyle != owner.TextStyle || !utf8.ValidString(g.Text) {
 		return bad("invalid group/owner/text context")
 	}
+	if err := g.Whitespace.Validate(g.Text); err != nil {
+		return err
+	}
+	if g.AllowTextOverflow != g.Owner.node().AllowTextOverflow || g.AllowTextOverflow != (g.TextStyle.WhiteSpace == "pre") || g.Whitespace.Scopes[0].WhiteSpace != g.Owner.node().Style.WhiteSpace {
+		return bad("whitespace owner correspondence")
+	}
 	qualified := func(b Box) bool { return b.owner == s && b.tree == g.Group.tree && b.Valid() }
 	sourceOK := func(ref SourceRef) bool {
 		return ref.NodeID > 0 && uint64(ref.NodeID) < uint64(len(s.sources)) && s.sources[ref.NodeID].Source == ref && s.sources[ref.NodeID].Tree == g.Group.tree
@@ -96,6 +102,10 @@ func validateGroupInput(g GroupInput) error {
 		case "":
 			if part != out {
 				return bad("identity source mapping")
+			}
+		case "expanded":
+			if part != "\t" || out != "    " {
+				return bad("expanded tab source mapping")
 			}
 		case "collapsed", "omitted":
 			if strings.Trim(part, " \t\r\n\f") != "" || span.Kind == "collapsed" && out != " " || span.Kind == "omitted" && out != "" {
