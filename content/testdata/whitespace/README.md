@@ -28,4 +28,12 @@ TYPE-WS-01 now verifies typography struts, source metrics, bidi scopes, height
 fitting and retained real-font proofs. The bridge tests private processed LF
 inputs for CSS isolate continuation and blank-line margin-collapse facts. This
 does not enable preserved whitespace in content. These source fixtures need no
-fonts; preserved modes, tabs and generated `<br>` remain later delivery gates. Tests never regenerate expectations.
+fonts; preserved-mode admission and generated `<br>` remain later delivery gates. Tests never regenerate expectations.
+
+PRE-1 adds `TestPreSourceProcessingBeforeAdmission` without changing these
+fixtures. It sends decoded HTML text through `css-box-layout/text.PrepareInline`,
+checking initial-newline handling, literal CRLF preprocessing, four-space tab
+expansion, exact UTF-8 maps and inline run ownership. Public loading still rejects
+`pre`; a normal override keeps its existing text. Content projection uses
+`text.WhiteSpaceNormal` after the shared enum's move; normal extraction continues
+through `NormalizeNormal`, now an entry into the same processing engine.
