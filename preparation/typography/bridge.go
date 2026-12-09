@@ -110,10 +110,19 @@ func (b *Backend) PrepareGroup(g content.GroupInput) (content.GroupPreparation, 
 	if m.policy == khipu.ExplicitHyphenation {
 		hyphenator = b.config.Hyphenator
 	}
+	config := khipu.Config{Hyphenator: hyphenator, Streaming: &khipu.StreamingConfig{
+		Resolver: r, Defaults: defaults, NewShaper: b.config.NewShaper, BufferOptions: b.config.BufferOptions,
+	}}
+	if g.TextStyle.WhiteSpace == "pre" {
+		// This document profile aligns pre lines physically left, including RTL.
+		// The default EOF fill moves to the left of RTL text; suppress it so EOF
+		// and LF termination have identical placement. paragraphHorizontal puts
+		// positive slack at the physical right edge in layout and continuation,
+		// leaving fixed spaces and bidi order unchanged.
+		config.ParFillSkip = &khipu.KnotCore{}
+	}
 	p, err := paragraph.Prepare(paragraph.Input{Whitespace: m.whitespace, Leading: m.leading, Text: text, Direction: m.owner.Direction, Markup: m.markup, Atomics: m.anchors},
-		khipu.PrepareOptions{Hyphenation: m.policy}, khipu.Config{Hyphenator: hyphenator, Streaming: &khipu.StreamingConfig{
-			Resolver: r, Defaults: defaults, NewShaper: b.config.NewShaper, BufferOptions: b.config.BufferOptions,
-		}})
+		khipu.PrepareOptions{Hyphenation: m.policy}, config)
 	if err != nil {
 		return fail(content.StagePreparation, err)
 	}

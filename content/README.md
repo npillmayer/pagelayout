@@ -583,6 +583,10 @@ HTML pre hint, explicit/inherited pre, highlighting spans, inline normal/pre
 mixtures and independently styled nested block/atomic owners. A normal override
 of the hint removes preservation and the owner's overflow permission. No loader
 option or private preparation path is needed. No monospace font is inferred.
+The typography adapter selects physical-left alignment for every pre owner,
+including RTL; direction still controls glyph order. Pre owners also prohibit
+a soft break after generated inside markers, even when the first inline span
+overrides whitespace to normal. Normal owners retain the ordinary marker break.
 
 Other whitespace modes and `tab-size` remain unsupported. All authored `overflow`,
 `overflow-x` and `overflow-y` declarations (including visible) are rejected with

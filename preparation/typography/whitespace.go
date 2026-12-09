@@ -5,7 +5,9 @@ import (
 
 	"github.com/npillmayer/css-box-layout/layout"
 	"github.com/npillmayer/khipu"
+	"github.com/npillmayer/khipu/dimen"
 	"github.com/npillmayer/pagelayout/content"
+	"github.com/npillmayer/typography/glyphing/paragraph"
 	retainedlayout "github.com/npillmayer/typography/layout"
 )
 
@@ -65,4 +67,17 @@ func retainedTextBounds(f *khipu.FrozenKhipu, lines []retainedlayout.Line, heigh
 		return nil, invalidMeasurement("text bounds outside finite CSS range")
 	}
 	return &layout.Rect{X: x, W: w, H: height}, nil
+}
+
+// paragraphHorizontal selects owner alignment independently of source wrapping
+// and bidi direction. A pre owner's physical right skip absorbs positive slack
+// before finite interword glue, including normal-whitespace inline overrides.
+// Zero natural/minimum width keeps overflowing fixed pre material visible.
+// Normal owners retain explicit zero side skips.
+func paragraphHorizontal(g content.GroupInput) *paragraph.HorizontalLayout {
+	h := &paragraph.HorizontalLayout{}
+	if g.TextStyle.WhiteSpace == "pre" {
+		h.RightSkip = khipu.KnotCore{MaxW: dimen.Fil}
+	}
+	return h
 }

@@ -1098,7 +1098,7 @@ the implementation target; it does not mean the APIs have been implemented.
 | Residual/ancestors | Preserve residual separately, including emptied decorated containers; no automatic main; routed roots keep own boxes and ancestor-derived styles, not ancestor boxes | CONT-03 |
 | Identity | Snapshot + tree + BoxID; comparable Box handles retain ownership; no raw global BoxID keys or HTML-only semantic identity | CONT-02/04 |
 | Register payload | Concrete `content.Box` branch-root handles in `RegisterBank[Box]`; convert existing queues to generics and remove FlowMaterial/GetBoxID | BOX-CONT-02 + CONT-04 |
-| Text policy | Positive font size; normal whitespace/line-height; preserve hyphens none/manual/auto and soft-hyphen bytes for preparation | DOM-CONT-01 + CONT-02 |
+| Text policy | Positive font size; normal/pre whitespace and normal line-height; preserve hyphens none/manual/auto and soft-hyphen bytes for preparation | DOM-CONT-01 + CONT-02 |
 | Diagnostics/publication | Structured source-aware errors and causes, deterministic ordering, no partial document/bank on failure | BOX-CONT-01 + CONT-01/04 |
 | Floats | Explicitly deferred beyond chunk 1; unsupported float values are profile errors | CONT-02; future float design |
 

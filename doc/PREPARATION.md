@@ -30,7 +30,7 @@ processed text, style/paint/policy spans, isolate scopes, source maps, atomic
 occurrences and source events. Public accessors return independent copies;
 backend callbacks never receive mutable source trees.
 
-`text.NormalizeNormal` supplies normal whitespace processing. All processed
+`text.PrepareInline` supplies normal/pre processing with four-space tab expansion. All processed
 ranges use UTF-8 bytes. A collapsed whitespace byte takes style, paint, policy
 and isolate ownership from its first contributing source byte; source maps
 retain every contributor. Omitted bytes remain represented in source mappings.
@@ -127,7 +127,9 @@ tracking, used values and collectors.
 Atomic interiors are completed before outer paragraph delegation. The core's
 RealizedAtomic values contain invocation-specific border sizes; signed margins
 and physical dimensions convert exactly once. Paragraph layout uses explicit
-FirstFit, CSS normal line height, zero side skips and bottom-margin-edge atomics.
+FirstFit, CSS normal line height and bottom-margin-edge atomics. Normal owners
+use zero side skips; pre owners use zero left skip and a stretchable physical
+right skip, with zero paragraph fill, to preserve ragged-right mixed-mode lines.
 
 Publication includes CSS geometry, frozen paragraphs and copied source/paint
 records only after full success. Failed layout returns nil; previous output,
@@ -172,8 +174,11 @@ execution handles, factories, streams and rejected alternatives.
 
 Broader hyphenation, whitespace, line-height and inline-edge policies require
 explicit backend contracts. The [whitespace implementation plan](WHITESPACE.md)
-describes the proposed processing, sibling changes and delivery gates; the current
-pipeline still admits only normal whitespace. Floats, general replaced content
+archives the initial proposal; current normal/pre contracts are documented in
+[content](../content/README.md#prepared-whitespace-and-retained-overflow). The
+bridge selects physical-left pre alignment, including RTL, and prohibits a soft
+break after a pre owner's generated inside marker. Deferred whitespace modes
+and dynamic content-height admission remain closed. Floats, general replaced content
 and incremental preparation are deferred. Concurrent execution requires
 guarantees from shared services; it cannot be inferred from immutable source or
 output.

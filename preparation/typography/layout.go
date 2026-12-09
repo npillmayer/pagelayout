@@ -13,8 +13,10 @@ import (
 
 // LayoutRequest sets the containing width in CSS pixels and explicit breaker.
 // Select FirstFit explicitly; other breakers are outside the supported profile.
-// Zero width is valid. The profile uses CSS normal line height, zero
-// side skips and bottom-margin-edge alignment of completed atomic boxes.
+// Zero width is valid. The profile uses CSS normal line height and
+// bottom-margin-edge alignment of completed atomic boxes. Normal owners use zero
+// side skips; pre owners use a stretchable physical right skip for ragged-right
+// alignment, independently of bidi direction and inline whitespace overrides.
 type LayoutRequest struct {
 	Width   float32
 	Breaker paragraph.Breaker
@@ -143,7 +145,7 @@ func (i *layoutInvocation) LayoutGroup(handle content.GroupHandle, r content.Inl
 			Constraints: paragraph.Constraints{Width: width}, Breaker: i.breaker,
 			Assembly: paragraph.Options{Policy: paragraph.CSSLineHeight}, LineLayout: &h.lineLayout,
 		},
-		Horizontal: &paragraph.HorizontalLayout{}, Atomics: atoms,
+		Horizontal: paragraphHorizontal(h.input), Atomics: atoms,
 	}})
 	if err != nil {
 		return fail(err)

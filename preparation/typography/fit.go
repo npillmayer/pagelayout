@@ -275,7 +275,7 @@ func (i fitInvocation) FitGroup(ctx context.Context, handle content.GroupHandle,
 	}
 	trial, err := h.paragraph.Trial(paragraph.TrialRequest{Prefix: checkpoint, Layout: paragraph.LayoutRequest{FirstLine: minimum,
 		Params:     paragraph.Params{Constraints: paragraph.Constraints{Width: width}, Breaker: i.breaker, Assembly: paragraph.Options{Policy: paragraph.CSSLineHeight}, LineLayout: &h.lineLayout},
-		Horizontal: &paragraph.HorizontalLayout{}, Atomics: atoms,
+		Horizontal: paragraphHorizontal(h.input), Atomics: atoms,
 	}})
 	if err != nil {
 		return fail(err)

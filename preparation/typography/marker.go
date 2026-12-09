@@ -23,7 +23,9 @@ func leadingMarker(g content.GroupInput) (*paragraph.LeadingBox, error) {
 	if m.Group != g.Group || m.Position != layout.ListPositionInside || m.ID == 0 || !m.Item.Valid() || m.Source.NodeID == 0 {
 		return nil, content.ErrPreparationProtocol
 	}
-	b := &paragraph.LeadingBox{ID: 1}
+	// The generated gap belongs to the paragraph owner, not its first source
+	// run. A normal inline override cannot reopen a pre owner's marker break.
+	b := &paragraph.LeadingBox{ID: 1, NoWrapAfter: g.TextStyle.WhiteSpace == "pre"}
 	for _, v := range []struct {
 		px   float32
 		dest *dimen.DU

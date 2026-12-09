@@ -70,6 +70,7 @@ func realBackend(t testing.TB, name string) (*Backend, *realCalls, string) {
 	}
 	clear(data) // Caller-owned input bytes may be released immediately.
 	wantSHA := map[string]string{
+		"NotoSansHebrew-Regular.ttf":   "a7fa16fffb27bedb060a0866267c29e9859aeb9c21cc33f5b3aaf6eb062eca85",
 		"GentiumPlus-R.ttf":            "fa09788adcc651d77eba7d96f8cc3a600d6484c58e3b4ff79c2b2464dbfea6f8",
 		"ShaperTestLatin-NoEacute.ttf": "a31c0d92101751fcd0643803bfb004060db47bdb5d77018cdf659526ed92be9b",
 	}[name]

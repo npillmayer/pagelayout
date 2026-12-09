@@ -412,6 +412,24 @@ an inline pre span in a normal owner does not grant permission. The bridge
 projects `GroupInput.Whitespace` into `khipu.WhitespacePolicy` and supplies it to
 `paragraph.Prepare`. No paint enters shaping styles. Spaces retain their shaper
 advances and optional wrapping permissions remain independent of mandatory LF.
+The generated inside-marker gap takes its wrapping permission from the exact
+paragraph owner (`LeadingBox.NoWrapAfter` for pre), not its first source run.
+Intrinsic sizing, both upstream breakers and continuation share that compiled fact.
+Markers retain strict physical bounds; permission applies only to text overflow.
+
+This document profile explicitly left-aligns **all pre lines**, including RTL,
+with zero left skip and zero `ParFillSkip`. A physical right skip with zero
+natural/minimum width and `fil` stretch absorbs positive slack before source
+spaces, including normal-whitespace inline overrides. Bidi glyph ordering is unchanged.
+Without this explicit EOF policy, default fill would shift only an RTL paragraph's
+last unterminated line to the right. LF and EOF now have identical horizontal
+placement, including at changed widths and after continuation. This is the agreed
+ragged-right code-block policy, not CSS text-align support or a generic change to
+khipu's default paragraph fill. Normal owners retain their existing policy.
+Layout and fitting/continuation share the same owner-selected skips. Preserved
+spaces stay fixed, normal spans remain collapsible/wrappable, and overflowing
+fixed text has no skip shrink capacity. Frozen line widths include the realized
+right skip; text bounds exclude it. See [mixed-mode alignment tests](pre_alignment_test.go).
 
 For permitted overflow, allocated width is the receiver width while `TextBounds`
 is computed from frozen knot advances, including preserved spaces. Atomics and
