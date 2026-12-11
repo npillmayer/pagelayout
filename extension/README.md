@@ -5,6 +5,10 @@ receivers while retaining exact, reusable remainders. Whole material and remaini
 `Content`. A `Selection` couples a frozen `content.FitFragment` with the exact
 unconsumed `Content`.
 
+The [BOX-EXT-00 contract](../doc/EXTENSION_API.md#box-ext-00-contract) freezes the
+future common Box/composition API and its [acceptance data](testdata/README.md).
+Those additions are not implemented; the examples below use today's API.
+
 ```go
 import "github.com/npillmayer/pagelayout/extension"
 ```

@@ -167,6 +167,13 @@ float intent into ordinary in-flow material.
 
 ## Open extensions
 
+The [BOX-EXT-00 contract](EXTENSION_API.md#box-ext-00-contract) freezes the shared
+Content/Box boundary for future composition. `extension.Content` remains prepared
+input; the facade exposes core's canonical `layout.Box` while `content` owns
+retained source/generated payloads and coverage. Native root spacing is retained
+once; manual packing applies no sibling margin collapse. The contract and fixture
+expectations add no runtime API or source-profile admission.
+
 The current restricted profile does not provide general tables, replaced
 content, running headings, arbitrary positioned content, rich backgrounds or
 inline decoration fragmentation. Broader whitespace, line-height and hyphenation

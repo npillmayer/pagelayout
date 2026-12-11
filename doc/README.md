@@ -30,8 +30,10 @@
   processing, sibling responsibilities, delivery gates and remaining decisions.
 - [Pagination, loss, outcomes and delivery](SHIPOUT.md).
 - [Extension API discussion](EXTENSION_API.md): implemented content/filling,
-  child inspection and block/paragraph extraction, with proposals for composition
-  and bindings.
+  child inspection and block/paragraph extraction; the
+  [BOX-EXT-00 contract](EXTENSION_API.md#box-ext-00-contract) freezes shared
+  Content/Box ownership and acceptance expectations for future composition.
+  Composition, generated-text preparation and bindings remain unimplemented.
 
 ## Examples and expected output
 

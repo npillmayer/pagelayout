@@ -3,10 +3,12 @@
 Status: content, remaining-item inspection, exact block/paragraph extraction,
 finite filling, complete layout and intrinsic measurement are implemented in
 `pagelayout/extension`.
-Composition remains proposed.
+BOX-EXT-00 freezes the shared Content/Box contract and fixture expectations;
+composition and supplied-text support remain unimplemented.
 The [package guide](../extension/README.md) describes the supported API. The broader
-API and language examples below remain exploratory sketches, not implemented
-interfaces or settled decisions.
+API and language examples below remain exploratory sketches, except for the
+explicitly frozen [BOX-EXT-00 contract](#box-ext-00-contract). They are not
+implemented interfaces.
 
 Width policy: execution honors source sizing rules. Extensions supply containing
 space, not a replacement used root content width. The
@@ -109,6 +111,174 @@ If an engine calls user code, its injected callback contract remains below the
 facade, with an adapter above it; the engine does not import `extension` back.
 The public surface can therefore stay in one package even when its implementation
 uses several native services.
+
+<a id="box-ext-00-contract"></a>
+## BOX-EXT-00: shared Content/Box contract — frozen, not implemented
+
+Contract date: 2026-12-11. The cross-module
+[decisions](../../css-box-layout/doc/Exec-Roadmap.md#extension-initial-decisions),
+[target signatures](../../css-box-layout/doc/Pass-Signatures.md#extension-contract-signatures)
+and [execution roadmap](../../css-box-layout/doc/Extension-Exec-Roadmap.md)
+own the common plan. This section takes precedence over older composition sketches
+below; it changes no current source-loading, preparation or pagination profile.
+The [acceptance data](../extension/testdata/README.md) describes future runtime
+obligations and independently calculated expectations.
+
+### Values and package boundary
+
+Keep the implemented `extension.Content`, including its whole/extracted scopes,
+exact continuations, invalid zero and explicit exhaustion. `Content` is already
+prepared input; `content.PreparedSnapshot` remains preparation state behind it.
+No parallel Material or prepared.Content type is introduced.
+
+`css-box-layout/layout.Box` is the canonical finished value. The facade exports
+`type Box = layout.Box`, with equivalent namespace exports for `BoxInfo`,
+`OptionalBaseline`, `Placement` and `CompositionSpec`. These are one representation,
+not native-versus-manual result types. `extension.Compose`, `HBox`, `VBox`,
+`EmptyBox`, `HSpace` and `VSpace` use the core construction contract and validate
+adapter-owned coverage. Native adaptation is internal, without a client import
+step. Ordinary client code stays within the extension facade.
+
+Core stores neutral geometry and cloned opaque payload associations. `content`
+owns native retention, source/generated origins, paint and logical coverage. Its
+attachment follows the existing `layout.FitPayload` clone contract: independent
+snapshot or immutable shared storage. Retain copied source facts and opaque
+qualification tokens, not source/layout nodes, trial scratch or execution services;
+do not retain a source tree indirectly through a source-handle wrapper.
+Paragraph output remains distinct from its resumption
+checkpoint. Each native leaf retains its own immutable payload, so combining
+independent documents needs no global registry or client-managed namespace.
+Concrete typography remains in `preparation/typography`; dependency direction
+continues from the facade/adapters toward core and injected services.
+
+BOX-EXT-03 preserves the existing `LayoutService.Layout`/`Fill` request and
+Selection contracts, replacing `Selection.Fragment()` with `Selection.Box() Box`.
+`Selection.Valid`, `Rest` and `Progress` remain unchanged. The current Fragment
+accessor is still implemented until that package lands; no compatibility alias
+is planned. Native `content.FitFragment` remains behind the adapter where needed
+by existing engines. Keeping only the Box releases its exact remainder association;
+a frozen coverage witness is not a resumable checkpoint.
+
+### Allocation and native roots
+
+Box exposes `Valid`, copied `Info` and copied ordered `Children`. `BoxInfo` contains
+Width/Height, optional baseline, AllocationBounds and ContentBounds. Invalid
+inspection returns zero/false. There is no `Box.Empty`: geometric emptiness is not
+Content exhaustion. Valid childless Boxes and invalid Boxes both have no children.
+
+Native adaptation takes `FitFragment.Extent()` as Width/Height and preserves its
+receiver-relative origins and signed bounds. Extent already includes root margin
+advances and positive allocation endpoints. It is not necessarily the root border
+size, offered width or signed bounding rectangle. Permitted text overflow remains
+in separate bounds/owner facts. Snapshot native output before attachment, including
+first/last fragment edges and consumed atomic interiors.
+
+Manual packing adds no CSS edges and performs no margin collapse between children.
+For native A with extent `30×26`, root frame `[3,5,20,10]` and right/bottom margins
+`7/11`, and B with extent `38×27`, frame `[2,4,30,15]` and margins `6/8`,
+`VBox(A,B)` is `38×53`. B's border begins at `(2,30)`, leaving a border gap of 15.
+Each child's native root spacing is counted once. Negative native origins are
+preserved, so complete output can be valid but fail a finite receiver check.
+An extracted paragraph excludes its original owner's outer width and decoration.
+
+Manual Compose dimensions stay as supplied. Packing publishes each next cursor
+upward from the float64 sum of the current published cursor and child allocation;
+cross-axis allocation is the maximum. All retained bounds and text-owner facts
+survive assembly. A small parent declaration cannot make oversized content fit.
+Nested children remain nested; the same grouping later expresses keep-together
+intent. No append, glue, implicit gaps or baseline packing is added.
+
+### Input, outcome and rejection matrix
+
+| Operation / condition | Result and obligations |
+| --- | --- |
+| Compose/packing with valid finite inputs | Immutable Box; source input and other assemblies unchanged; finite overflow retained |
+| EmptyBox(0,0), HBox(), VBox() | Valid childless 0×0 Box, absent baseline, no source claim |
+| Negative/nonfinite dimension, invalid child, nonfinite offset, present baseline outside allocation, arithmetic overflow | Invalid Box plus core BoxError/ErrInvalidBox; no partial assembly |
+| Layout of whole/remaining Content | Valid Selection, complete frozen Box, exhausted Rest; source widths apply; no height cut |
+| Fill with a progressing legal prefix | Valid Selection, selected Box and exact remaining Content |
+| Exhaustive no-fit | Valid Selection, invalid Box, unchanged Rest, Progress=false |
+| Already exhausted Content | Valid Selection, invalid Box, same exhausted Rest, Progress=false, after normal request/lifecycle validation |
+| Empty sourced/generated paragraph completes with zero height | Valid Box and Progress=true; exhaustion follows logical obligations, not visible ink |
+| Invalid Content, foreign scope/checkpoint, closed/busy service, invalid request | Error, invalid Selection, no state change or fallback |
+| Failure/cancellation/work limit after a candidate was explored | Error, invalid Selection; no provisional best or consumed register; prior outputs stay valid |
+| Overlapping logical coverage without repetition authority | Adapter rejection; equal local numeric BoxIDs alone do not imply overlap |
+| Supplied text preparation succeeds | New Content with generated origin and explicit style/resources; no invented DOM/source ranges |
+| Invalid text/style, missing configured resource, preparation failure | No Content/partial preparation result; preserve causes and release newly owned handles |
+| Unimplemented custom embedding, text mode or split capability | Explicit unsupported admission; ordinary CSS is not an implicit fallback |
+
+Absent baseline Y is ignored and canonicalized to zero. A present baseline is
+finite and within `[0,Height]`. Zero width/height is valid; source-less spacers may
+be reused. Source/generated zero-height content can still carry one logical unit.
+
+The matrix uses target `Selection.Box`; today absent output is `Fragment()==nil`.
+No-fit is not an invalid Selection. No empty Content factory is added: a prepared
+empty paragraph may still require structural consumption. `MostProgress` and
+exact tie/checkpoint behavior remain as implemented.
+
+### Origins, resources and repeated use
+
+Source origins retain qualified snapshot/tree/source identities and actual ranges.
+Generated input has its own private preparation/origin identity and a copied
+diagnostic label; equal strings or labels are not identity. Placeholder output
+retains its template association without assigning substituted bytes fake HTML
+ranges. Inspection distinguishes generated origin from a missing/invalid source.
+Exact generated-origin inspection fields and text request signatures are
+BOX-EXT-04 work; they do not require a second Content type.
+
+Coverage witnesses retain selected logical ranges and exact scope associations,
+including empty/structural events. They contain no live service and cannot resume
+execution. Presentation paths qualify placements within each assembly. Two
+independent local BoxID=7 values are distinct; trials do not consume Content.
+Inserting the same source coverage twice into one assembly needs explicit
+repetition authority. The extension facade validates it; flow admission revalidates
+even a Box built through a lower-level core function. Header repetition and its
+owning-event rules remain BOX-EXT-08 work; checked split builders remain 07 work.
+
+| Value / resource | Retention and permitted use |
+| --- | --- |
+| Content, Item, exact remainder | Immutable scope/preparation/continuation association; inspection survives service closure; new execution requires compatible live resources |
+| Box | Copied geometry, immutable children, retained paint/payloads and coverage; no service, fitter or resumable remainder; inspect/paint after execution closes |
+| Selection | Exact input/output/rest association; keep it when resumption is needed; extracting Box does not retain the Selection itself |
+| LayoutService / PreparationSession | Mutable serialized execution state, separate from values; closure prevents execution and releases owned handles/cache |
+| Fonts/images/other borrowed rendering resources | Host keeps them valid through painting; service closure neither destroys nor transfers their ownership |
+| Future callback request services | Invocation-scoped; not retained by Content, Box or a checkpoint |
+
+Preparation does not promise every later operation is shaping-free: the existing
+manual-hyphenation path can lazily shape alternatives. Repacking or painting an
+already finished Box must not shape, regenerate or relayout it.
+
+### Target usage examples
+
+These are schematic BOX-EXT-03–04 examples, not executable examples of today's
+package. Every fallible call is checked before its output is used:
+
+```text
+items = checked(article.items())
+left  = checked(items[0].content())
+right = checked(items[1].content())
+a = checked(service.layout(left, width=120))
+b = checked(service.layout(right, width=180))
+panel = checked(hbox(a.box, checked(hspace(12)), b.box))
+// Render panel from retained output; article and the child scopes are unchanged.
+
+labelContent = checked(textService.prepare("Page 7", explicitStyle, generatedOrigin))
+label = checked(layoutService.layout(labelContent, width=120))
+captioned = checked(vbox(panel, checked(vspace(8)), label.box))
+
+before = remaining
+selection = checked(layoutService.fill(remaining, tooSmallRegion))
+assert selection.valid and not selection.progress
+assert not selection.box.valid and selection.rest is exactly before
+```
+
+The examples assume the two child scopes progress. Supplied text and an already
+bound placeholder share processed UTF-8/resolved style → itemization/configured
+fonts → paragraph preparation → Content. The host binds known context before
+measurement. Unknown totals/forward references and inline substitution are outside
+the first profile. Preparation uses no HTML eval or implicit font discovery.
+Real text/image/paint integration requires later owning-module proof; a retained
+geometry fixture does not broaden today's source-loading profile.
 
 ## Starting point
 
