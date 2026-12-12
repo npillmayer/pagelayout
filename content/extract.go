@@ -16,10 +16,10 @@ import (
 
 // GroupInput is detached, backend-neutral input for one normalized group.
 // Every range addresses Text's processed UTF-8 bytes. Source ranges instead
-// address individual decoded text nodes, never HTML markup or rune offsets.
-// Slices are independently owned; only immutable Box handles retain the source.
-// TextStyle remains the DOM snapshot (including line-height and hyphens); no
-// typography conversion or policy admission happens here. Paint is also supplied
+// address individual decoded text nodes or the original generated string.
+// Slices are independently owned. Only immutable Box handles retain the source.
+// TextStyle holds the resolved owner style including line-height and hyphens.
+// No typography conversion happens here. Paint is also supplied
 // separately so shaping does not need color as a style boundary.
 type GroupInput struct {
 	// Events maps source annotations to processed bytes without inserting material.
@@ -122,9 +122,6 @@ func (s *snapshot) extractGroup(tree TreeID, index int) (*GroupInput, error) {
 	if s == nil || tree == 0 || uint64(tree) >= uint64(len(s.trees)) || index < 0 || index >= len(s.trees[tree].groups) {
 		return nil, &extractionError{Err: fmt.Errorf("unknown normalized group")}
 	}
-	if s.generated != nil {
-		return s.generatedGroup()
-	}
 	info := s.trees[tree].groups[index]
 	info.Atomics = slices.Clone(info.Atomics)
 	info.Markers = slices.Clone(info.Markers)
@@ -210,13 +207,27 @@ func (s *snapshot) extractGroup(tree TreeID, index int) (*GroupInput, error) {
 		}
 		return nil
 	}
-	for _, child := range root.Children {
-		if err := walk(child, 0); err != nil {
-			return nil, err
+	if r := s.generated; r != nil {
+		// All generated leaves address the same original string and share
+		// the owner's whitespace scope. A style boundary adds no markup.
+		processing.Source = r.Text
+		for _, child := range root.Children {
+			span := child.Text.Range
+			processing.Runs = append(processing.Runs, boxtext.InlineRun{Range: span, Scope: 0})
+			pieces = append(pieces, extractionPiece{
+				start: span.Start, end: span.End, nodeStart: span.Start,
+				box: Box{s, tree, child.BoxID}, style: r.styles[child.BoxID],
+			})
 		}
+	} else {
+		for _, child := range root.Children {
+			if err := walk(child, 0); err != nil {
+				return nil, err
+			}
+		}
+		processing.Source = raw.String()
 	}
 
-	processing.Source = raw.String()
 	plan, err := boxtext.PrepareInline(processing)
 	if err != nil {
 		var detail *boxtext.ProcessingError

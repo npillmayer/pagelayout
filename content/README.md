@@ -265,6 +265,42 @@ finished Box output retains detached origin/paint facts and borrowed fonts.
 For service-owned sessions and ordinary paragraph Content, see the
 [facade text service](../extension/README.md#prepare-supplied-text).
 
+## Author a paragraph with multiple styles
+
+Use `NewGeneratedGroup` to construct a `GroupInput` before choosing a backend.
+The request supplies the paragraph defaults. Each `GeneratedRun` carries a
+complete `w3c-dom/style/textstyle.Style` value.
+
+```go
+regular := textstyle.Initial()
+regular.Hyphens = "none"
+bold := regular
+bold.Weight = 700
+input, err := content.NewGeneratedGroup(content.TextRequest{
+    Text: "Hello  world", Style: regular,
+    Origin: content.GeneratedOrigin{Name: "greeting"},
+}, []content.GeneratedRun{
+    {Start: 0, End: 6, Style: regular},
+    {Start: 6, End: 12, Style: bold},
+})
+if err != nil {
+    return err
+}
+prepared, session, err := content.PrepareGroup(input, backend)
+```
+
+The two spaces in the original string collapse into one regular space.
+`input.Text` contains `"Hello world"` and the bold span covers bytes
+`[6,11)`. Both original spaces remain in `input.TextSources`. Even when
+all text disappears, the owner supplies the paragraph defaults.
+
+Use half-open UTF-8 byte ranges in the original string. Explicit runs must
+be nonempty, ordered, contiguous and cover the whole string. Pass `nil` for
+the owner style throughout. Direction, bidi policy, whitespace mode and
+hyphenation must agree with the owner. For a color change, set both `Color`
+and its resolved `Foreground`. The constructor copies the run data. To edit
+the paragraph, construct a new input with its own source identity.
+
 ## Check one supplied paragraph
 
 Use `AdmitGroup` to validate and retain a complete `GroupInput` independently

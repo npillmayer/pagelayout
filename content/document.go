@@ -149,7 +149,11 @@ func (b Box) Info() (BoxInfo, bool) {
 		return BoxInfo{}, false
 	}
 	if r := b.owner.generated; r != nil {
-		return BoxInfo{Tree: b.tree, ID: b.id, Kind: n.Box, FormattingContext: n.FC, Constraints: cloneComputedStyle(*n.Style), TextStyle: r.Style, Text: n.Text, Generated: r.Origin}, true
+		style := r.Style
+		if n.Box == layout.BoxText {
+			style = r.styles[b.id]
+		}
+		return BoxInfo{Tree: b.tree, ID: b.id, Kind: n.Box, FormattingContext: n.FC, Constraints: cloneComputedStyle(*n.Style), TextStyle: style, Text: n.Text, Generated: r.Origin}, true
 	}
 	t := b.owner.trees[b.tree]
 	c := b.owner.sources[t.contexts[b.id]]
@@ -228,7 +232,7 @@ type materialTree struct {
 
 type snapshot struct {
 	cellAlignment map[layout.NodeID]string
-	generated     *TextRequest // Native paragraph source; never HTML/DOM identity.
+	generated     *generatedSource // Native paragraph source without HTML/DOM identity.
 	// Non-nil only for detached output inspection. All source/execution fields
 	// remain empty; trees contain qualification tokens only, never nodes.
 	retained map[retainedSourceKey]BoxInfo

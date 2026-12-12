@@ -28,6 +28,8 @@
 // owning executable handles. Source boxes and banks are unchanged. Failure
 // releases acquired handles in reverse order and publishes neither result.
 //
+// [NewGeneratedGroup] constructs a [GroupInput] from plain UTF-8 and resolved
+// style runs. [PrepareText] uses the same constructor for single-style text.
 // [AdmitGroup] checks and snapshots one supplied text paragraph without any
 // backend work. [AdmittedGroup.Input] returns an independent inspection copy.
 // [PrepareGroup] performs that check and prepares only the selected paragraph.

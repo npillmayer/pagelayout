@@ -250,7 +250,7 @@ func PrepareGroup(input GroupInput, backend Preparer) (*PreparedSnapshot, *Prepa
 	return prepareGroups(preparedData{source: g.Group.owner, inputs: []GroupInput{*g}, singleGroup: true}, backend)
 }
 
-// Both entry points supply private, fully validated inputs. Only the completed
+// All entry points supply private, fully validated inputs. Only the completed
 // pair shares the resulting immutable data and index.
 func prepareGroups(data preparedData, backend Preparer) (*PreparedSnapshot, *PreparationSession, error) {
 	inputs := data.inputs
@@ -259,7 +259,7 @@ func prepareGroups(data preparedData, backend Preparer) (*PreparedSnapshot, *Pre
 		preflight[i] = cloneGroupInput(g)
 	}
 	if err := backend.Preflight(preflight); err != nil {
-		if data.singleGroup {
+		if data.singleGroup || data.source.generated != nil {
 			return nil, nil, preparationFailure(StagePreflight, inputs[0].GroupInfo, err)
 		}
 		var detail *PreparationError

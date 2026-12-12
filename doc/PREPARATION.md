@@ -42,6 +42,15 @@ bytes. Authored U+FFFC remains text. Atomic interiors have their own groups and
 are measured/laid out separately. Empty groups retain the block owner's defaults
 for their strut. Group ownership never comes from an arbitrary first run.
 
+[`content.NewGeneratedGroup`](../content/README.md#author-a-paragraph-with-multiple-styles)
+builds the same input from a named UTF-8 string and resolved runs, without
+calling a backend. The paragraph has a fresh source scope and one text box
+per run. Each box addresses the original string in absolute byte offsets.
+No DOM identity is assigned. All runs share the owner's whitespace scope
+and pass together through the same processing and source mapping as HTML.
+Admission can therefore reconstruct the original group independently of the
+caller's slices.
+
 Source events remain out of band. Source decoded bytes, processed paragraph
 bytes, atomic occurrences and structural boundaries are not interchangeable.
 Fitting maps actual rendered cluster coverage back to these records; advancing
@@ -52,7 +61,9 @@ a logical byte coordinate alone does not establish placement of an event.
 `content.Prepare` extracts and validates the whole document.
 [`content.PrepareGroup`](../content/README.md#prepare-one-supplied-paragraph)
 checks one supplied input against its original source with `AdmitGroup`.
-The paragraph must be its owner's only child. Both paths use the same driver.
+The paragraph must be its owner's only child. `content.PrepareText` creates
+a single-style generated group and prepares its full source directly.
+All three paths use the same driver.
 
 1. Finish validation of the requested scope before invoking the backend.
 2. Call `Preflight` once with independent copies. It admits policy and
