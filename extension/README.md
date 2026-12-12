@@ -155,6 +155,9 @@ Preparing the same source again preserves its identity. You can compose disjoint
 fragments, while placing two complete copies still fails the overlap check.
 Newly authored mixed-style text needs a separate input constructor.
 
+The [side-by-side proof](testdata/proof/README.md#supplied-group-proof)
+shows both preparations at two widths and a continuation into a wider receiver.
+
 ## Scoped producers and formatters
 
 `Producer` and `Container` are immutable declarations with unique capability

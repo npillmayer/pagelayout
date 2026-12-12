@@ -54,6 +54,49 @@ inside its border; the image and green label align in the right-hand vertical
 assembly. The label is concrete text, not an evaluated placeholder. Page-context
 binding, hook execution and flow embedding remain later work.
 
+## Supplied group proof
+
+[supplied-group.svg](supplied-group.svg) compares two preparations of one HTML
+paragraph. The left column uses the paragraph extracted from the prepared
+document. The right uses `textService.PrepareGroup(ctx, input)` on its complete
+`GroupInput`. The pale rectangles mark the actual allocations in each receiver.
+
+[`TestPrepareGroupRetainedProof`](../../../paint/typography/group_test.go)
+checks processed UTF-8 ranges, source coverage, selected fonts, intrinsic
+widths, line geometry and painted glyphs. The two spaces after “The” collapse
+to one. “evening train” uses weight 700. “Zürich” is teal, and the orange
+“light” in “sunlight” shares a shaping run with “sun”. The first line at
+224 CSS pixels ends at byte 23, just before “Zürich”. Its exact continuation
+completes at 404 CSS pixels. Both paths reuse their own preparation.
+
+The test reads two pinned sibling fixtures. Keep these checkouts beside
+`pagelayout` when running the suite. Only test code reads the font files.
+
+| Gentium Plus face | Path from the module root | SHA-256 |
+| --- | --- | --- |
+| Regular | `../opentype/testdata/fonts/GentiumPlus-R.ttf` | `fa09788adcc651d77eba7d96f8cc3a600d6484c58e3b4ff79c2b2464dbfea6f8` |
+| Bold | `../tytui/demo/testdata/tables/fonts/GentiumPlus-Bold.ttf` | `716c4a16887550b13f40b408df5dad6c410c72a00867c5fe802a9ed483e3fb8d` |
+
+Both services and the original session close before the two paint passes.
+The test keeps the borrowed faces available for outlining, seals the
+preparation and fitting services, and checks for identical SVG bytes on
+replay. Even the labels use retained glyph outlines. The
+[failure tests](../../../preparation/typography/text_test.go) inject coverage
+and shaping errors, check the earlier paragraph and a fresh retry, and verify
+stream and handle cleanup.
+
+From `pagelayout`, run the comparison without rewriting the fixture, or
+set the output path explicitly to regenerate it.
+
+```sh
+go test ./paint/typography ./preparation/typography -run '^TestPrepareGroup' -count=1
+PAGELAYOUT_GROUP_PROOF="$PWD/extension/testdata/proof/supplied-group.svg" go test ./paint/typography -run '^TestPrepareGroupRetainedProof$' -count=1
+rsvg-convert extension/testdata/proof/supplied-group.svg -o /tmp/supplied-group.png
+```
+
+Rasterized and visually checked on 2026-12-12. The columns match at both
+widths, including the bold words, both color changes and the resumed line.
+
 ## Shallow vertical fragmentation
 
 [split-flow.svg](split-flow.svg) shows a native source block and supplied text in

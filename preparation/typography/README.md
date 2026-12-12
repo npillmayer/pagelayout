@@ -31,6 +31,13 @@ with pinned Gentium/Hebrew fixtures; the
 [retained proof](../../extension/testdata/proof/README.md#supplied-text-proof)
 checks mixed assembly and painting after closure.
 
+For an existing mixed-style paragraph, [`PrepareGroup`](../../extension/README.md#prepare-an-existing-paragraph)
+uses the same backend with the original style and paint spans. The
+[supplied group proof](../../extension/testdata/proof/README.md#supplied-group-proof)
+compares it with document preparation using pinned regular and bold faces.
+The test reads the regular face from the sibling `opentype` checkout and
+the bold face from `tytui/demo/testdata/tables/fonts`.
+
 ## Prepare once and lay out at two widths
 
 The following program accepts a font-file path. It uses the OpenType adapter to

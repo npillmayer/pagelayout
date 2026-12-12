@@ -55,16 +55,29 @@ func (p imageBytes) Clone() layout.FitPayload { return slices.Clone(p) }
 
 func boxPreparation(t *testing.T) (*prep.Backend, *services) {
 	t.Helper()
-	svc := &services{}
-	fonts := glyphot.Services{}
-	face, err := fonts.Load(t.Context(), "../../../opentype/testdata/fonts/GentiumPlus-R.ttf", nil)
+	face := boxTestFace(t, "../../../opentype/testdata/fonts/GentiumPlus-R.ttf", gentiumRegular)
+	return selectedBoxPreparation(t, glyphing.SelectedFonts{Default: face.Resource.ID(), Size: 15 * dimen.BP, Faces: []glyphing.FaceEntry{face}})
+}
+
+const gentiumRegular = "fa09788adcc651d77eba7d96f8cc3a600d6484c58e3b4ff79c2b2464dbfea6f8"
+
+func boxTestFace(t *testing.T, path, sha string) glyphing.FaceEntry {
+	t.Helper()
+	face, err := (glyphot.Services{}).Load(t.Context(), path, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if face.Resource.SHA256() != "fa09788adcc651d77eba7d96f8cc3a600d6484c58e3b4ff79c2b2464dbfea6f8" {
-		t.Fatal("font fixture changed")
+	if face.Resource.SHA256() != sha {
+		t.Fatal("font fixture changed", path, face.Resource.SHA256())
 	}
-	mapper, err := glyphing.NewStyleMapper(glyphing.SelectedFonts{Default: face.Resource.ID(), Size: 15 * dimen.BP, Faces: []glyphing.FaceEntry{face}}, glyphing.CoverageFuncs{Check: fonts.CheckFace, Lookup: func(f contracts.FontFace, r rune) (uint32, error) {
+	return face
+}
+
+func selectedBoxPreparation(t *testing.T, selection glyphing.SelectedFonts) (*prep.Backend, *services) {
+	t.Helper()
+	svc := &services{}
+	fonts := glyphot.Services{}
+	mapper, err := glyphing.NewStyleMapper(selection, glyphing.CoverageFuncs{Check: fonts.CheckFace, Lookup: func(f contracts.FontFace, r rune) (uint32, error) {
 		if svc.sealed {
 			return 0, errors.New("coverage after closure")
 		}
