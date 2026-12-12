@@ -138,6 +138,12 @@ func (s *LayoutService) executeBound(ctx context.Context, input Content, request
 	}
 	st.busy = true
 	defer func() { st.busy = false }()
+	if input.Valid() && input.data.block.Valid() {
+		if err := st.checkPreparations(); err != nil {
+			return fail(err)
+		}
+		return selectBlock(ctx, input, request, complete, nil)
+	}
 	prepared, session := st.preparation(input)
 	if prepared == nil || input.data.service != nil && input.data.service != st.id {
 		return fail(ErrInvalidContent)

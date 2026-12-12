@@ -55,6 +55,17 @@ func (c Content) Items() ([]Item, error) {
 	if c.Empty() {
 		return nil, nil
 	}
+	if c.data.block.Valid() {
+		var items []Item
+		for j, child := range c.data.logical {
+			kind := BlockItem
+			if info, ok := child.data.root.Info(); ok && info.Kind == layout.BoxAnonymousInline {
+				kind = ParagraphItem
+			}
+			items = append(items, Item{parent: c.data, info: ItemInfo{Box: child.data.root, Ordinal: j, Kind: kind}})
+		}
+		return items, nil
+	}
 	children, err := c.data.prepared.Children(c.data.root, c.data.continuation)
 	if err != nil {
 		return nil, failure("items", c.data.root, err)
@@ -104,6 +115,11 @@ func (i Item) Info() (ItemInfo, bool) {
 func (i Item) Content() (Content, error) {
 	if !i.Valid() {
 		return Content{}, failure("item content", content.Box{}, ErrInvalidContent)
+	}
+	if i.parent.block.Valid() {
+		c := *i.parent.logical[i.info.Ordinal].data
+		c.scope = &contentScope{parent: i.parent, ordinal: i.info.Ordinal}
+		return Content{&c}, nil
 	}
 	var from content.FitContinuation
 	var err error

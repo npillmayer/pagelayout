@@ -3,7 +3,8 @@
 Status: frozen expectations, updated 2026-12-12. BOX-EXT-03 supplies native Box
 adaptation/composition evidence; BOX-EXT-04 adds supplied-text preparation and
 retained rendering. BOX-EXT-05 adds scoped producer/formatter execution and
-lifetime/coverage evidence. Flow-acceptance cases remain later work. The [Content/Box contract](../../doc/EXTENSION_API.md#box-ext-00-contract) and
+lifetime/coverage evidence. BOX-EXT-06 adds whole-entry flow acceptance and retained
+rendering. The [Content/Box contract](../../doc/EXTENSION_API.md#box-ext-00-contract) and
 [cross-module roadmap](../../../css-box-layout/doc/Extension-Exec-Roadmap.md)
 define ownership and the implementation packages.
 
@@ -52,3 +53,13 @@ required empty children, nested budgets/cycles, rollback, resource reservation a
 retained rendering after closure. The independent contract record count stays
 40 core plus 22 adapter records; those numeric fixtures do not replace runtime
 hook/lifecycle evidence. Placeholder/interpolation support remains deferred.
+
+BOX-EXT-06 runtime evidence lives in [block_flow_test.go](../../block_flow_test.go),
+[core custom fitting](../../../css-box-layout/layout/custom_test.go) and the
+[real-font rendering test](../../paint/typography/block_flow_test.go).
+[custom-flow.svg](proof/custom-flow.svg) shows the same native/generated panel at
+180 and 260 CSS pixels, after prior flow, with outer padding and borders. The test
+rejects a short receiver, retries successfully, accepts the exact suffix, closes
+all execution, then paints twice with sealed service counters. Regenerate only
+intentionally using `PAGELAYOUT_CUSTOM_FLOW_PROOF` on that test. This proof does not
+enable custom fragmentation, HTML images/tables or broader source-page search.

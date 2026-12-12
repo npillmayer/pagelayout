@@ -217,8 +217,8 @@ font/resource lifetimes.
 For engine integration, Execution implements `layout.ContainerExecutor` and
 `content.ProducerExecutor`. The latter returns engine-owned `content.PreparedInput`
 (snapshot/root/exact checkpoint); no engine API imports facade types. The host
-injects the executor through these interfaces. Automatic CSS/flow admission is
-BOX-EXT-06 work. Placeholder support remains deferred to the broader future concept.
+injects the executor through these interfaces. Explicit CSS/flow admission is
+implemented through the custom block bridge below. Placeholder support remains deferred to the broader future concept.
 
 ## Measure whole or remaining content
 
@@ -457,8 +457,74 @@ cause through `Unwrap`. Use `errors.Is` for extension validation/lifecycle error
 provisional best, advance no input and leave earlier selections reusable.
 
 The package uses the existing preparation and fitting profiles. Parent-selection
-composition, frame editing, CSS extension hooks and Starlark bindings remain proposals in the
+composition, frame editing, broader source-document hooks and Starlark bindings remain proposals in the
 [design discussion](../doc/EXTENSION_API.md).
+
+<a id="custom-block-flow"></a>
+## Custom block flow
+
+`NewBoxContent` admits a finished Box at its fixed size. `NewContainerContent`
+admits a responsive formatter and preserves its ordered logical input scopes.
+Both return the same `Content` type. `BlockOptions` supplies copied outer CSS and
+paint; nil Style selects auto width and zero edges. Formatting receives the resolved
+interior width and must return that allocation width. Existing inner styles and
+margins stay inside the containment boundary. No HTML node is fabricated.
+
+```go
+panel, err := extension.NewContainerContent(container, extension.BlockOptions{})
+if err != nil { return err }
+trial, err := execution.Fill(ctx, panel, extension.FillRequest{
+    Width: 240, Height: 120, Policy: extension.MostProgress,
+})
+if err != nil { return err }
+if trial.Progress() {
+    // trial.Box() is frozen; trial.Rest() is exhausted.
+}
+```
+
+A custom entry is indivisible: insufficient width, height or descendant bounds
+returns unchanged Content. Completion of a zero-height entry still advances.
+`Execution.Layout` retains a complete result even when it overflows; it does not
+certify fit. These methods also accept native Content through compatible configured
+LayoutServices. Fixed Content can use LayoutService directly; responsive Content
+requires an executor with the bound capability. `Content.Info().Block` identifies
+custom input; its Root/Preparation fields remain absent. Items preserves the
+formatter's logical children; fixed finished Boxes are leaves.
+
+The host can bridge the same entry into the root package without reversing the
+module dependencies:
+
+```go
+entry, err := panel.FlowBlock()
+if err != nil { return err }
+queue := registers.Register[content.Block]{}.Append(entry)
+flow, err := pagelayout.NewBlockFlow(queue)
+if err != nil { return err }
+choice, err := pagelayout.FillBlockFlow(ctx, flow, content.BlockRequest{
+    Width: 240, Height: 120,
+}, execution)
+if err != nil { return err }
+if choice.Count() > 0 {
+    next, err := choice.Accept(flow)
+    if err != nil { return err }
+    _ = next // retain this version only after the host accepts the trial
+}
+```
+
+Core fits whole FIFO prefixes with prior entries, adjoining outer margins and
+wrapper edges included. Rejection changes no register; acceptance checks the
+exact input version. Applying a selection to an advanced version fails. Branching
+again from the original persistent state remains legal. Keep only the Box when
+resumption authority is no longer needed; painting calls no execution service.
+
+This bounded bridge does not change source-document `Pagination`, span activation,
+search or dynamic templates. To admit native Content, either give it to a custom
+formatter or explicitly finish it and use `NewBoxContent`. Original native
+paragraph/block fragmentation remains available through its existing Content path.
+New custom blocks exclude inline, positioned, table and list-marker ancestry.
+Placeholders, custom fragmentation and repeated headers remain future work.
+See the [acceptance tests](../block_flow_test.go) and
+[retained proof](testdata/proof/custom-flow.svg).
 
 ## Extract and fill a block item
 

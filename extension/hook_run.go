@@ -55,15 +55,8 @@ func (e *Execution) invoke(ctx context.Context, call func(*hookRun) error) (err 
 		if ss.busy || ss.reserved != nil {
 			return ErrServiceBusy
 		}
-		if ss.prepared.ID().Valid() {
-			if err := ss.session.Check(&ss.prepared); err != nil {
-				return err
-			}
-		}
-		for _, pair := range ss.textOrder {
-			if err := pair.session.Check(&pair.prepared); err != nil {
-				return err
-			}
+		if err := ss.checkPreparations(); err != nil {
+			return err
 		}
 		ss.reserved = st.id
 		reserved = append(reserved, ss)
@@ -101,7 +94,7 @@ func (r *hookRun) fail(err error) error {
 }
 
 func (r *hookRun) service(c Content) (*LayoutService, error) {
-	if !c.Valid() || c.Empty() {
+	if !c.Valid() {
 		return nil, ErrInvalidContent
 	}
 	for _, s := range r.state.services {
@@ -124,6 +117,13 @@ func (r *hookRun) enter(key layout.Capability, inputs []Content) (*invocation, e
 		return nil, r.fail(err)
 	}
 	for _, c := range inputs {
+		if c.Valid() && !c.Empty() && c.data.block.Valid() {
+			k := c.data.block.Custom().Capability()
+			if k.Valid() && !r.state.formatters[k].Container.Valid() {
+				return nil, r.fail(layout.ErrInvalidCapability)
+			}
+			continue
+		}
 		if _, err := r.service(c); err != nil {
 			return nil, r.fail(err)
 		}
@@ -335,6 +335,10 @@ func (s *measurementScope) Intrinsic(c Content, q IntrinsicRequest) (layout.Intr
 		info, _ := c.Info()
 		return layout.IntrinsicWidths{}, i.run.fail(failure("scoped intrinsic", info.Root, ErrUnadmittedContent))
 	}
+	if c.data.block.Valid() {
+		w, err := content.MeasureBlock(i.run.ctx, c.data.block, q.Width, hookContainers{i.run})
+		return w, i.run.fail(err)
+	}
 	service, err := i.run.service(c)
 	if err != nil {
 		return layout.IntrinsicWidths{}, i.run.fail(err)
@@ -375,11 +379,7 @@ func (s *layoutScope) Layout(c Content, q LayoutRequest) (Box, error) {
 		info, _ := c.Info()
 		return Box{}, i.run.fail(failure("scoped layout", info.Root, ErrUnadmittedContent))
 	}
-	service, err := i.run.service(c)
-	if err != nil {
-		return Box{}, i.run.fail(err)
-	}
-	selected, err := service.executeBound(i.run.ctx, c, FillRequest{Width: q.Width, Policy: MostProgress, MaxSteps: q.MaxSteps}, true, i.run.state.id)
+	selected, err := i.run.selectContent(c, FillRequest{Width: q.Width, Policy: MostProgress, MaxSteps: q.MaxSteps}, true)
 	if err != nil {
 		return Box{}, i.run.fail(err)
 	}

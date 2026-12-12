@@ -14,6 +14,8 @@ import (
 type Content struct{ data *contentData }
 
 type contentData struct {
+	block    content.Block
+	logical  []Content
 	producer layout.Capability
 	prepared content.PreparedSnapshot
 	root     content.Box
@@ -36,6 +38,7 @@ type contentScope struct {
 // describe the shape of the remaining suffix; different suffixes have the same
 // source information. All fields are independent value handles.
 type ContentInfo struct {
+	Block       content.Block // valid only for explicitly admitted custom content
 	Root        content.Box
 	Preparation content.PreparationID
 }
@@ -66,7 +69,7 @@ func (c Content) Info() (ContentInfo, bool) {
 	if !c.Valid() {
 		return ContentInfo{}, false
 	}
-	return ContentInfo{c.data.root, c.data.prepared.ID()}, true
+	return ContentInfo{Block: c.data.block, Root: c.data.root, Preparation: c.data.prepared.ID()}, true
 }
 
 // Producer returns the immutable capability that produced this value, when any.

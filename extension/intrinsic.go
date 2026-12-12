@@ -40,6 +40,21 @@ func (s *LayoutService) intrinsicBound(ctx context.Context, input Content, reque
 	}
 	st.busy = true
 	defer func() { st.busy = false }()
+	if input.Valid() && input.data.block.Valid() {
+		if err := st.checkPreparations(); err != nil {
+			return fail(err)
+		}
+		if ctx == nil || !finiteNonnegative(request.Width) {
+			return fail(ErrInvalidRequest)
+		}
+		if err := ctx.Err(); err != nil {
+			return fail(err)
+		}
+		if input.Empty() {
+			return layout.IntrinsicWidths{}, nil
+		}
+		return content.MeasureBlock(ctx, input.data.block, request.Width, nil)
+	}
 	prepared, session := st.preparation(input)
 	if prepared == nil || input.data.service != nil && input.data.service != st.id {
 		return fail(ErrInvalidContent)

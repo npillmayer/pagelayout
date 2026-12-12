@@ -296,6 +296,30 @@ The retained text/image proof covers BOX-EXT-03 without broadening the HTML
 source-loading profile. The BOX-EXT-04 proof adds a supplied label and verifies
 two-width reuse, shared preparation behavior and painting after services close.
 
+## Indivisible custom blocks and bounded flow
+
+BOX-EXT-06 adds `NewBoxContent` / `NewContainerContent`, preserving the shared
+Content/Box/Selection model. `Execution.Layout` and `Fill` execute through configured
+native services or complete formatters. Fixed interiors keep their geometry;
+responsive formatters receive the CSS-resolved interior width. CSS wrapper edges
+apply once, inner margins stay contained, and finite filling validates retained
+descendant bounds with the existing exact-owner text exceptions. New custom
+entries consume wholly or return unchanged Content, including zero-height progress.
+
+`Content.FlowBlock` exports `content.Block`, an immutable engine payload. Root
+`pagelayout.BlockFlow` wraps a persistent `Register[content.Block]`; FillBlockFlow
+trials a whole prefix and Accept checks its exact input version before deriving
+the suffix. Rejection consumes nothing. Frozen Boxes retain no callbacks or queue.
+The [package guide](../extension/README.md#custom-block-flow) gives host wiring and
+links the two-width retained SVG proof. Production engines still do not import
+the facade, whose module location remains provisional.
+
+This is a bounded region/flow bridge, separate from source-document Pagination,
+span ownership/activation, search and dynamic constraints. Explicit core admission
+uses `RenderNode.Custom` / `BoxCustom`, without table/image disguises or fabricated
+source nodes. Source HTML admission is unchanged. Fragmentation, repeated headers
+and the broader placeholder/interpolation concept remain future work.
+
 ## Scoped producer and formatter execution
 
 BOX-EXT-05 implements `Producer`/`Container` declarations and per-run `Execution`
@@ -324,7 +348,7 @@ its `PreparedInput` result holds a native snapshot/root/checkpoint association.
 Execution implements these contracts, and application code injects it. Engine
 packages do not import the facade. See the
 [API guide and example](../extension/README.md#scoped-producers-and-formatters).
-CSS/flow embedding follows in BOX-EXT-06; placeholder/interpolation support has no
+BOX-EXT-06 implements explicit CSS/flow embedding; placeholder/interpolation support has no
 assigned stage and remains on the
 [future-tasks list](../../css-box-layout/doc/Extension-Exec-Roadmap.md#future-tasks).
 

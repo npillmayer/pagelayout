@@ -21,6 +21,10 @@
 // finite overflow; Fill accepts only physically fitting prefixes.
 // Selection.Box returns the canonical layout.Box. Compose, HBox and VBox pack
 // finished values and check native logical coverage; spacers are ordinary boxes.
+// NewBoxContent and NewContainerContent explicitly admit indivisible custom
+// entries. Execution.Layout/Fill preserve the same Content/Selection contract;
+// FlowBlock exports an engine-owned entry for pagelayout's bounded FIFO bridge.
+// This does not change source-document span planning or enable placeholders.
 // The facade's module location is provisional. Engines do not import this package.
 // Source styling, preparation, geometry and fitting remain in their owning
 // packages. Execution binds scoped producers and complete formatters through

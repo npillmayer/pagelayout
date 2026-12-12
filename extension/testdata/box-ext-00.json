@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "BOX-EXT-00 contract; native Box adaptation and composition implemented in BOX-EXT-03; supplied-text preparation implemented in BOX-EXT-04; scoped execution implemented in BOX-EXT-05; flow cases remain future",
+  "status": "BOX-EXT-00 contract; native Box adaptation and composition implemented in BOX-EXT-03; supplied-text preparation implemented in BOX-EXT-04; scoped execution implemented in BOX-EXT-05; indivisible flow acceptance implemented in BOX-EXT-06",
   "selection": [
     {"id":"complete-selection","outcome":"complete","valid":true,"box_valid":true,"progress":true,"rest":"exhausted","input_unchanged":true},
     {"id":"partial-selection","outcome":"partial","valid":true,"box_valid":true,"progress":true,"rest":"exact-remainder","input_unchanged":true},

@@ -685,3 +685,21 @@ an attachment is not an issued trial. Source overlap checks remain authoritative
 There is no parent Selection, register advancement, placeholder binding or CSS
 custom-node admission in these interfaces. Hosts inject implementations without
 making engine packages import the extension facade.
+
+## Explicit custom blocks
+
+`NewBlock(BlockSpec)` admits a `layout.CustomBlock`, copied outer ComputedStyle
+and Paint. The immutable Block has detached inspection identity, no fabricated
+DOM node, execution service or source continuation. `FitBlocks` fits a complete
+FIFO prefix through the core structural fitter; `BlockSelection.Count` records
+whole-entry progress, including zero-height entries. A rejected trial leaves
+all inputs reusable. Complete mode retains overflow and is not a fit certificate.
+`MeasureBlock` uses the ordinary intrinsic pass plus an optional ContainerExecutor.
+
+Fixed geometry stays fixed at another receiving width; responsive formatters
+receive the CSS-resolved interior width. Wrapper edges occur once and inner
+margins stay contained. Returned Boxes retain detached wrapper paint and existing
+child payloads; painting needs no formatter or preparation session. HTML loading,
+source ownership and native paragraph continuation remain unchanged. Root
+pagelayout's bounded BlockFlow owns persistent-register acceptance; the facade
+adapts Content to these engine-owned entries without a reverse import.
