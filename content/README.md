@@ -265,6 +265,37 @@ finished Box output retains detached origin/paint facts and borrowed fonts.
 For service-owned sessions and ordinary paragraph Content, see the
 [facade text service](../extension/README.md#prepare-supplied-text).
 
+## Check one supplied paragraph
+
+Use `AdmitGroup` to validate and retain a complete `GroupInput` independently
+of a backend. An input obtained through `PreparedSnapshot.Input` remains usable
+after the associated session closes.
+
+```go
+input, ok := prepared.Input(group)
+if !ok {
+    return content.ErrInvalidPreparation
+}
+admitted, err := content.AdmitGroup(input)
+if err != nil {
+    return err
+}
+view := admitted.Input() // independent inspection copy
+fmt.Println(view.Text, len(view.Styles))
+```
+
+Admission checks the original group and owner, processed UTF-8 bytes, resolved
+style and paint spans, whitespace, hyphenation, bidi isolates and source ranges.
+Empty paragraphs and mixed styles are supported. Editing an inspection copy
+cannot change what an existing source identity represents. Generated text keeps
+its origin and supplied byte ranges. The result retains the original source
+snapshot through immutable Box handles. It owns no session or backend.
+
+Single-group admission excludes inline objects and their interiors, list markers
+and owning events, including empty anchors. Use document preparation for those
+cases. Failure returns an invalid `AdmittedGroup` and a `PreparationError`.
+Admission alone performs no font selection, shaping or layout.
+
 ## Prepare material
 
 Pass the loaded document and an explicit `Preparer` to `Prepare`:

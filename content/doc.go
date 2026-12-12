@@ -28,6 +28,9 @@
 // owning executable handles. Source boxes and banks are unchanged. Failure
 // releases acquired handles in reverse order and publishes neither result.
 //
+// [AdmitGroup] checks and snapshots one supplied text paragraph without any
+// backend work. [AdmittedGroup.Input] returns an independent inspection copy.
+//
 // Use the matching source/snapshot/session for [MeasureIntrinsic], [Layout] and
 // [Fit]. These operations reserve the session, borrow backend handles only for
 // synchronous callbacks, and publish complete results atomically. The optional

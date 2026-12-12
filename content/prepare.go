@@ -200,12 +200,7 @@ func Prepare(d *Document, backend Preparer) (*PreparedSnapshot, *PreparationSess
 		for i := range source.trees[tree].groups {
 			g, err := source.extractGroup(TreeID(tree), i)
 			if err != nil {
-				var e *extractionError
-				if errors.As(err, &e) {
-					return nil, nil, &PreparationError{Stage: StageExtraction, Group: e.Group, Owner: e.Owner,
-						Source: e.Source, Range: e.Range, HasRange: e.HasRange, Err: err}
-				}
-				return nil, nil, &PreparationError{Stage: StageExtraction, Err: err}
+				return nil, nil, extractionFailure(err)
 			}
 			if err := validateGroupInput(*g); err != nil {
 				return nil, nil, preparationFailure(StagePreflight, g.GroupInfo, err)
@@ -367,6 +362,15 @@ func nilInterface(v any) bool {
 		return r.IsNil()
 	}
 	return false
+}
+
+func extractionFailure(err error) *PreparationError {
+	var e *extractionError
+	if errors.As(err, &e) {
+		return &PreparationError{Stage: StageExtraction, Group: e.Group, Owner: e.Owner,
+			Source: e.Source, Range: e.Range, HasRange: e.HasRange, Err: err}
+	}
+	return &PreparationError{Stage: StageExtraction, Err: err}
 }
 
 func preparationFailure(stage PreparationStage, info GroupInfo, err error) *PreparationError {
