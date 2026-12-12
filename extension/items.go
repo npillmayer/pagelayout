@@ -119,7 +119,7 @@ func (i Item) Content() (Content, error) {
 		return Content{}, failure("item content", i.info.Box, err)
 	}
 	return Content{&contentData{
-		prepared: i.parent.prepared, root: i.info.Box, service: i.parent.service,
+		prepared: i.parent.prepared, root: i.info.Box, service: i.parent.service, producer: i.parent.producer,
 		continuation: from, scope: &contentScope{parent: i.parent, ordinal: i.info.Ordinal},
 	}}, nil
 }

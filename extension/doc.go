@@ -23,5 +23,7 @@
 // finished values and check native logical coverage; spacers are ordinary boxes.
 // The facade's module location is provisional. Engines do not import this package.
 // Source styling, preparation, geometry and fitting remain in their owning
-// packages; no layout language, hooks or page-selection policy are supplied.
+// packages. Execution binds scoped producers and complete formatters through
+// engine-owned contracts; no layout language, placeholder binding, automatic
+// CSS/flow embedding or page-selection policy is supplied.
 package extension

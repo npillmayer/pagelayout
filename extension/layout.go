@@ -18,6 +18,7 @@ type LayoutService struct{ state *layoutServiceState }
 type serviceIdentity struct{ marker byte }
 
 type layoutServiceState struct {
+	reserved     *executionIdentity
 	textPreparer content.Preparer
 	texts        map[content.PreparationID]*textPreparation
 	textOrder    []*textPreparation
@@ -118,6 +119,10 @@ func (s *LayoutService) Layout(ctx context.Context, input Content, request Layou
 }
 
 func (s *LayoutService) execute(ctx context.Context, input Content, request FillRequest, complete bool) (Selection, error) {
+	return s.executeBound(ctx, input, request, complete, nil)
+}
+
+func (s *LayoutService) executeBound(ctx context.Context, input Content, request FillRequest, complete bool, permit *executionIdentity) (Selection, error) {
 	op := "fill"
 	if complete {
 		op = "layout"
@@ -128,7 +133,7 @@ func (s *LayoutService) execute(ctx context.Context, input Content, request Fill
 		return fail(ErrClosedService)
 	}
 	st := s.state
-	if st.busy {
+	if st.busy || st.reserved != nil && st.reserved != permit {
 		return fail(ErrServiceBusy)
 	}
 	st.busy = true
@@ -229,7 +234,7 @@ func (s *LayoutService) Close() error {
 	if st.closed {
 		return st.closeErr
 	}
-	if st.busy {
+	if st.busy || st.reserved != nil {
 		return failure("close", content.Box{}, ErrServiceBusy)
 	}
 	st.closed = true

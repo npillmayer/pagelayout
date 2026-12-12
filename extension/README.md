@@ -108,6 +108,118 @@ release newly acquired preparation and preserve earlier input/output.
 
 See the [retained supplied-text proof](testdata/proof/README.md#supplied-text-proof).
 
+## Scoped producers and formatters
+
+`Producer` and `Container` are immutable declarations with unique capability
+identities. `NewExecution` binds their callbacks and borrows configured services
+for one application run. There is no global registry. Names are diagnostic:
+two declarations named `"columns"` are distinct. Copies retain their identity.
+
+For example, `left` and `right` below are prepared Content values supported by
+`service`. The callback receives fresh inspection slices and temporary services:
+
+```go
+columns, err := extension.NewContainer("columns", left, right)
+if err != nil { return err }
+formatter := extension.FormatterFunc(func(r extension.ComposeRequest) (extension.Box, error) {
+    a, err := r.Services.Layout(r.Items[0], extension.LayoutRequest{Width: r.ContentWidth / 3})
+    if err != nil { return extension.Box{}, err }
+    b, err := r.Services.Layout(r.Items[1], extension.LayoutRequest{Width: r.ContentWidth * 2 / 3})
+    if err != nil { return extension.Box{}, err }
+    return extension.HBox(a, b)
+})
+execution, err := extension.NewExecution(extension.ExecutionConfig{
+    Services: []*extension.LayoutService{service},
+    Formatters: []extension.FormatterBinding{{Container: columns, Callback: formatter}},
+    MaxWork: 10000,
+})
+if err != nil { return err }
+defer execution.Close()
+box, err := execution.Compose(ctx, columns, layout.ContainerRequest{Width: 180})
+if err != nil { return err }
+// Inspect or paint box; no Content or flow register has advanced.
+```
+
+Widths retain ordinary Content semantics: CSS source widths remain authoritative;
+extracted/generated paragraphs use the line measure. A complete formatter may
+return honest overflow; its Box is not a finite-fit certificate. Every required
+input, including an empty paragraph, must occur as an intact complete Box issued
+by a scoped Layout call. A discarded trial is harmless, while omission,
+substitution, foreign output and undeclared duplication fail. Lower-level Box
+assembly cannot bypass the check. Source-less spacers/wrappers remain ordinary
+geometry. This does not derive a parent Selection or exact parent remainder.
+
+For intrinsic sizing, implement `IntrinsicFormatter.Intrinsic(MeasureRequest)`
+on the formatter object. Call `execution.Intrinsic(ctx, columns, request)` before
+using it for auto-width decisions. Without a provider, it returns
+`layout.ErrUnsupportedCapability`. Measurement callbacks receive only
+`MeasurementServices`, with scoped child `Intrinsic` and nested
+`MeasureContainer`; they cannot acquire final-layout services. Bounds must be
+finite with `0 <= MinContent <= MaxContent`. `layout.FixedBoxIntrinsic(box)`
+returns allocation width at both endpoints, preserving overflow in the Box.
+
+Producers receive explicit copied string parameters and admitted Content:
+
+```go
+producer, err := extension.NewProducer("label", nil, map[string]string{"text": "A label"})
+if err != nil { return err }
+callback := extension.ProducerFunc(func(r extension.ProduceRequest) (extension.Content, error) {
+    return r.Services.PrepareText(extension.TextRequest{
+        Text: r.Parameters["text"], Style: resolvedStyle,
+        Origin: extension.GeneratedOrigin{Name: "label"},
+    })
+})
+execution, err := extension.NewExecution(extension.ExecutionConfig{
+    TextService: textService,
+    Producers: []extension.ProducerBinding{{Producer: producer, Callback: callback}},
+})
+if err != nil { return err }
+defer execution.Close()
+label, err := execution.Produce(ctx, producer)
+if err != nil { return err }
+// Use label with textService.Intrinsic/Layout/Fill, or declare it as a container child.
+```
+
+A producer may return an admitted input or extracted child scope, prepare a new
+concrete paragraph, or call another bound producer through its scoped service.
+An executor explicitly admits text preparation by configuring TextService.
+Produced Content records `Producer()` as an immutable capability; ordinary layout
+never regenerates it. Different invocations preserve earlier values. Parameters
+are application data: there is no placeholder syntax, interpolation or page context.
+Production precedes formatting; formatter callbacks receive already prepared
+Content. See the [executable example](hook_example_test.go).
+
+Serialize execution and all shared resources. While a callback runs, configured
+LayoutServices are reserved; use the scoped services instead of re-entering their
+public methods. No preparation-session borrow spans a user callback. Exact input
+handles and extracted scopes are admitted; reobtaining a separate whole Content
+handle does not grant authority. Services expire when their callback returns,
+including after failure. Keeping one does not keep its execution/input references
+or permit use from a later callback. Concurrent use is unsupported.
+
+Nested callbacks share cancellation and one MaxWork budget per top-level call.
+The budget counts callback/service calls (including `Check()`), structural fitting
+steps and intrinsic traversal checkpoints; local LayoutRequest.MaxSteps still
+applies. Zero is unlimited. Call Check in long callback loops. Callbacks and
+backends must cooperate: this is not CPU-time preemption or a bound on internal
+shaping work. Cycles, re-entry and scoped service failures abort publication even
+when a callback ignores the error. Original causes and capability identity remain
+available through `errors.Is/As` and `layout.ExtensionError`.
+
+Failed/canceled producer trees release only preparations created during that
+invocation, in reverse order, preserving cleanup errors. Earlier Content stays
+usable. Successful preparation belongs to TextService until it closes.
+`Execution.Close` only drops its bindings and borrowed references; it never closes
+LayoutServices or their sessions/fonts. Copies share closure. Finished Boxes
+remain inspectable/paintable after all execution closes under ordinary borrowed
+font/resource lifetimes.
+
+For engine integration, Execution implements `layout.ContainerExecutor` and
+`content.ProducerExecutor`. The latter returns engine-owned `content.PreparedInput`
+(snapshot/root/exact checkpoint); no engine API imports facade types. The host
+injects the executor through these interfaces. Automatic CSS/flow admission is
+BOX-EXT-06 work. Placeholder support remains deferred to the broader future concept.
+
 ## Measure whole or remaining content
 
 ```go
@@ -217,7 +329,7 @@ Use [neutral or typography WalkBox](../paint/typography/README.md#finished-box-a
 for retained painting after service closure. `content.NewImageBox` accepts an
 explicitly sized, already supplied image resource; loading/decoding and borrowed
 resource lifetime belong to the host. This adds no HTML image admission. See the
-[reproducible text/image proof](testdata/proof/README.md). Flow embedding, hooks,
+[reproducible text/image proof](testdata/proof/README.md). Flow embedding,
 fragmentation, repeated headers and append remain later work.
 
 ## Fill and carry exact remainders

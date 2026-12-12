@@ -3,9 +3,10 @@
 Status: content, remaining-item inspection, exact block/paragraph extraction,
 finite filling, complete layout and intrinsic measurement are implemented in
 `pagelayout/extension`.
-BOX-EXT-00–04 deliver the shared Content/Box contract, manual composition, native
-adaptation, supplied-text preparation and retained text/image painting. Hooks,
-flow embedding and fragmentation remain unimplemented.
+BOX-EXT-00–05 deliver the shared Content/Box contract, manual composition, native
+adaptation, supplied-text preparation, retained painting and scoped producer/formatter
+execution. Flow embedding and fragmentation remain unimplemented. Placeholder
+support is deferred to a broader future concept inspired by Typst.
 The [package guide](../extension/README.md) describes the supported API. The broader
 API and language examples below remain exploratory sketches, except for the
 explicitly frozen [BOX-EXT-00 contract](#box-ext-00-contract). They are not
@@ -114,7 +115,7 @@ The public surface can therefore stay in one package even when its implementatio
 uses several native services.
 
 <a id="box-ext-00-contract"></a>
-## Shared Content/Box contract — BOX-EXT-00–04 implemented
+## Shared Content/Box contract — BOX-EXT-00–05 implemented
 
 Contract date: 2026-12-11. The cross-module
 [decisions](../../css-box-layout/doc/Exec-Roadmap.md#extension-initial-decisions),
@@ -294,6 +295,38 @@ the first profile. Preparation uses no HTML eval or implicit font discovery.
 The retained text/image proof covers BOX-EXT-03 without broadening the HTML
 source-loading profile. The BOX-EXT-04 proof adds a supplied label and verifies
 two-width reuse, shared preparation behavior and painting after services close.
+
+## Scoped producer and formatter execution
+
+BOX-EXT-05 implements `Producer`/`Container` declarations and per-run `Execution`
+bindings. Descriptors retain immutable identity and copied inputs, without live
+callbacks. Producers reuse admitted Content or prepare concrete strings through
+BOX-EXT-04; copied string parameters have no interpolation semantics. Complete
+formatters lay out prepared children and return ordinary Boxes. Optional intrinsic
+providers have measurement-only services and checked finite min/max results.
+
+Scoped services validate exact input/child admission, expire on return, and reject
+cycles or re-entry. Configured layout services are reserved without borrowing a
+paragraph session across user callbacks. Complete results place one intact issued
+trial per required input, including empty children; native output from another
+invocation, omitted input and undeclared duplication fail. This check is distinct
+from deriving a parent Selection or advancing a flow register.
+
+Each top-level invocation shares one cooperative work budget across nested
+callbacks, service calls, fitting and intrinsic checkpoints. Scoped failures remain
+failures even if ignored by the callback. Failed producer trees roll back newly
+created preparations and preserve cleanup causes; successful preparation belongs
+to the configured text service. Closing an executor never closes host resources.
+Returned values retain no executor or temporary services.
+
+The native contracts are `layout.ContainerExecutor` and `content.ProducerExecutor`;
+its `PreparedInput` result holds a native snapshot/root/checkpoint association.
+Execution implements these contracts, and application code injects it. Engine
+packages do not import the facade. See the
+[API guide and example](../extension/README.md#scoped-producers-and-formatters).
+CSS/flow embedding follows in BOX-EXT-06; placeholder/interpolation support has no
+assigned stage and remains on the
+[future-tasks list](../../css-box-layout/doc/Extension-Exec-Roadmap.md#future-tasks).
 
 ## Native retention and painting
 

@@ -36,12 +36,16 @@ func NewTextService(preparer content.Preparer, fitter content.GroupFitter) (*Lay
 // Failure publishes no Content and releases that request's preparation. Earlier
 // values remain usable. Close releases all successful text preparations.
 func (s *LayoutService) PrepareText(ctx context.Context, request TextRequest) (Content, error) {
+	return s.prepareTextBound(ctx, request, nil)
+}
+
+func (s *LayoutService) prepareTextBound(ctx context.Context, request TextRequest, permit *executionIdentity) (Content, error) {
 	fail := func(err error) (Content, error) { return Content{}, failure("prepare text", content.Box{}, err) }
 	if s == nil || s.state == nil || s.state.closed {
 		return fail(ErrClosedService)
 	}
 	st := s.state
-	if st.busy {
+	if st.busy || st.reserved != nil && st.reserved != permit {
 		return fail(ErrServiceBusy)
 	}
 	st.busy = true

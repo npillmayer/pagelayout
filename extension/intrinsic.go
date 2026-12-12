@@ -23,6 +23,10 @@ type IntrinsicRequest struct{ Width float32 }
 // Lifecycle, qualification and serialization rules match Layout and Fill.
 // Cancellation or failure returns zero widths and leaves all input reusable.
 func (s *LayoutService) Intrinsic(ctx context.Context, input Content, request IntrinsicRequest) (layout.IntrinsicWidths, error) {
+	return s.intrinsicBound(ctx, input, request, nil)
+}
+
+func (s *LayoutService) intrinsicBound(ctx context.Context, input Content, request IntrinsicRequest, permit *executionIdentity) (layout.IntrinsicWidths, error) {
 	info, _ := input.Info()
 	fail := func(err error) (layout.IntrinsicWidths, error) {
 		return layout.IntrinsicWidths{}, failure("intrinsic", info.Root, err)
@@ -31,7 +35,7 @@ func (s *LayoutService) Intrinsic(ctx context.Context, input Content, request In
 		return fail(ErrClosedService)
 	}
 	st := s.state
-	if st.busy {
+	if st.busy || st.reserved != nil && st.reserved != permit {
 		return fail(ErrServiceBusy)
 	}
 	st.busy = true

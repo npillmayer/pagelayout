@@ -2,7 +2,8 @@
 
 Status: frozen expectations, updated 2026-12-12. BOX-EXT-03 supplies native Box
 adaptation/composition evidence; BOX-EXT-04 adds supplied-text preparation and
-retained rendering. Flow-acceptance cases remain later work. The [Content/Box contract](../../doc/EXTENSION_API.md#box-ext-00-contract) and
+retained rendering. BOX-EXT-05 adds scoped producer/formatter execution and
+lifetime/coverage evidence. Flow-acceptance cases remain later work. The [Content/Box contract](../../doc/EXTENSION_API.md#box-ext-00-contract) and
 [cross-module roadmap](../../../css-box-layout/doc/Extension-Exec-Roadmap.md)
 define ownership and the implementation packages.
 
@@ -27,7 +28,7 @@ expectations. Preparation occurs once; accepted output is immutable across trial
 | Data | Runtime evidence and remaining work |
 | --- | --- |
 | Selection, native spacing and independent identities | BOX-EXT-03 complete: actual Box results, exact Rest/Progress and native spacing fixtures |
-| Copied payloads, duplicate coverage, service closure | BOX-EXT-03 complete: detached ownership, qualified coverage and closed-service proof; execution binding/invalidation follows in 05 |
+| Copied payloads, duplicate coverage, service closure | BOX-EXT-03 complete: detached ownership, qualified coverage and closed-service proof; BOX-EXT-05 adds execution binding, invocation expiry and producer rollback |
 | Supplied text and preparation failure | BOX-EXT-04 complete: neutral/facade lifecycle tests, real-font source parity, two-width reuse, generated origins and retained proof |
 | Text overflow, source sizing and acceptance | BOX-EXT-03 preserves owner policy/native bounds; consume-on-acceptance flow integration follows in 06 |
 
@@ -41,3 +42,13 @@ Invalid, exhausted and visually empty Content remain distinct. Supplied-text
 evidence is in `content/text_test.go`, `extension/text_test.go`,
 `preparation/typography/text_test.go` and `paint/typography/text_test.go` at module
 root. Flow acceptance, table repetition, penalties and spacer disposal remain later work.
+
+BOX-EXT-05 evidence: [hook tests](../hooks_test.go),
+[lifecycle tests](../hook_lifecycle_test.go),
+[executable example](../hook_example_test.go) and
+[real-font integration](../../preparation/typography/hook_test.go). They cover
+scoped production, two-width complete formatting, optional intrinsic sizing,
+required empty children, nested budgets/cycles, rollback, resource reservation and
+retained rendering after closure. The independent contract record count stays
+40 core plus 22 adapter records; those numeric fixtures do not replace runtime
+hook/lifecycle evidence. Placeholder/interpolation support remains deferred.

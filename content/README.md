@@ -668,3 +668,20 @@ sized, cloneable image resource; `BoxImage` inspects it. The host owns decoding,
 fetching and borrowed-resource lifetime. This does not admit HTML images.
 See [composition usage](../extension/README.md#compose-finished-results) and the
 [retained proof](../extension/testdata/proof/README.md).
+
+## Native extension boundary
+
+`ProducerExecutor` accepts a core capability identity and returns `PreparedInput`:
+an immutable prepared snapshot, source root and exact checkpoint, without a
+facade or execution service. `NewPreparedInput` validates their association;
+inspection returns copied wrappers. This is the native adapter boundary for a
+producer result, not a second public Content abstraction or a live session.
+
+`ValidateComposition` checks a formatter's output against alternative complete
+Boxes issued for each required input and any explicitly optional output. Every
+required input needs a distinct intact occurrence, including empty input; copying
+an attachment is not an issued trial. Source overlap checks remain authoritative.
+`CompositionCoverageError` identifies missing input or unissued retained output.
+There is no parent Selection, register advancement, placeholder binding or CSS
+custom-node admission in these interfaces. Hosts inject implementations without
+making engine packages import the extension facade.

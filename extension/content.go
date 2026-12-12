@@ -14,6 +14,7 @@ import (
 type Content struct{ data *contentData }
 
 type contentData struct {
+	producer layout.Capability
 	prepared content.PreparedSnapshot
 	root     content.Box
 	empty    bool
@@ -66,6 +67,15 @@ func (c Content) Info() (ContentInfo, bool) {
 		return ContentInfo{}, false
 	}
 	return ContentInfo{c.data.root, c.data.prepared.ID()}, true
+}
+
+// Producer returns the immutable capability that produced this value, when any.
+// It retains no callback or execution owner and is not resumption authority.
+func (c Content) Producer() layout.Capability {
+	if !c.Valid() {
+		return layout.Capability{}
+	}
+	return c.data.producer
 }
 
 // Empty reports a valid, exhausted value, not visually empty source material.
