@@ -166,8 +166,9 @@ original styles. Content CSS is never applied to a template collection implicitl
 
 The accepted profile includes static block/inline flow, inline-block interiors,
 content-box sizing, positive font sizes, normal/pre whitespace and normal
-line-height. Hyphenation metadata is preserved as authored. Floats, image/table
-content, constrained heights and unsupported resource requirements produce errors.
+line-height and the bounded native table profile below. Hyphenation metadata is
+preserved as authored. Floats, image content, constrained heights and unsupported
+resource requirements produce errors.
 Scripts do not execute and no resources are fetched.
 
 Unordered lists support static block-flow items with `disc`, `circle`
@@ -709,3 +710,45 @@ child payloads; painting needs no formatter or preparation session. HTML loading
 source ownership and native paragraph continuation remain unchanged. Root
 pagelayout's bounded BlockFlow owns persistent-register acceptance; the facade
 adapts Content to these engine-owned entries without a reverse import.
+
+## Native tables and repeated headers
+
+The loader admits the initial GFM table shape: a block `table`, one `thead` with
+one header row and an optional `tbody` with rectangular data rows. Cells contain
+inline content; nested tables, block cells, spans, captions/columns/footers and
+inline tables are unsupported. Styles must use auto table/participant widths,
+`table-layout:auto`, `border-collapse:separate`, `empty-cells:show`, LTR table
+structure and `vertical-align:top` on cells. Border spacing uses nonnegative
+absolute lengths. Row/group backgrounds must be transparent and their edges zero.
+Table/cell solid borders, backgrounds and padding retain original source paint.
+Cell text alignment may be left, right or center (start/end resolve in LTR).
+Declare cell alignment explicitly where needed; no extra UA stylesheet is added:
+
+```css
+table { border-collapse: separate; border-spacing: 3px 4px; }
+th, td { vertical-align: top; }
+```
+
+Whole-table layout computes the column vector once. Native finite fitting remains
+indivisible unless the caller explicitly constructs `NewTableBlock` from the
+finished table-root Box. `BoxTable` exposes its retained header and body-row Boxes,
+and `Geometry()` returns copied row/cell identities, column allocations and spacing.
+An enclosing block is not implicitly converted; select the table scope before
+completing it. No DOM reparenting or recascade occurs.
+
+`TableBreakSpec{Capability: key, Groups: []int{2, 1, 2}}` declares five body rows
+with only whole-group cuts. Omit Groups for individual row cuts. `thead`/`tbody`
+wrappers do not keep all rows together. Supply a call-local
+`BlockRequest.Fragments` executor; the same request works with direct fitting and
+`pagelayout.FillBlockFlow`. No executor is retained in the Block or remainder.
+
+Each continuation reuses the same immutable header and completed cell layouts.
+Root/path occurrences distinguish presentation from logical consumption. The
+adapter authorizes only its exact sequence/header association; undeclared duplicate
+coverage and headers with owning events fail. At least one data row is required
+for this capability; a header alone cannot advance. Width, spacing and header
+height stay fixed across receivers, and CSS opening/closing edges follow first/last
+fragments. Preparation may close before splitting; retained painting needs no
+execution. See the [client example](../extension/README.md#repeated-table-headers).
+This bounded block-flow path does not expand source-document Pagination, span
+activation or constrained-template search.

@@ -54,6 +54,7 @@ type projectedSource struct {
 	display                               layout.Display
 	position, visibility, boxSizing, flow string
 	breakBefore                           string
+	cellAlignment                         string
 	constraints                           layout.ComputedStyle
 	paint                                 boxPaint
 	textRef                               boxtext.TextRef
@@ -214,6 +215,7 @@ func (a *projectionAdapter) fail(id sourceID, stage, code, key, message string, 
 }
 
 var supportedElements = strings.Fields(`html body div p address article section aside main header footer nav blockquote ul li
+ table thead tbody tr th td
  h1 h2 h3 h4 h5 h6 hgroup figure figcaption pre
  a abbr b bdi cite code data del dfn em i ins kbd mark q s samp small span strong sub sup time u var`)
 
@@ -334,6 +336,7 @@ func (a *projectionAdapter) element(id sourceID) {
 	if err != nil {
 		a.fail(id, "projection", "projection.value", "background-color", "cannot resolve background", err)
 	}
+	a.tableStyle(id, &s)
 	r.constraints = s
 }
 

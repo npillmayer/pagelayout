@@ -3,6 +3,7 @@ package content
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/npillmayer/css-box-layout/layout"
 )
@@ -79,6 +80,8 @@ type boxClaim struct {
 }
 
 type finishedBoxPayload struct {
+	table    *retainedTable
+	header   *headerPermission
 	fragment *FitFragment
 	image    *ImageInfo
 	claims   []boxClaim
@@ -101,7 +104,14 @@ func (a FitAlternative) Box() (layout.Box, error) {
 	if err != nil {
 		return layout.Box{}, err
 	}
-	attachment.Payload = &finishedBoxPayload{fragment: f, claims: claims}
+	payload := &finishedBoxPayload{fragment: f, claims: claims}
+	if info, ok := a.fragment.root.Info(); ok && info.Kind == layout.BoxTable {
+		payload.table, err = retainTable(a.fragment)
+		if err != nil {
+			return layout.Box{}, err
+		}
+	}
+	attachment.Payload = payload
 	return layout.NewRetainedBox(layout.CompositionSpec{Width: f.extent.W, Height: f.extent.H}, attachment)
 }
 
@@ -244,7 +254,31 @@ func BoxFragment(box layout.Box) (*FitFragment, error) {
 // Reusing alternatives is legal; duplicate claims within one result are not.
 func ValidateBox(box layout.Box) error {
 	seen := make(map[layout.BoxSourceRef][]boxClaim)
+	type repeatScope struct {
+		path     []int
+		identity layout.SequenceIdentity
+		first    bool
+		prefix   layout.Box
+	}
+	var scopes []repeatScope
+	var repeated [][]int
+	under := func(path, parent []int) bool {
+		return len(path) >= len(parent) && slices.Equal(path[:len(parent)], parent)
+	}
 	return layout.WalkBox(box, func(v layout.BoxVisit) error {
+		path := v.Occurrence.Path()
+		if sequence := v.Box.Sequence(); sequence.Valid() {
+			a, err := sequence.Prefix().Attachment()
+			if err != nil {
+				return err
+			}
+			p, ok := a.Payload.(*finishedBoxPayload)
+			if !ok || p == nil || p.header == nil || p.header.sequence != sequence.Identity() {
+				return ErrUnsupportedRepetition
+			}
+			prefixPath := append(slices.Clone(path), 0)
+			scopes = append(scopes, repeatScope{prefixPath, sequence.Identity(), sequence.First(), sequence.Prefix()})
+		}
 		a, err := v.Box.Attachment()
 		if err != nil {
 			return err
@@ -255,6 +289,26 @@ func ValidateBox(box layout.Box) error {
 		p, ok := a.Payload.(*finishedBoxPayload)
 		if !ok || p == nil {
 			return ErrUnsupportedBox
+		}
+		if p.header != nil {
+			found := false
+			for _, scope := range scopes {
+				if slices.Equal(path, scope.path) && v.Box == scope.prefix && p.header.sequence == scope.identity {
+					found = true
+					if !scope.first {
+						repeated = append(repeated, slices.Clone(path))
+					}
+					break
+				}
+			}
+			if !found {
+				return ErrUnsupportedRepetition
+			}
+		}
+		for _, prefix := range repeated {
+			if under(path, prefix) {
+				return nil
+			}
 		}
 		for _, claim := range p.claims {
 			for _, previous := range seen[claim.source] {

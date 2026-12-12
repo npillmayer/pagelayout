@@ -15,6 +15,7 @@ import (
 // This is the content authoring vocabulary, independent of the template profile.
 // Check every declaration, including losing/nonmatching and suppressed sources.
 var profileProperties = strings.Fields(`
+border-spacing border-collapse empty-cells table-layout vertical-align text-align
 display position float visibility box-sizing writing-mode direction flow-into flow-from break-before
 list-style list-style-type list-style-position list-style-image
 width height min-width min-height max-width max-height top right bottom left
@@ -110,6 +111,47 @@ func checkProfileValue(key string, value style.Property) error {
 	if key == "color" || key == "background-color" || strings.HasSuffix(key, "-color") {
 		_, err := style.ParseColorValue(string(value))
 		return err
+	}
+	if key == "border-spacing" {
+		values, err := style.ParseBorderSpacing(string(value))
+		if err != nil {
+			return err
+		}
+		for _, v := range values {
+			if v.Kind != style.AbsoluteLength {
+				return bad()
+			}
+		}
+		return nil
+	}
+	if key == "border-collapse" || key == "empty-cells" || key == "table-layout" || key == "vertical-align" || key == "text-align" {
+		word, err := style.ParseBoxKeyword(key, string(value))
+		if err != nil {
+			return err
+		}
+		switch key {
+		case "border-collapse":
+			if word == "separate" {
+				return nil
+			}
+		case "empty-cells":
+			if word == "show" {
+				return nil
+			}
+		case "table-layout":
+			if word == "auto" {
+				return nil
+			}
+		case "vertical-align":
+			if word == "top" {
+				return nil
+			}
+		case "text-align":
+			if word == "left" || word == "right" || word == "center" || word == "start" || word == "end" {
+				return nil
+			}
+		}
+		return bad()
 	}
 	switch key {
 	case "list-style-type", "list-style-position", "list-style-image":
@@ -217,6 +259,14 @@ func projectDisplay(v display.Value) (layout.Display, error) {
 	bad := func() (layout.Display, error) {
 		return layout.Display{}, fmt.Errorf("unsupported content display: %s", v.CSS())
 	}
+	if v.Kind() == display.Internal {
+		roles := map[display.InternalRole]layout.TableRole{display.TableHeaderGroup: layout.TableRoleHeaderGroup, display.TableRowGroup: layout.TableRoleBodyGroup, display.TableRow: layout.TableRoleRow, display.TableCell: layout.TableRoleCell}
+		role, ok := roles[v.InternalRole()]
+		if !ok {
+			return bad()
+		}
+		return layout.Display{Kind: layout.DisplayInternal, Internal: role}, nil
+	}
 	if v.Kind() != display.Box || v.IsListItem() && (v.Outer() != display.Block || v.Inner() != display.Flow) {
 		return bad()
 	}
@@ -234,6 +284,11 @@ func projectDisplay(v display.Value) (layout.Display, error) {
 		d.Inner = layout.InnerFlow
 	case display.FlowRoot:
 		d.Inner = layout.InnerFlowRoot
+	case display.Table:
+		if v.Outer() != display.Block {
+			return bad()
+		}
+		d.Inner = layout.InnerTable
 	default:
 		return bad()
 	}

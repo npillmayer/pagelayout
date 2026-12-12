@@ -575,8 +575,8 @@ checked sibling parsers; CONT-03 implements the routing restrictions.
 | Concern | Adopted first slice | Later extension or decision |
 | --- | --- | --- |
 | Input root | Whole body; style full document | Arbitrary selected subtree and out-of-scope material policy |
-| Elements | Ordinary supported block/inline containers and text, including headings, article/section/aside and inside/outside geometric ul/li | Replaced images, ordered lists, tables, forms and other generated content require explicit handling |
-| Display | Block/inline with flow/flow-root; static block-flow list items; display:none suppression | Inline/flow-root items and flex/grid/table/ruby/contents remain unsupported |
+| Elements | Ordinary supported block/inline containers and text, including headings, article/section/aside and inside/outside geometric ul/li | Replaced images, ordered lists, forms and other generated content require explicit handling; bounded tables are admitted below |
+| Display | Block/inline with flow/flow-root; static block-flow list items; display:none suppression | Inline/flow-root items and flex/grid/ruby/contents remain unsupported; bounded table roles are admitted below |
 | Flow roots | Non-nested block branches under block ancestry; repeated names concatenate branch references | Nested flows, inline extraction and extraction from inside atomics |
 | Residual | Explicit residual tree; no automatic `main` name | Default-channel assignment and collision/interleaving policy |
 | Position | Static in-flow material | Positioned content; template fixed frames are a separate domain |
@@ -629,7 +629,9 @@ expanded by `w3c-dom`, including their resets. CSS-wide `initial`, `inherit` and
 
 | Properties | Accepted authored/effective values |
 | --- | --- |
-| `display` | `none`, or block/inline outer display with flow/flow-root inner display, including `inline-block`; list-item is admitted only with static block flow and the supported list profile. Body must be block flow/flow-root unless suppressed. |
+| `display` | `none`, or block/inline outer display with flow/flow-root inner display, including `inline-block`; list-item is admitted only with static block flow and the supported list profile. Body must be block flow/flow-root unless suppressed. Native block table/header/body/row/cell roles follow the bounded table profile below. |
+| `border-spacing`, `border-collapse`, `table-layout`, `empty-cells` | Nonnegative absolute spacing; separate, auto, show respectively. Table profile restrictions apply. |
+| `vertical-align`, `text-align` | Cells require effective top alignment and left/right/center text (start/end resolve in LTR). Ordinary paragraph alignment is unchanged. |
 | `list-style`, `list-style-type/position/image` | Shared shorthand expansion; authored none/disc/circle/square, inside/outside, image:none. Active items support disc/circle/square in either position with an LTR source item, and none in either direction. Visible markers on RTL items produce located `profile.list-marker` failures. |
 | `position`, `float`, `visibility`, `box-sizing`, `writing-mode` | `static`, `none`, `visible`, `content-box`, `horizontal-tb`, respectively. |
 | `flow-into`, `flow-from` | Checked decoded names or none for `flow-into`; only none for `flow-from`. Named-root eligibility is checked in CONT-03. |
@@ -659,10 +661,11 @@ Active supported HTML elements are `html`, `body`, `div`, `p`, `address`,
 `article`, `section`, `aside`, `main`, `header`, `footer`, `nav`, `blockquote`,
 `h1`–`h6`, `hgroup`, `figure`, `figcaption`, `pre`, `a`, `abbr`, `b`, `bdi`,
 `cite`, `code`, `data`, `del`, `dfn`, `em`, `i`, `ins`, `kbd`, `mark`, `q`,
-`s`, `samp`, `small`, `span`, `strong`, `sub`, `sup`, `time`, `u`, `var`, `ul` and `li`.
+`s`, `samp`, `small`, `span`, `strong`, `sub`, `sup`, `time`, `u`, `var`, `ul`, `li`,
+and the bounded `table`, `thead`, `tbody`, `tr`, `th`, `td` family.
 This list grants container/text participation, not automatic browser decorations,
 generated quotes or superscript sizing. Active unknown/custom/foreign elements,
-replaced content, ordered lists, tables, forms, `br` and `hr` require later explicit
+replaced content, ordered lists, forms, `br` and `hr` require later explicit
 contracts. `pre` preserves whitespace through its HTML hint; an author
 `white-space:normal` override removes preservation and its overflow permission.
 See [prepared whitespace](../content/README.md#prepared-whitespace-and-retained-overflow)
@@ -1144,3 +1147,33 @@ bounds from retained geometry with outward rounding. These checks do not reshape
 text or broaden owner-qualified overflow permission. Regressions compare finite fitting with
 completion followed by composition, include fractional and signed bounds, and
 retain source/paint inspection after session closure.
+
+### Bounded native table admission and retention
+
+Table tags keep their native roles through projection, normalization, selection and
+paint. Admit the core GFM shape: one header row, optional rectangular body rows,
+inline-only cells, separate borders, auto layout/widths, LTR structure and top cell
+alignment. No spans, nested tables, captions, columns, footers, inline tables or
+cell block descendants are admitted. Reject flow extraction from within table
+ancestry. Row/group paint is transparent with zero edges; table/cell decoration is
+retained. Legacy presentational attributes are rejected. Effective cell
+`vertical-align:top` must be supplied by author CSS.
+
+The declaration audit accepts checked `border-spacing`, `border-collapse`,
+`table-layout`, `empty-cells`, `vertical-align` and `text-align` grammar only within
+the supported values. Border spacing is nonnegative absolute length; collapse,
+fixed table layout and hidden empty cells fail. Effective left/right/center
+alignment belongs to cell owners; ordinary paragraph alignment is not broadened.
+The typography adapter maps cell alignment to paragraph skips before layout, never
+by moving text during painting.
+
+Whole layout and ordinary native fitting use the existing core table algorithm;
+ordinary tables remain indivisible. A completed table-root Box retains detached
+header/row subtrees, column/spacing facts and source paint. `NewTableBlock` explicitly
+admits semantic row grouping and a client fragmenter capability. Repeated headers
+share a subtree but gain fresh occurrences. Authorization binds only that header
+path and sequence; owning header events fail before detachment and all body-row
+coverage remains exact. Header-only tables cannot opt in to repeated-header
+fragmentation. The [package guide](../content/README.md#native-tables-and-repeated-headers)
+and [proof](../extension/testdata/proof/table-fragments.svg) describe the bounded
+Content/direct-fill/register bridge; source-document pagination policy is unchanged.

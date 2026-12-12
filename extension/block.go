@@ -122,7 +122,8 @@ func selectBlock(ctx context.Context, c Content, q FillRequest, complete bool, e
 	if c.Empty() {
 		return out, nil
 	}
-	s, err := content.FitBlocks(ctx, []content.Block{c.data.block}, content.BlockRequest{Width: q.Width, Height: q.Height, Complete: complete, MaxSteps: q.MaxSteps}, executor)
+	fragments, _ := executor.(layout.FragmenterExecutor)
+	s, err := content.FitBlocks(ctx, []content.Block{c.data.block}, content.BlockRequest{Fragments: fragments, Width: q.Width, Height: q.Height, Complete: complete, MaxSteps: q.MaxSteps}, executor)
 	if err != nil {
 		return Selection{}, err
 	}

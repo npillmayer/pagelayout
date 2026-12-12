@@ -53,7 +53,7 @@ func (f *FitFragment) selects(box Box) bool {
 	if n == nil {
 		return false
 	}
-	if layout.IsBlockContainer(n.Box) {
+	if layout.IsBlockContainer(n.Box) || tableKind(n.Box) {
 		_, ok := f.geometry[box]
 		return ok
 	}
@@ -131,7 +131,7 @@ func (b SelectedBox) Container() (FitContainer, bool) {
 		v := b.fragment.selected[b.box]
 		return v.container, v.isContainer
 	}
-	if !b.Valid() || !layout.IsBlockContainer(b.box.node().Box) {
+	if !b.Valid() || !layout.IsBlockContainer(b.box.node().Box) && !tableKind(b.box.node().Box) {
 		return FitContainer{}, false
 	}
 	for _, c := range b.fragment.containers {

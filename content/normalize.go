@@ -20,7 +20,7 @@ func normalizePartition(p *partitionProjection) (*Document, error) {
 	if err := validatePartition(p); err != nil {
 		return nil, err
 	}
-	s := &snapshot{sources: make([]SourceInfo, len(p.sources)), paint: make([]Paint, len(p.sources)),
+	s := &snapshot{cellAlignment: map[layout.NodeID]string{}, sources: make([]SourceInfo, len(p.sources)), paint: make([]Paint, len(p.sources)),
 		texts: make(map[boxtext.TextSourceID]TextInfo), trees: make([]materialTree, len(p.branches)+2),
 		branches: make(map[string][]BranchInfo)}
 	branchTrees := make(map[sourceID]TreeID)
@@ -30,6 +30,9 @@ func normalizePartition(p *partitionProjection) (*Document, error) {
 	}
 	for _, source := range p.sources[1:] {
 		id := source.ref.nodeID
+		if source.cellAlignment != "" {
+			s.cellAlignment[layout.NodeID(id)] = source.cellAlignment
+		}
 		v := SourceInfo{Source: publicSource(source.ref), Parent: layout.NodeID(source.parent),
 			Kind: source.nodeType, Name: source.name, Namespace: source.namespace,
 			Attributes: slices.Clone(source.attributes), TextStyle: source.typography,
@@ -320,7 +323,7 @@ func (s *snapshot) indexTree(id TreeID) error {
 		}
 		c := s.sources[t.contexts[g.Owner.BoxID]]
 		g.Owner.AllowTextOverflow = c.TextStyle.WhiteSpace == "pre"
-		info := GroupInfo{Group: Box{s, id, g.Group.BoxID}, Owner: Box{s, id, g.Owner.BoxID},
+		info := GroupInfo{CellAlignment: s.cellAlignment[g.Owner.NodeID], Group: Box{s, id, g.Group.BoxID}, Owner: Box{s, id, g.Owner.BoxID},
 			Source: c.Source, TextStyle: c.TextStyle}
 		if g.ParentAtomic != nil {
 			info.ParentAtomic = Box{s, id, g.ParentAtomic.BoxID}

@@ -167,6 +167,10 @@ func (b Box) Info() (BoxInfo, bool) {
 
 // Copy pointer-valued style members at projection and inspection boundaries.
 func cloneComputedStyle(s layout.ComputedStyle) layout.ComputedStyle {
+	if s.Table != nil {
+		table := *s.Table
+		s.Table = &table
+	}
 	if s.Fixed != nil {
 		fixed := *s.Fixed
 		s.Fixed = &fixed
@@ -201,13 +205,14 @@ type BranchInfo struct {
 // ParentAtomic links an interior group to its nearest enclosing inline-block;
 // it is invalid for groups outside atomics. Groups are not prepared paragraphs.
 type GroupInfo struct {
-	Generated    GeneratedOrigin
-	Group, Owner Box
-	Source       SourceRef
-	TextStyle    textstyle.Style
-	Atomics      []Box
-	Markers      []MarkerInfo // Immediate generated occurrences, in source order.
-	ParentAtomic Box
+	CellAlignment string // left/right/center for a native table-cell owner; empty elsewhere
+	Generated     GeneratedOrigin
+	Group, Owner  Box
+	Source        SourceRef
+	TextStyle     textstyle.Style
+	Atomics       []Box
+	Markers       []MarkerInfo // Immediate generated occurrences, in source order.
+	ParentAtomic  Box
 }
 
 type materialTree struct {
@@ -222,7 +227,8 @@ type materialTree struct {
 }
 
 type snapshot struct {
-	generated *TextRequest // Native paragraph source; never HTML/DOM identity.
+	cellAlignment map[layout.NodeID]string
+	generated     *TextRequest // Native paragraph source; never HTML/DOM identity.
 	// Non-nil only for detached output inspection. All source/execution fields
 	// remain empty; trees contain qualification tokens only, never nodes.
 	retained map[retainedSourceKey]BoxInfo

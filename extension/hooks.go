@@ -164,6 +164,7 @@ type FormatterBinding struct {
 // TextService explicitly enables preparation inside producers; formatters receive
 // already prepared Content. It is included among Services automatically.
 type ExecutionConfig struct {
+	Fragmenters []FragmenterBinding
 	Services    []*LayoutService
 	TextService *LayoutService
 	Producers   []ProducerBinding
@@ -178,6 +179,7 @@ type executionState struct {
 	text         *LayoutService
 	producers    map[layout.Capability]ProducerBinding
 	formatters   map[layout.Capability]FormatterBinding
+	fragmenters  map[layout.Capability]FragmenterBinding
 	limit        uint64
 	busy, closed bool
 }
@@ -191,7 +193,7 @@ type Execution struct{ state *executionState }
 // Repeated identities, nil callbacks and closed services fail construction.
 // Content/resource compatibility is revalidated for each invocation.
 func NewExecution(c ExecutionConfig) (*Execution, error) {
-	st := &executionState{id: &executionIdentity{}, limit: c.MaxWork, producers: make(map[layout.Capability]ProducerBinding), formatters: make(map[layout.Capability]FormatterBinding)}
+	st := &executionState{id: &executionIdentity{}, limit: c.MaxWork, producers: make(map[layout.Capability]ProducerBinding), formatters: make(map[layout.Capability]FormatterBinding), fragmenters: make(map[layout.Capability]FragmenterBinding)}
 	seen := make(map[*layoutServiceState]bool)
 	services := slices.Clone(c.Services)
 	if c.TextService != nil {
@@ -221,6 +223,12 @@ func NewExecution(c ExecutionConfig) (*Execution, error) {
 		}
 		st.producers[key] = b
 	}
+	for _, b := range c.Fragmenters {
+		if !b.Capability.Valid() || nilBackend(b.Callback) || st.fragmenters[b.Capability].Capability.Valid() {
+			return nil, layout.ErrInvalidCapability
+		}
+		st.fragmenters[b.Capability] = b
+	}
 	for _, b := range c.Formatters {
 		key := b.Container.Capability()
 		if !key.Valid() || nilBackend(b.Callback) || st.formatters[key].Container.Valid() {
@@ -242,7 +250,7 @@ func (e *Execution) Close() error {
 		return ErrServiceBusy
 	}
 	st.closed = true
-	st.services, st.text, st.producers, st.formatters = nil, nil, nil, nil
+	st.services, st.text, st.producers, st.formatters, st.fragmenters = nil, nil, nil, nil, nil
 	return nil
 }
 

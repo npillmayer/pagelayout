@@ -330,7 +330,7 @@ for retained painting after service closure. `content.NewImageBox` accepts an
 explicitly sized, already supplied image resource; loading/decoding and borrowed
 resource lifetime belong to the host. This adds no HTML image admission. See the
 [reproducible text/image proof](testdata/proof/README.md). Custom block flow and
-shallow vertical splitting are described below; repeated headers and append remain later work.
+shallow vertical splitting and repeated table headers are described below; append remains deferred.
 
 ## Fill and carry exact remainders
 
@@ -569,8 +569,8 @@ and remainder pair can be submitted. Complete alternatives have no remainder.
 No selecting API publishes a provisional best after interruption or failure.
 
 See the [three-region acceptance tests](../block_split_test.go) and the
-[retained split proof](testdata/proof/split-flow.svg). Client table fragmenters,
-repeated headers, penalties and spacer disposal remain separate work.
+[retained split proof](testdata/proof/split-flow.svg). Repeated table headers use
+the explicit capability below; penalties and spacer disposal remain deferred.
 
 ## Extract and fill a block item
 
@@ -653,3 +653,67 @@ further partial fills. Unconsumed atomics can resolve at new widths. Extraction
 calls no backend, requires no live session, and follows the same scope, service
 qualification and lifetime rules as block extraction. `NewContent` remains the
 factory for whole block subtrees; obtain paragraph content through its item.
+
+## Repeated table headers
+
+First select and completely lay out the native table scope. The content loader's
+[bounded profile](../content/README.md#native-tables-and-repeated-headers) applies.
+`content.BoxTable(finishedTable)` inspects its immutable header, rows, columns and
+spacing. `NewTableContent` explicitly enables repetition on this finished geometry:
+
+```go
+key, err := layout.NewCapability("report table")
+if err != nil { return err }
+table, err := extension.NewTableContent(finishedTable, extension.TableBreakSpec{
+    Capability: key,
+    // Groups: []int{2, 1, 2}, // optional whole groups for five body rows
+})
+if err != nil { return err }
+execution, err := extension.NewExecution(extension.ExecutionConfig{
+    Fragmenters: []extension.FragmenterBinding{{
+        Capability: key,
+        Callback: extension.FragmenterFunc(func(ctx context.Context,
+            q layout.SplitRequest, yield func(layout.SplitAlternative) bool,
+        ) (layout.FitEnumeration, error) {
+            return layout.EnumerateSplits(ctx, q, yield)
+        }),
+    }},
+})
+if err != nil { return err }
+defer execution.Close()
+selected, err := execution.Fill(ctx, table, extension.FillRequest{
+    Width: 220, Height: 160, Policy: extension.MostProgress,
+})
+if err != nil { return err }
+// Retain selected.Box(); carry selected.Rest() to the next receiver.
+```
+
+The callback receives only the exact finished input and usable local budget. It
+can inspect `q.Box.Sequence()` (Prefix, Units, GroupSizes and Tracks), then use
+`SplitCuts`/`SplitAt` or `EnumerateSplits` to enumerate checked alternatives. Core
+requires every declared fitting choice, including shorter prefixes, before accepting
+exhaustion. Missing/foreign/duplicate results, errors and interruption cannot
+publish a provisional selected result. Grouping is declared when constructing
+Content, not reconstructed from offsets during resumption.
+
+For the native flow API, obtain `table.FlowBlock()`, put it in `BlockFlow`, and pass
+`content.BlockRequest{Width: w, Height: h, Fragments: execution}` to
+`FillBlockFlow` or `EnumerateBlockFlow`. Accept only a result for the exact input
+flow version. Direct and flow filling share the same selection and remainder.
+
+A header plus five rows can split into header+3, then header+1, then header+1.
+Every fragment counts header height, spacing and decoration. Only data rows advance;
+a header alone is not progress. The initial table and all continuations retain the
+same column widths and completed cell layouts. Wider receivers do not reflow them;
+a narrower receiver can return no-fit. The header Box subtree is shared, with new
+presentation occurrences. Sequence-bound permission prevents duplicate logical
+consumption, and headers with owning events are rejected. Plain tables remain
+indivisible. No header-only table, span, collapsed border or cell splitting is
+added by this capability.
+
+Preparation/layout can close before splitting; a fresh execution with the same
+capability can resume exact fixed remainders. Boxes retain no callbacks and paint
+after all execution closes. Source-document Pagination/activation/search remains
+a separate integration. See the [direct/flow tests](table_test.go),
+[real-font test](../paint/typography/table_test.go) and
+[inspected proof](testdata/proof/table-fragments.svg).

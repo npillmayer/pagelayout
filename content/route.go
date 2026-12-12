@@ -84,7 +84,7 @@ func partitionSource(p *sourceProjection) (*partitionProjection, error) {
 		if s.participation == materialNode {
 			owners[id] = named[id]
 		}
-		if s.nodeType == html.ElementNode && s.display.Outer == layout.OuterInline {
+		if s.nodeType == html.ElementNode && (s.display.Outer == layout.OuterInline || s.display.Inner == layout.InnerTable || s.display.Kind == layout.DisplayInternal) {
 			inline[id] = id
 		}
 	}

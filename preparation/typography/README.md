@@ -479,3 +479,18 @@ Paragraph geometry and borrowed font instances remain unchanged. Inspection and
 `paint/typography.WalkBox` work after execution closes while those resources stay
 valid; assembly and painting perform no shaping, fitting or preparation.
 See the [text/image proof](../../extension/testdata/proof/README.md).
+
+## Native table cells
+
+The content adapter admits a bounded native table profile with inline-only,
+top-aligned cells. The core table algorithm selects whole-table columns before
+cell layout. Cell owner `GroupInfo.CellAlignment` supplies left/right/center
+paragraph skip policy, shared by intrinsic, layout and fitting paths; paint does
+not move or realign retained text. Ordinary paragraph alignment is unchanged.
+
+Completed native table header/row subtrees can be retained as shared Boxes through
+`content.BoxTable` and explicitly admitted for repeated-header fragmentation. That
+process reuses frozen paragraphs and fixed cell geometry, without preparation or
+paragraph fitting. The [real-font proof](../../paint/typography/table_test.go)
+closes preparation before splitting and paints three fragments after all execution
+closes. Borrowed font resources remain valid under the usual contract.

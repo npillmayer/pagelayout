@@ -14,10 +14,11 @@ import (
 // entry has its own identity without fabricating a DOM node or source position.
 type Block struct{ data *blockData }
 type blockData struct {
-	content layout.CustomBlock
-	style   layout.ComputedStyle
-	offset  uint64 // consumed immediate units, independent of geometry
-	source  Box    // detached custom identity and copied inspection facts
+	tableBody Box // optional detached native tbody association
+	content   layout.CustomBlock
+	style     layout.ComputedStyle
+	offset    uint64 // consumed immediate units, independent of geometry
+	source    Box    // detached custom identity and copied inspection facts
 }
 
 type BlockSpec struct {
@@ -73,6 +74,7 @@ func (b Block) node(id layout.BoxID) *layout.LayoutNode {
 // requires all inputs. Finite requests include CSS wrapper edges, margins and
 // every retained descendant. MaxSteps zero imposes no structural work cap.
 type BlockRequest struct {
+	Fragments     layout.FragmenterExecutor // borrowed only for this call; never retained
 	Width, Height float32
 	Complete      bool
 	MaxSteps      uint64
@@ -147,7 +149,7 @@ func EnumerateBlocks(ctx context.Context, inputs []Block, req BlockRequest, exec
 		}
 		return layout.FitExhausted, nil
 	}
-	fitter, err := layout.NewStructuralFitterWithOptions(root, nil, layout.StructuralFitOptions{Containers: executor})
+	fitter, err := layout.NewStructuralFitterWithOptions(root, nil, layout.StructuralFitOptions{Containers: executor, Fragments: req.Fragments})
 	if err != nil {
 		return layout.FitFailed, err
 	}
@@ -248,6 +250,15 @@ func (b Block) retain(selection layout.CustomSelection, g layout.LayoutGeometry,
 	}
 	if selection.Last() {
 		claims = append(claims, boxClaim{source: ref, kind: 2})
+	}
+	if b.data.tableBody.Valid() {
+		body := b.data.tableBody.SourceIdentity()
+		if selection.First() {
+			claims = append(claims, boxClaim{source: body, kind: 1})
+		}
+		if selection.Last() {
+			claims = append(claims, boxClaim{source: body, kind: 2})
+		}
 	}
 	attachment := layout.BoxAttachment{Allocations: []layout.RetainedAllocation{{Source: ref, Bounds: g.Frame}}, Payload: &finishedBoxPayload{fragment: f, claims: claims}}
 	return layout.NewRetainedBox(layout.CompositionSpec{Width: g.Frame.W, Height: g.Frame.H, Children: []layout.Placement{{Box: interior, X: g.Content.X, Y: g.Content.Y}}}, attachment)

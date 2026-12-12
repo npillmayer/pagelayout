@@ -76,6 +76,15 @@ func retainedTextBounds(f *khipu.FrozenKhipu, lines []retainedlayout.Line, heigh
 // Normal owners retain explicit zero side skips.
 func paragraphHorizontal(g content.GroupInput) *paragraph.HorizontalLayout {
 	h := &paragraph.HorizontalLayout{}
+	if g.CellAlignment != "" {
+		if g.CellAlignment == "left" || g.CellAlignment == "center" {
+			h.RightSkip = khipu.KnotCore{MaxW: dimen.Fil}
+		}
+		if g.CellAlignment == "right" || g.CellAlignment == "center" {
+			h.LeftSkip = khipu.KnotCore{MaxW: dimen.Fil}
+		}
+		return h
+	}
 	if g.TextStyle.WhiteSpace == "pre" {
 		h.RightSkip = khipu.KnotCore{MaxW: dimen.Fil}
 	}
