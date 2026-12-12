@@ -8,7 +8,9 @@
 //
 // The host supplies a matching preparation/session pair and an explicit fitting
 // backend to NewLayoutService. The service borrows these resources and owns its
-// fitter cache. Serialize all use of the service and of shared preparation or
+// fitter cache. NewTextService instead borrows preparation/fitting backends and
+// owns sessions created by PrepareText from strings and resolved styles.
+// Serialize all use of the service and of shared preparation or
 // backend services, including Close. Copies of a service share its lifecycle.
 // Content, Item and Selection retain no service, session, or backend. Finished Boxes
 // remain usable after execution closes while borrowed rendering resources remain

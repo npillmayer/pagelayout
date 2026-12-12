@@ -238,6 +238,32 @@ refer to the parsed HTML tree; CSS locations refer to stylesheet text.
 Additional CSS uses its own source label. `errors.Is` and `errors.As` preserve
 access to original reader, parser and other underlying causes.
 
+## Prepare supplied text
+
+`PrepareText(TextRequest, Preparer)` uses the same validated preparation lifecycle
+as a loaded document. The request has `Text string`, a resolved `textstyle.Style`
+and a named `GeneratedOrigin` with an optional template identity token. No DOM or
+HTML source is constructed. `PreparedSnapshot.Document()` returns nil for this
+path; inspect `Groups()`/`Input()` and their `Generated` origin instead. Pass the
+single group's owner to native layout or extract its paragraph scope.
+
+Whitespace processing belongs to content through core `text.PrepareInline`,
+including four-space pre tabs. Input is decoded UTF-8; there is no HTML parser
+preprocessing, markup evaluation or substitution. The initial supported style
+profile is normal/pre whitespace, normal line height, LTR/RTL, normal/isolate
+bidi and none/manual hyphenation, with explicit resolved font/color/language
+values and configured backend resources. The backend still validates its own
+capabilities, including an explicit-marker hyphenator when needed.
+
+`GroupInfo.Generated`, `BoxInfo.Generated` and `PreparationError.Generated`
+distinguish supplied text from HTML source data. SourceRef/NodeID remain absent;
+text/error ranges address bytes in the original supplied string. Template
+association retains only a qualified identity, not a document or substituted
+HTML ranges. Preparation, rollback and Close preserve existing ownership rules;
+finished Box output retains detached origin/paint facts and borrowed fonts.
+For service-owned sessions and ordinary paragraph Content, see the
+[facade text service](../extension/README.md#prepare-supplied-text).
+
 ## Prepare material
 
 Pass the loaded document and an explicit `Preparer` to `Prepare`:

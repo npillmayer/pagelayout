@@ -122,6 +122,9 @@ func (s *snapshot) extractGroup(tree TreeID, index int) (*GroupInput, error) {
 	if s == nil || tree == 0 || uint64(tree) >= uint64(len(s.trees)) || index < 0 || index >= len(s.trees[tree].groups) {
 		return nil, &extractionError{Err: fmt.Errorf("unknown normalized group")}
 	}
+	if s.generated != nil {
+		return s.generatedGroup()
+	}
 	info := s.trees[tree].groups[index]
 	info.Atomics = slices.Clone(info.Atomics)
 	info.Markers = slices.Clone(info.Markers)

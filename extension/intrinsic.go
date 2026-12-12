@@ -36,7 +36,8 @@ func (s *LayoutService) Intrinsic(ctx context.Context, input Content, request In
 	}
 	st.busy = true
 	defer func() { st.busy = false }()
-	if !input.Valid() || info.Preparation != st.prepared.ID() || input.data.service != nil && input.data.service != st.id {
+	prepared, session := st.preparation(input)
+	if prepared == nil || input.data.service != nil && input.data.service != st.id {
 		return fail(ErrInvalidContent)
 	}
 	if ctx == nil || !finiteNonnegative(request.Width) {
@@ -45,7 +46,7 @@ func (s *LayoutService) Intrinsic(ctx context.Context, input Content, request In
 	if err := ctx.Err(); err != nil {
 		return fail(err)
 	}
-	if err := st.session.Check(&st.prepared); err != nil {
+	if err := session.Check(prepared); err != nil {
 		return fail(err)
 	}
 	if input.Empty() {
@@ -55,7 +56,7 @@ func (s *LayoutService) Intrinsic(ctx context.Context, input Content, request In
 	if err != nil {
 		return fail(err)
 	}
-	out, err := fitter.MeasureIntrinsic(ctx, &st.prepared, &st.session, content.IntrinsicRequest{Width: request.Width, Continuation: input.data.continuation}, st.backend)
+	out, err := fitter.MeasureIntrinsic(ctx, prepared, session, content.IntrinsicRequest{Width: request.Width, Continuation: input.data.continuation}, st.backend)
 	if err != nil {
 		return fail(err)
 	}
@@ -63,14 +64,18 @@ func (s *LayoutService) Intrinsic(ctx context.Context, input Content, request In
 }
 
 func (st *layoutServiceState) fitter(input Content) (*content.Fitter, error) {
+	prepared, session := st.preparation(input)
+	if prepared == nil {
+		return nil, ErrInvalidContent
+	}
 	key := fitterKey{input.data.root, input.data.scope}
 	fitter := st.fitters[key]
 	if fitter == nil {
 		var err error
 		if input.data.continuation.Valid() {
-			fitter, err = content.NewFitterFrom(&st.prepared, &st.session, input.data.continuation)
+			fitter, err = content.NewFitterFrom(prepared, session, input.data.continuation)
 		} else {
-			fitter, err = content.NewFitter(&st.prepared, &st.session, input.data.root)
+			fitter, err = content.NewFitter(prepared, session, input.data.root)
 		}
 		if err != nil {
 			return nil, err

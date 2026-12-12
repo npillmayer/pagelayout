@@ -3,8 +3,8 @@
 Status: content, remaining-item inspection, exact block/paragraph extraction,
 finite filling, complete layout and intrinsic measurement are implemented in
 `pagelayout/extension`.
-BOX-EXT-00–03 deliver the shared Content/Box contract, manual composition, native
-adaptation and retained text/image painting. Supplied-text preparation, hooks,
+BOX-EXT-00–04 deliver the shared Content/Box contract, manual composition, native
+adaptation, supplied-text preparation and retained text/image painting. Hooks,
 flow embedding and fragmentation remain unimplemented.
 The [package guide](../extension/README.md) describes the supported API. The broader
 API and language examples below remain exploratory sketches, except for the
@@ -114,7 +114,7 @@ The public surface can therefore stay in one package even when its implementatio
 uses several native services.
 
 <a id="box-ext-00-contract"></a>
-## Shared Content/Box contract — BOX-EXT-00–03 implemented
+## Shared Content/Box contract — BOX-EXT-00–04 implemented
 
 Contract date: 2026-12-11. The cross-module
 [decisions](../../css-box-layout/doc/Exec-Roadmap.md#extension-initial-decisions),
@@ -222,8 +222,22 @@ Generated input has its own private preparation/origin identity and a copied
 diagnostic label; equal strings or labels are not identity. Placeholder output
 retains its template association without assigning substituted bytes fake HTML
 ranges. Inspection distinguishes generated origin from a missing/invalid source.
-Exact generated-origin inspection fields and text request signatures are
-BOX-EXT-04 work; they do not require a second Content type.
+`content.GeneratedOrigin{Name, Template}` carries this association in group input,
+retained box facts and preparation errors. `content.TextRequest` contains
+`Text string`, a resolved `textstyle.Style` and that origin. The neutral
+`content.PrepareText` returns the existing snapshot/session pair; its Document is
+nil. The facade's `NewTextService(preparer, fitter).PrepareText(ctx, request)`
+returns ordinary paragraph Content and owns the resulting sessions. The injected
+engines and fonts remain borrowed. `Close` releases text sessions in reverse order
+and preserves cleanup causes; the existing document service still borrows its
+host-owned session. Neither engine imports the facade.
+
+Shared core whitespace processing precedes existing typography itemization and
+preparation. The initial profile admits normal/pre whitespace, normal line height,
+LTR/RTL, normal/isolate bidi and none/manual hyphenation through configured fonts
+and services. Pre tabs expand to four spaces, without HTML parser preprocessing.
+The API does not accept Cord/mixed-style text, interpret markup, bind placeholders
+or provide page context. Those policy decisions remain above preparation.
 
 Coverage witnesses retain selected logical ranges and exact scope associations,
 including empty/structural events. They contain no live service and cannot resume
@@ -249,8 +263,9 @@ already finished Box must not shape, regenerate or relayout it.
 
 ### Shared Box usage examples
 
-These schematic examples combine implemented BOX-EXT-03 operations with planned
-BOX-EXT-04 supplied-text preparation. Runnable current Go usage is in the package guide. Every fallible call is checked before its output is used:
+These schematic examples combine implemented composition and supplied-text
+preparation. Runnable Go usage is in the package guide. Every fallible call is
+checked before its output is used:
 
 ```text
 items = checked(article.items())
@@ -262,7 +277,7 @@ panel = checked(hbox(a.box, checked(hspace(12)), b.box))
 // Render panel from retained output; article and the child scopes are unchanged.
 
 labelContent = checked(textService.prepare("Page 7", explicitStyle, generatedOrigin))
-label = checked(layoutService.layout(labelContent, width=120))
+label = checked(textService.layout(labelContent, width=120))
 captioned = checked(vbox(panel, checked(vspace(8)), label.box))
 
 before = remaining
@@ -277,7 +292,8 @@ fonts → paragraph preparation → Content. The host binds known context before
 measurement. Unknown totals/forward references and inline substitution are outside
 the first profile. Preparation uses no HTML eval or implicit font discovery.
 The retained text/image proof covers BOX-EXT-03 without broadening the HTML
-source-loading profile. Supplied-text preparation still requires BOX-EXT-04 proof.
+source-loading profile. The BOX-EXT-04 proof adds a supplied label and verifies
+two-width reuse, shared preparation behavior and painting after services close.
 
 ## Native retention and painting
 

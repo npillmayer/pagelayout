@@ -14,6 +14,7 @@ import (
 // processed group bytes. Coverage keeps the whole cluster/replacement partition;
 // never infer replacement-local or per-character glyph coordinates from Range.
 type FragmentSource struct {
+	Generated  content.GeneratedOrigin // Range addresses supplied bytes, never HTML.
 	Coverage   paragraph.SourceCoverage
 	Box        content.Box
 	Source     content.SourceRef
@@ -59,7 +60,7 @@ func mapFragmentSources(g content.GroupInput, coverage []paragraph.SourceCoverag
 					rangeInSource.Start += start - s.Start
 					rangeInSource.End -= s.End - end
 				}
-				out = append(out, FragmentSource{c, s.Box, s.Source, start, end, rangeInSource})
+				out = append(out, FragmentSource{Coverage: c, Box: s.Box, Source: s.Source, Start: start, End: end, Range: rangeInSource, Generated: g.Generated})
 				found = true
 			}
 		}

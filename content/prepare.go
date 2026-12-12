@@ -48,7 +48,8 @@ type preparationIdentity struct{ marker byte } // Nonzero size ensures distinct 
 // Valid reports whether id was assigned to a completed preparation.
 func (id PreparationID) Valid() bool { return id.token != nil }
 
-// PreparedSnapshot is immutable whole-document coverage and copied group input.
+// PreparedSnapshot is immutable prepared coverage and copied group input for a
+// source document or one supplied paragraph.
 // It retains source material, but never a backend, session or execution handle.
 // Inspection is safe concurrently and remains valid after session closure.
 type PreparedSnapshot struct{ data *preparedData }
@@ -67,9 +68,10 @@ func (p *PreparedSnapshot) ID() PreparationID {
 	return p.data.id
 }
 
-// Document returns an independent handle to the unchanged source snapshot.
+// Document returns an independent handle to the unchanged HTML source snapshot.
+// Supplied-text preparations have no source Document and return nil.
 func (p *PreparedSnapshot) Document() *Document {
-	if p == nil || p.data == nil {
+	if p == nil || p.data == nil || p.data.source.generated != nil {
 		return nil
 	}
 	return &Document{material: p.data.source}
@@ -155,6 +157,7 @@ const (
 // context. Identity/lifecycle failures may have no source. Backends may return
 // this type to supply a more precise stage/source (such as itemization/layout).
 type PreparationError struct {
+	Generated    GeneratedOrigin
 	Stage        PreparationStage
 	Group, Owner Box
 	Source       SourceRef
@@ -166,6 +169,9 @@ type PreparationError struct {
 // Error formats the preparation stage and original cause.
 func (e *PreparationError) Error() string {
 	where := e.Source.Name
+	if e.Generated.Valid() {
+		where = e.Generated.Name
+	}
 	if e.Source.Path != "" {
 		where += ": " + e.Source.Path
 	}
@@ -364,7 +370,7 @@ func nilInterface(v any) bool {
 }
 
 func preparationFailure(stage PreparationStage, info GroupInfo, err error) *PreparationError {
-	e := &PreparationError{Stage: stage, Group: info.Group, Owner: info.Owner, Source: info.Source, Err: err}
+	e := &PreparationError{Stage: stage, Group: info.Group, Owner: info.Owner, Source: info.Source, Generated: info.Generated, Err: err}
 	var detail *PreparationError
 	if errors.As(err, &detail) && detail.Group == info.Group && detail.Owner == info.Owner {
 		if detail.Stage != "" && stage != StageRelease {
@@ -374,6 +380,9 @@ func preparationFailure(stage PreparationStage, info GroupInfo, err error) *Prep
 		// without such a location fall back to the owner context.
 		s := info.Group.owner
 		id := detail.Source.NodeID
+		if info.Generated.Valid() && detail.Generated == info.Generated && detail.HasRange && s.generated != nil && validByteRange(s.generated.Text, detail.Range.Start, detail.Range.End) {
+			e.Range, e.HasRange = detail.Range, true
+		}
 		if id > 0 && uint64(id) < uint64(len(s.sources)) && s.sources[id].Tree == info.Group.tree && s.sources[id].Source == detail.Source {
 			e.Source = detail.Source
 			if text, ok := s.texts[boxtext.TextSourceID(id)]; detail.HasRange && ok && validByteRange(text.Text, detail.Range.Start, detail.Range.End) {

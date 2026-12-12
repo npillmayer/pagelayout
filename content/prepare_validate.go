@@ -20,7 +20,7 @@ func validateGroupInput(g GroupInput) error {
 	group, gok := g.Group.Info()
 	owner, ook := g.Owner.Info()
 	if !gok || !ook || g.Owner.owner != s || g.Owner.tree != g.Group.tree || group.Kind != layout.BoxAnonymousInline || !layout.IsBlockContainer(owner.Kind) ||
-		g.Source != owner.Context || g.TextStyle != owner.TextStyle || !utf8.ValidString(g.Text) {
+		g.Source != owner.Context || g.Generated != owner.Generated || g.TextStyle != owner.TextStyle || !utf8.ValidString(g.Text) {
 		return bad("invalid group/owner/text context")
 	}
 	if err := g.Whitespace.Validate(g.Text); err != nil {

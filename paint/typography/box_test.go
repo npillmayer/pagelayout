@@ -53,9 +53,7 @@ type imageBytes []byte
 
 func (p imageBytes) Clone() layout.FitPayload { return slices.Clone(p) }
 
-// Returns only finished boxes and sealed counters, never Content/Selection or
-// preparation. Assembly and painting below therefore cannot reopen that input.
-func retainedBoxFixture(t *testing.T) ([]layout.Box, *services, *boxFitter) {
+func boxPreparation(t *testing.T) (*prep.Backend, *services) {
 	t.Helper()
 	svc := &services{}
 	fonts := glyphot.Services{}
@@ -90,6 +88,14 @@ func retainedBoxFixture(t *testing.T) ([]layout.Box, *services, *boxFitter) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return backend, svc
+}
+
+// Returns only finished boxes and sealed counters, never Content/Selection or
+// preparation. Assembly and painting below therefore cannot reopen that input.
+func retainedBoxFixture(t *testing.T) ([]layout.Box, *services, *boxFitter) {
+	t.Helper()
+	backend, svc := boxPreparation(t)
 	doc, err := content.Load(strings.NewReader(`<body style="font-size:20px;hyphens:none;color:#15304a"><section style="padding:6px;border:1px solid #337799;margin-top:4px;background-color:#edf6fb">Alpha <span style="display:inline-block;width:24px;color:#a52244">X</span> omega.</section><section style="padding:6px;border:1px solid #337799;color:#245f38;background-color:#eef8ee">Retained text.</section></body>`), content.LoadOptions{})
 	if err != nil {
 		t.Fatal(err)

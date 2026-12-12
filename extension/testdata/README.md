@@ -1,7 +1,8 @@
 # BOX-EXT-00 adapter acceptance expectations
 
-Status: frozen expectations, 2026-12-11. BOX-EXT-03 supplies native Box adaptation
-and composition evidence; supplied-text and flow-acceptance cases remain later work. The [Content/Box contract](../../doc/EXTENSION_API.md#box-ext-00-contract) and
+Status: frozen expectations, updated 2026-12-12. BOX-EXT-03 supplies native Box
+adaptation/composition evidence; BOX-EXT-04 adds supplied-text preparation and
+retained rendering. Flow-acceptance cases remain later work. The [Content/Box contract](../../doc/EXTENSION_API.md#box-ext-00-contract) and
 [cross-module roadmap](../../../css-box-layout/doc/Extension-Exec-Roadmap.md)
 define ownership and the implementation packages.
 
@@ -27,7 +28,7 @@ expectations. Preparation occurs once; accepted output is immutable across trial
 | --- | --- |
 | Selection, native spacing and independent identities | BOX-EXT-03 complete: actual Box results, exact Rest/Progress and native spacing fixtures |
 | Copied payloads, duplicate coverage, service closure | BOX-EXT-03 complete: detached ownership, qualified coverage and closed-service proof; execution binding/invalidation follows in 05 |
-| Supplied text and preparation failure | BOX-EXT-04: injected preparation, generated origins, real retained-resource proof and atomic failure |
+| Supplied text and preparation failure | BOX-EXT-04 complete: neutral/facade lifecycle tests, real-font source parity, two-width reuse, generated origins and retained proof |
 | Text overflow, source sizing and acceptance | BOX-EXT-03 preserves owner policy/native bounds; consume-on-acceptance flow integration follows in 06 |
 
 `Selection.Box()` now executes the native selection matrix. Tests in
@@ -36,5 +37,7 @@ independent namespaces, exact disjoint remainders, zero-height coverage and nest
 overlap rejection. Existing scope/intrinsic/overflow tests now inspect shared Boxes
 and qualified source identities. The [rendering proof](proof/README.md) uses real
 retained text and an image after closure with sealed provider counters.
-Invalid, exhausted and visually empty Content remain distinct. Supplied text,
-flow acceptance, table repetition, penalties and spacer disposal remain later work.
+Invalid, exhausted and visually empty Content remain distinct. Supplied-text
+evidence is in `content/text_test.go`, `extension/text_test.go`,
+`preparation/typography/text_test.go` and `paint/typography/text_test.go` at module
+root. Flow acceptance, table repetition, penalties and spacer disposal remain later work.

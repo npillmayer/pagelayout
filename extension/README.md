@@ -47,6 +47,67 @@ the cache and borrowed references; it never closes the session or backend. The
 host closes the preparation session separately. Copies of `LayoutService` share
 closure. Serialize all use, including closure, with other uses of shared services.
 
+## Prepare supplied text
+
+Use the same layout operations with a concrete string and one resolved style:
+
+```go
+textService, err := extension.NewTextService(preparationBackend, fittingBackend)
+if err != nil {
+    return err
+}
+defer textService.Close()
+
+style := textstyle.Initial() // github.com/npillmayer/w3c-dom/style/textstyle
+style.Hyphens = "none"
+label, err := textService.PrepareText(ctx, extension.TextRequest{
+    Text: "Page 7",
+    Style: style,
+    Origin: extension.GeneratedOrigin{Name: "folio"},
+})
+if err != nil {
+    return err
+}
+selected, err := textService.Layout(ctx, label, extension.LayoutRequest{Width: 120})
+if err != nil {
+    return err
+}
+labelBox := selected.Box() // ordinary Box for HBox/VBox/Compose and painting
+```
+
+The host supplies a compatible neutral `content.Preparer` and `GroupFitter`; for
+the typography adapter use the configured backend and `prep.FittingAdapter()`.
+There is no font discovery, extension registration or fabricated DOM. The input
+is a Go string, not a Cord or `styled.Text`; the existing preparation pipeline
+creates its internal representation. `"Page {pageNumber}"` would remain literal.
+Application code resolves placeholders before calling this API.
+
+The initial profile is one resolved style with explicit font family/size/weight,
+foreground, language and direction; normal/isolate bidi; normal/pre whitespace;
+normal line height; and none/manual hyphenation. Manual hyphenation requires the
+existing explicit-marker backend. Start from `textstyle.Initial()` and update
+resolved values together (including `Color`/`Foreground`). Invalid text/style and
+unavailable configured resources fail without publishing Content.
+
+The neutral content adapter validates UTF-8 and processes whitespace with the
+same core path as source content; pre tabs expand to four spaces. It does not
+perform HTML parser preprocessing such as dropping an initial pre LF. There is
+no mixed-style, markup or page-context input. Generated origin includes a name
+and optional template `BoxSourceRef`; ranges refer to supplied bytes, never HTML.
+Equal names/strings do not identify the same preparation or permit repetition.
+
+`PrepareText` returns reusable paragraph Content, including for an empty string.
+`Intrinsic`, `Layout` and `Fill` work as for an extracted source paragraph; widths
+can change and exact remainders retain their preparation. The text service owns
+its preparations, releases them in reverse creation order on `Close`, and retains
+cleanup errors. It borrows the injected engines and fonts; it never closes them.
+Content metadata and finished Boxes survive closure, but execution requires the
+owning live service. Serialize all shared service use. Context cancellation is
+checked before and after the synchronous preparation call; failed/canceled calls
+release newly acquired preparation and preserve earlier input/output.
+
+See the [retained supplied-text proof](testdata/proof/README.md#supplied-text-proof).
+
 ## Measure whole or remaining content
 
 ```go

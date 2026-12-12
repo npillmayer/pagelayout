@@ -2,6 +2,7 @@ package extension
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"reflect"
@@ -17,13 +18,17 @@ type LayoutService struct{ state *layoutServiceState }
 type serviceIdentity struct{ marker byte }
 
 type layoutServiceState struct {
-	id       *serviceIdentity
-	prepared content.PreparedSnapshot
-	session  content.PreparationSession
-	backend  content.GroupFitter
-	fitters  map[fitterKey]*content.Fitter
-	busy     bool
-	closed   bool
+	textPreparer content.Preparer
+	texts        map[content.PreparationID]*textPreparation
+	textOrder    []*textPreparation
+	closeErr     error
+	id           *serviceIdentity
+	prepared     content.PreparedSnapshot
+	session      content.PreparationSession
+	backend      content.GroupFitter
+	fitters      map[fitterKey]*content.Fitter
+	busy         bool
+	closed       bool
 }
 
 type fitterKey struct {
@@ -49,7 +54,7 @@ func NewLayoutService(prepared *content.PreparedSnapshot, session *content.Prepa
 	}}, nil
 }
 
-func nilBackend(backend content.GroupFitter) bool {
+func nilBackend(backend any) bool {
 	if backend == nil {
 		return true
 	}
@@ -128,7 +133,8 @@ func (s *LayoutService) execute(ctx context.Context, input Content, request Fill
 	}
 	st.busy = true
 	defer func() { st.busy = false }()
-	if !input.Valid() || info.Preparation != st.prepared.ID() || input.data.service != nil && input.data.service != st.id {
+	prepared, session := st.preparation(input)
+	if prepared == nil || input.data.service != nil && input.data.service != st.id {
 		return fail(ErrInvalidContent)
 	}
 	if ctx == nil || request.Policy != MostProgress || !finiteNonnegative(request.Width) || !finiteNonnegative(request.Height) {
@@ -137,7 +143,7 @@ func (s *LayoutService) execute(ctx context.Context, input Content, request Fill
 	if err := ctx.Err(); err != nil {
 		return fail(err)
 	}
-	if err := st.session.Check(&st.prepared); err != nil {
+	if err := session.Check(prepared); err != nil {
 		return fail(err)
 	}
 	unchanged := Selection{&selectionData{input: input, rest: input}}
@@ -148,7 +154,7 @@ func (s *LayoutService) execute(ctx context.Context, input Content, request Fill
 	if err != nil {
 		return fail(err)
 	}
-	choices, err := content.Fit(ctx, &st.prepared, &st.session, fitter, content.FitRequest{
+	choices, err := content.Fit(ctx, prepared, session, fitter, content.FitRequest{
 		Width: request.Width, Height: request.Height, Complete: complete,
 		Continuation: input.data.continuation, MaxSteps: request.MaxSteps,
 	}, st.backend)
@@ -207,21 +213,31 @@ func finiteNonnegative(v float32) bool {
 	return v >= 0 && !math.IsInf(float64(v), 0) && !math.IsNaN(float64(v))
 }
 
-// Close releases the fitter cache and borrowed references without closing the
-// preparation session or backend. It is idempotent, including on nil/zero values.
+// Close releases the fitter cache and borrowed references. It closes preparations
+// owned by a text service, but never a host-borrowed session or backend. It is
+// idempotent, retaining cleanup errors, including on nil/zero values.
 // Copies share closure. A reentrant close returns ErrServiceBusy without closing.
 // Content metadata, selections and frozen fragments remain valid; remainders
-// cannot resume after closure. The host closes its preparation session separately.
+// cannot resume after closure. NewTextService preparations are released in reverse
+// creation order, continuing after errors and retaining their causes. A session
+// borrowed through NewLayoutService remains the host's responsibility.
 func (s *LayoutService) Close() error {
-	if s == nil || s.state == nil || s.state.closed {
+	if s == nil || s.state == nil {
 		return nil
 	}
 	st := s.state
+	if st.closed {
+		return st.closeErr
+	}
 	if st.busy {
 		return failure("close", content.Box{}, ErrServiceBusy)
 	}
 	st.closed = true
+	for i := len(st.textOrder) - 1; i >= 0; i-- {
+		st.closeErr = errors.Join(st.closeErr, st.textOrder[i].session.Close())
+	}
+	st.textOrder, st.texts, st.textPreparer = nil, nil, nil
 	st.fitters, st.backend = nil, nil
 	st.prepared, st.session = content.PreparedSnapshot{}, content.PreparationSession{}
-	return nil
+	return st.closeErr
 }

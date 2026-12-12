@@ -99,6 +99,7 @@ type Box struct {
 // are computed values, with percentages and auto sizes still unresolved.
 // No tree node or writable style from the snapshot is exposed.
 type BoxInfo struct {
+	Generated         GeneratedOrigin // Present for supplied text; Source/Context stay absent.
 	Tree              TreeID
 	ID                layout.BoxID
 	Kind              layout.BoxKind
@@ -146,6 +147,9 @@ func (b Box) Info() (BoxInfo, bool) {
 	n := b.node()
 	if n == nil {
 		return BoxInfo{}, false
+	}
+	if r := b.owner.generated; r != nil {
+		return BoxInfo{Tree: b.tree, ID: b.id, Kind: n.Box, FormattingContext: n.FC, Constraints: cloneComputedStyle(*n.Style), TextStyle: r.Style, Text: n.Text, Generated: r.Origin}, true
 	}
 	t := b.owner.trees[b.tree]
 	c := b.owner.sources[t.contexts[b.id]]
@@ -197,6 +201,7 @@ type BranchInfo struct {
 // ParentAtomic links an interior group to its nearest enclosing inline-block;
 // it is invalid for groups outside atomics. Groups are not prepared paragraphs.
 type GroupInfo struct {
+	Generated    GeneratedOrigin
 	Group, Owner Box
 	Source       SourceRef
 	TextStyle    textstyle.Style
@@ -217,6 +222,7 @@ type materialTree struct {
 }
 
 type snapshot struct {
+	generated *TextRequest // Native paragraph source; never HTML/DOM identity.
 	// Non-nil only for detached output inspection. All source/execution fields
 	// remain empty; trees contain qualification tokens only, never nodes.
 	retained map[retainedSourceKey]BoxInfo

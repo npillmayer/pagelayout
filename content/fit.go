@@ -157,6 +157,22 @@ func newFitter(p *PreparedSnapshot, s *PreparationSession, root Box, from FitCon
 		if err != nil {
 			return fitFailure(root, err)
 		}
+		if root.owner.generated != nil {
+			// Generated text has no normalization/source provenance. Reuse the
+			// core program's real paragraph cuts for logical inspection instead
+			// of inventing source boundaries or reconstructing a checkpoint.
+			for _, box := range append([]Box{root}, f.order...) {
+				before, err := f.core.Boundary(box.id, layout.BoundaryBefore)
+				if err != nil {
+					return fitFailure(root, err)
+				}
+				after, err := f.core.Boundary(box.id, layout.BoundaryAfter)
+				if err != nil {
+					return fitFailure(root, err)
+				}
+				f.before[box], f.after[box] = before.Info(), after.Info()
+			}
+		}
 		out = f
 		return nil
 	})

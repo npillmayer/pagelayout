@@ -171,7 +171,7 @@ func nilService(v any) bool {
 	return false
 }
 func groupError(g content.GroupInput, stage content.PreparationStage, err error) *content.PreparationError {
-	return &content.PreparationError{Stage: stage, Group: g.Group, Owner: g.Owner, Source: g.Source, Err: err}
+	return &content.PreparationError{Stage: stage, Group: g.Group, Owner: g.Owner, Source: g.Source, Generated: g.Generated, Err: err}
 }
 
 // Use the first contributing text fragment for a known processed byte. Shared

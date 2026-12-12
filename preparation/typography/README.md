@@ -8,6 +8,29 @@ import alias to distinguish this package from font and paragraph packages:
 import prep "github.com/npillmayer/pagelayout/preparation/typography"
 ```
 
+## Supplied paragraphs
+
+The same backend accepts `content.PrepareText(content.TextRequest, backend)`.
+The neutral request supplies a string, one resolved `textstyle.Style` and a
+`GeneratedOrigin`; content performs shared whitespace processing before this
+adapter receives ordinary `GroupInput`. Existing itemization, explicit font
+selection, bidi handling, paragraph preparation and unit conversions are reused.
+No alternate compiler, DOM construction or font discovery is involved.
+
+Generated groups and `FragmentSource.Generated` retain origin; mapped `Range`
+addresses supplied bytes and `Source` remains absent. Located backend errors
+preserve this distinction. Frozen output borrows fonts but retains no execution
+session or source tree. Normal/pre whitespace and normal line height match the
+source path; manual hyphenation still needs an explicit-marker hyphenator and may
+prepare alternatives lazily. Merely composing or painting finished Boxes does
+not prepare or shape again.
+
+The [text service example](../../extension/README.md#prepare-supplied-text) exposes
+this path as reusable Content. `text_test.go` compares source and supplied text
+with pinned Gentium/Hebrew fixtures; the
+[retained proof](../../extension/testdata/proof/README.md#supplied-text-proof)
+checks mixed assembly and painting after closure.
+
 ## Prepare once and lay out at two widths
 
 The following program accepts a font-file path. It uses the OpenType adapter to
