@@ -28,7 +28,7 @@ func blockContent(custom layout.CustomBlock, items []Content, options BlockOptio
 	return Content{&contentData{block: b, logical: slices.Clone(items)}}, nil
 }
 
-// NewBoxContent admits fixed, finished geometry as one whole logical entry.
+// NewBoxContent admits fixed, finished geometry as one logical entry, with optional declared cuts.
 // Changing receiver width never reflows it. Admission performs no execution.
 func NewBoxContent(box Box, options BlockOptions) (Content, error) {
 	b, err := layout.FixedBlock(box)
@@ -41,7 +41,7 @@ func NewBoxContent(box Box, options BlockOptions) (Content, error) {
 // NewContainerContent admits a complete responsive formatter with its original
 // logical children. CSS resolves its interior width before invoking the bound
 // capability. Its returned allocation must equal that width; overflow is retained
-// for fit validation. New custom content is indivisible in this release.
+// for fit validation. Cuts require an explicit fragmentation declaration on the returned Box.
 func NewContainerContent(container Container, options BlockOptions) (Content, error) {
 	if !container.Valid() {
 		return Content{}, layout.ErrInvalidCapability
@@ -72,7 +72,7 @@ func (c Content) FlowBlock() (content.Block, error) {
 }
 
 // Fill supports native prepared Content and custom entries through one model.
-// Custom entries yield either a whole Box and exhausted Rest, or unchanged Rest.
+// Custom entries honor declared shallow cuts and return exact fixed remainders.
 func (e *Execution) Fill(ctx context.Context, c Content, q FillRequest) (Selection, error) {
 	return e.selectContent(ctx, c, q, false)
 }
@@ -126,9 +126,13 @@ func selectBlock(ctx context.Context, c Content, q FillRequest, complete bool, e
 	if err != nil {
 		return Selection{}, err
 	}
-	if s.Count() > 0 {
+	if s.Progress() {
 		rest := *c.data
-		rest.empty = true
+		rest.empty = len(s.Rest()) == 0
+		if !rest.empty {
+			rest.block = s.Rest()[0]
+			rest.logical = nil
+		}
 		out.data.rest = Content{&rest}
 		out.data.progress = true
 		out.data.box = s.Box()

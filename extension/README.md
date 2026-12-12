@@ -329,8 +329,8 @@ Use [neutral or typography WalkBox](../paint/typography/README.md#finished-box-a
 for retained painting after service closure. `content.NewImageBox` accepts an
 explicitly sized, already supplied image resource; loading/decoding and borrowed
 resource lifetime belong to the host. This adds no HTML image admission. See the
-[reproducible text/image proof](testdata/proof/README.md). Flow embedding,
-fragmentation, repeated headers and append remain later work.
+[reproducible text/image proof](testdata/proof/README.md). Custom block flow and
+shallow vertical splitting are described below; repeated headers and append remain later work.
 
 ## Fill and carry exact remainders
 
@@ -478,12 +478,13 @@ trial, err := execution.Fill(ctx, panel, extension.FillRequest{
 })
 if err != nil { return err }
 if trial.Progress() {
-    // trial.Box() is frozen; trial.Rest() is exhausted.
+    // trial.Box() is frozen; trial.Rest() is exact (possibly exhausted).
 }
 ```
 
-A custom entry is indivisible: insufficient width, height or descendant bounds
-returns unchanged Content. Completion of a zero-height entry still advances.
+A custom entry is indivisible unless its finished interior explicitly declares
+shallow cuts. Without a legal fitting prefix, width, height or descendant bounds
+return unchanged Content. Completion of a zero-height entry still advances.
 `Execution.Layout` retains a complete result even when it overflows; it does not
 certify fit. These methods also accept native Content through compatible configured
 LayoutServices. Fixed Content can use LayoutService directly; responsive Content
@@ -504,15 +505,17 @@ choice, err := pagelayout.FillBlockFlow(ctx, flow, content.BlockRequest{
     Width: 240, Height: 120,
 }, execution)
 if err != nil { return err }
-if choice.Count() > 0 {
+if choice.Progress() {
     next, err := choice.Accept(flow)
     if err != nil { return err }
     _ = next // retain this version only after the host accepts the trial
 }
 ```
 
-Core fits whole FIFO prefixes with prior entries, adjoining outer margins and
-wrapper edges included. Rejection changes no register; acceptance checks the
+Core fits FIFO prefixes, possibly ending inside a declared vertical assembly,
+with prior entries, adjoining outer margins and wrapper edges included.
+`Progress()` includes partial and zero-height units; `Count()` counts only fully
+consumed entries. Accept keeps an exact partial remainder at the queue head. Rejection changes no register; acceptance checks the
 exact input version. Applying a selection to an advanced version fails. Branching
 again from the original persistent state remains legal. Keep only the Box when
 resumption authority is no longer needed; painting calls no execution service.
@@ -522,9 +525,52 @@ search or dynamic templates. To admit native Content, either give it to a custom
 formatter or explicitly finish it and use `NewBoxContent`. Original native
 paragraph/block fragmentation remains available through its existing Content path.
 New custom blocks exclude inline, positioned, table and list-marker ancestry.
-Placeholders, custom fragmentation and repeated headers remain future work.
+Placeholders and repeated headers remain future work.
 See the [acceptance tests](../block_flow_test.go) and
 [retained proof](testdata/proof/custom-flow.svg).
+
+## Declare shallow vertical breaks
+
+Ordinary `VBox` remains indivisible. Declare immediate-child cuts explicitly on a
+finished, nonempty vertical assembly whose outer Box has no native payload or
+baseline:
+
+```go
+stack, err := extension.VBox(a, b, c) // completed child Boxes
+if err != nil { return err }
+stack, err = extension.WithVerticalBreaks(stack)
+if err != nil { return err }
+input, err := extension.NewBoxContent(stack, extension.BlockOptions{})
+if err != nil { return err }
+first, err := execution.Fill(ctx, input, extension.FillRequest{
+    Width: 200, Height: 55, Policy: extension.MostProgress,
+})
+if err != nil { return err }
+// Carry first.Rest() to the next region. No guessed child index is needed.
+```
+
+With content-bearing children of heights 20, 30 and 40, a 55px budget permits
+50px and 20px prefixes; Fill selects 50px after exhaustive enumeration. Nesting
+`VBox(VBox(a, b), c)` keeps `(a, b)` intact, even if that inner assembly is also
+annotated. A formatter can return an annotated assembly of its completed child
+inputs. Its fixed remainder resumes without that formatter or preparation service.
+
+Standalone childless empty Boxes are spacers. Neither boundary next to a spacer
+is admitted; spacers are never trimmed or discarded. Nesting and retained child
+geometry stay intact. All fragments retain the original interior width. A wider
+region changes only the outer CSS wrapper; a narrower one can yield no-fit.
+Top CSS edges appear only on the first fragment and bottom edges only on the last.
+
+For exhaustive engine-facing alternatives use `content.EnumerateBlocks` or
+`pagelayout.EnumerateBlockFlow`; both preserve Exhausted/Stopped/Failed. Low-level
+`layout.SplitCuts` returns opaque handles for `SplitAt` and `EnumerateSplits`.
+Cuts are exact-input qualified: stale/foreign handles fail. No arbitrary prefix
+and remainder pair can be submitted. Complete alternatives have no remainder.
+No selecting API publishes a provisional best after interruption or failure.
+
+See the [three-region acceptance tests](../block_split_test.go) and the
+[retained split proof](testdata/proof/split-flow.svg). Client table fragmenters,
+repeated headers, penalties and spacer disposal remain separate work.
 
 ## Extract and fill a block item
 

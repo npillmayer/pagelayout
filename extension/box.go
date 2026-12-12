@@ -52,3 +52,10 @@ func VBox(boxes ...Box) (Box, error) {
 	b, err := layout.VBox(boxes...)
 	return checkedBox("vbox", b, err)
 }
+
+// WithVerticalBreaks declares shallow cuts between immediate non-spacer children.
+// Nesting remains keep-together intent; native coverage is checked on admission.
+func WithVerticalBreaks(box Box) (Box, error) {
+	b, err := layout.WithVerticalBreaks(box)
+	return checkedBox("vertical breaks", b, err)
+}

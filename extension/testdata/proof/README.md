@@ -53,3 +53,22 @@ Rasterized and visually checked on 2026-12-12: the CSS text/inline atomic stays
 inside its border; the image and green label align in the right-hand vertical
 assembly. The label is concrete text, not an evaluated placeholder. Page-context
 binding, hook execution and flow embedding remain later work.
+
+## Shallow vertical fragmentation
+
+[split-flow.svg](split-flow.svg) shows a native source block and supplied text in
+the first region, followed by a fixed remainder in a wider region. The first
+fragment has opening/side edges; the last has side/closing edges. Text does not
+reflow at the new width. The test resumes through direct and flow APIs after
+closing all original services, then paints twice without layout or preparation.
+
+Reproduce explicitly from the pagelayout module:
+
+```sh
+PAGELAYOUT_SPLIT_FLOW_PROOF=../../extension/testdata/proof/split-flow.svg go test ./paint/typography -run '^TestSplitFlowRetainedProof$' -count=1
+```
+
+The environment path is relative to the test package working directory; use an
+absolute path when regenerating. Ordinary tests compare the retained fixture and
+never rewrite it. This proof declares ordinary immediate-child cuts; native table
+retention and repeated-header authorization remain future work.

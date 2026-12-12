@@ -3,11 +3,12 @@ package content
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/npillmayer/css-box-layout/layout"
 )
 
-// Block is an engine-owned, indivisible flow entry. It retains copied CSS and
+// Block is an engine-owned flow entry. It retains copied CSS and
 // paint plus fixed geometry or a capability, never a facade or execution service.
 // Source paragraphs inside it are prepared explicitly before admission. This
 // entry has its own identity without fabricating a DOM node or source position.
@@ -15,7 +16,8 @@ type Block struct{ data *blockData }
 type blockData struct {
 	content layout.CustomBlock
 	style   layout.ComputedStyle
-	source  Box // detached custom identity and copied inspection facts
+	offset  uint64 // consumed immediate units, independent of geometry
+	source  Box    // detached custom identity and copied inspection facts
 }
 
 type BlockSpec struct {
@@ -67,7 +69,7 @@ func (b Block) node(id layout.BoxID) *layout.LayoutNode {
 	return &layout.LayoutNode{BoxID: id, Box: layout.BoxCustom, FC: layout.FCBlock, EstablishesBFC: true, Style: &style, Custom: b.data.content}
 }
 
-// BlockRequest selects a whole FIFO prefix. Complete removes finite bounds and
+// BlockRequest selects a FIFO prefix, possibly ending inside a declared assembly. Complete removes finite bounds and
 // requires all inputs. Finite requests include CSS wrapper edges, margins and
 // every retained descendant. MaxSteps zero imposes no structural work cap.
 type BlockRequest struct {
@@ -76,81 +78,33 @@ type BlockRequest struct {
 	MaxSteps      uint64
 }
 
-// BlockSelection retains frozen output and the exact number of admitted entries
-// consumed. No fit is a valid selection with Count zero and invalid Box.
+// BlockSelection retains frozen output and the exact available suffix. Count
+// counts fully consumed entries; Progress also includes a partial or zero-height
+// entry. Rest returns copied handles and never reconstructs consumption by height.
 type BlockSelection struct {
 	box   layout.Box
 	count int
+	units uint64 // logical advance within the partial final entry, if any
+	rest  []Block
 }
 
 func (s BlockSelection) Box() layout.Box { return s.box }
 func (s BlockSelection) Count() int      { return s.count }
+func (s BlockSelection) Progress() bool  { return s.box.Valid() }
+func (s BlockSelection) Rest() []Block   { return slices.Clone(s.rest) }
 
-// FitBlocks completes custom interiors at their resolved CSS width, then fits
-// whole entries using the core structural fitter. Prior entries and wrapper
-// edges participate in the final physical budget; a trial consumes no inputs.
-// The executor is borrowed for this call only. Output is detached for playback.
+// FitBlocks selects most logical progress only after exhaustive enumeration.
+// An error or interruption returns no provisional selection. A no-fit result
+// retains all exact inputs. Services are borrowed only for this call.
 func FitBlocks(ctx context.Context, inputs []Block, req BlockRequest, executor layout.ContainerExecutor) (BlockSelection, error) {
-	if ctx == nil {
-		return BlockSelection{}, layout.ErrInvalidFit
-	}
-	style := layout.DefaultComputedStyle()
-	root := &layout.LayoutNode{BoxID: 1, Box: layout.BoxBlock, FC: layout.FCBlock, EstablishesBFC: true, Style: &style}
-	seen := map[Block]bool{}
-	for i, b := range inputs {
-		if err := ctx.Err(); err != nil {
-			return BlockSelection{}, err
+	best := BlockSelection{rest: slices.Clone(inputs)}
+	status, err := EnumerateBlocks(ctx, inputs, req, executor, func(a BlockSelection) bool {
+		if !best.Progress() || a.count > best.count || a.count == best.count && a.units > best.units {
+			best = a
 		}
-		if !b.Valid() || seen[b] {
-			return BlockSelection{}, fmt.Errorf("%w: invalid or repeated block entry", ErrInvalidPreparation)
-		}
-		seen[b] = true
-		root.Children = append(root.Children, b.node(layout.BoxID(i+2)))
-	}
-	if len(inputs) == 0 { // Validate receiving dimensions even for an empty queue.
-		if _, err := layout.EmptyBox(req.Width, req.Height); err != nil {
-			return BlockSelection{}, err
-		}
-		if req.Complete && req.Height != 0 {
-			return BlockSelection{}, layout.ErrInvalidFit
-		}
-		return BlockSelection{}, ctx.Err()
-	}
-	fitter, err := layout.NewStructuralFitterWithOptions(root, nil, layout.StructuralFitOptions{Containers: executor})
-	if err != nil {
-		return BlockSelection{}, err
-	}
-	var best BlockSelection
-	var freezeErr error
-	status, err := fitter.Enumerate(ctx, layout.FitRequest{Width: req.Width, Height: req.Height, Complete: req.Complete, MaxSteps: req.MaxSteps}, func(a layout.FitAlternative) bool {
-		if len(a.Custom()) <= best.count {
-			return true
-		}
-		candidate, err := freezeBlockSelection(inputs, a)
-		if err != nil {
-			freezeErr = err
-			return false
-		}
-		if !req.Complete {
-			fits, err := layout.BoxFits(candidate.box, req.Width, req.Height)
-			if err != nil {
-				freezeErr = err
-				return false
-			}
-			if !fits {
-				return true
-			}
-		}
-		best = candidate
 		return true
 	})
-	if freezeErr != nil {
-		return BlockSelection{}, freezeErr
-	}
 	if err != nil {
-		return BlockSelection{}, err
-	}
-	if err := ctx.Err(); err != nil {
 		return BlockSelection{}, err
 	}
 	if status != layout.FitExhausted || req.Complete && best.count != len(inputs) {
@@ -159,24 +113,106 @@ func FitBlocks(ctx context.Context, inputs []Block, req BlockRequest, executor l
 	return best, nil
 }
 
-// Validate the finally published placements too: receiver acceptance must not
-// depend on rounding an inner origin differently when detaching its wrapper.
+// EnumerateBlocks exposes all fitting FIFO prefixes, including shorter declared
+// cuts. The final CSS wrappers and all retained descendants are checked before
+// visiting. Stopped, Failed and Exhausted retain the core protocol meanings.
+func EnumerateBlocks(ctx context.Context, inputs []Block, req BlockRequest, executor layout.ContainerExecutor, yield func(BlockSelection) bool) (layout.FitEnumeration, error) {
+	if ctx == nil || yield == nil {
+		return layout.FitFailed, layout.ErrInvalidFit
+	}
+	inputs = slices.Clone(inputs)
+	ctx = layout.WithWorkLimit(ctx, req.MaxSteps)
+	style := layout.DefaultComputedStyle()
+	root := &layout.LayoutNode{BoxID: 1, Box: layout.BoxBlock, FC: layout.FCBlock, EstablishesBFC: true, Style: &style}
+	seen := map[layout.BoxSourceRef]bool{}
+	for i, b := range inputs {
+		if err := ctx.Err(); err != nil {
+			return layout.FitFailed, err
+		}
+		if !b.Valid() || seen[b.SourceIdentity()] {
+			return layout.FitFailed, fmt.Errorf("%w: invalid or repeated block entry", ErrInvalidPreparation)
+		}
+		seen[b.SourceIdentity()] = true
+		root.Children = append(root.Children, b.node(layout.BoxID(i+2)))
+	}
+	if len(inputs) == 0 {
+		if _, err := layout.EmptyBox(req.Width, req.Height); err != nil {
+			return layout.FitFailed, err
+		}
+		if req.Complete && req.Height != 0 {
+			return layout.FitFailed, layout.ErrInvalidFit
+		}
+		if err := ctx.Err(); err != nil {
+			return layout.FitFailed, err
+		}
+		return layout.FitExhausted, nil
+	}
+	fitter, err := layout.NewStructuralFitterWithOptions(root, nil, layout.StructuralFitOptions{Containers: executor})
+	if err != nil {
+		return layout.FitFailed, err
+	}
+	var freezeErr error
+	status, err := fitter.Enumerate(ctx, layout.FitRequest{Width: req.Width, Height: req.Height, Complete: req.Complete, MaxSteps: req.MaxSteps}, func(a layout.FitAlternative) bool {
+		if !a.Progress() {
+			return true
+		}
+		candidate, e := freezeBlockSelection(inputs, a)
+		if e != nil {
+			freezeErr = e
+			return false
+		}
+		if !req.Complete {
+			fits, e := layout.BoxFits(candidate.box, req.Width, req.Height)
+			if e != nil {
+				freezeErr = e
+				return false
+			}
+			if !fits {
+				return true
+			}
+		}
+		return yield(candidate)
+	})
+	if freezeErr != nil {
+		return layout.FitFailed, freezeErr
+	}
+	return status, err
+}
+
 func freezeBlockSelection(inputs []Block, best layout.FitAlternative) (BlockSelection, error) {
-	count := len(best.Custom())
-	geometry, used, custom := best.Geometry(), best.UsedValues(), best.Custom()
+	geometry, used, custom := best.Geometry(), best.UsedValues(), best.CustomSelections()
+	selected := BlockSelection{}
 	var children []layout.Placement
-	for i, b := range inputs[:count] {
+	for i := 0; i < len(custom); i++ {
+		b := inputs[i]
 		id := layout.BoxID(i + 2)
+		a, ok := custom[id]
+		if !ok || !a.Matches(b.Custom()) {
+			return BlockSelection{}, ErrPreparationProtocol
+		}
 		g, ok := geometry[id]
 		if !ok {
 			return BlockSelection{}, ErrPreparationProtocol
 		}
-		output, err := b.retain(custom[id], g, used[id])
+		output, err := b.retain(a, g, used[id])
 		if err != nil {
 			return BlockSelection{}, err
 		}
 		children = append(children, layout.Placement{Box: output, X: g.Frame.X, Y: g.Frame.Y})
+		if a.Last() {
+			selected.count++
+		} else {
+			if i != len(custom)-1 {
+				return BlockSelection{}, ErrPreparationProtocol
+			}
+			rest := *b.data
+			rest.content = a.Rest()
+			rest.offset += a.Progress()
+			selected.rest = append(selected.rest, Block{&rest})
+			selected.units = a.Progress()
+		}
 	}
+	selected.rest = append(selected.rest, inputs[len(custom):]...)
 	extent := best.Extent()
 	output, err := layout.Compose(layout.CompositionSpec{Width: extent.W, Height: extent.H, Children: children})
 	if err == nil {
@@ -185,10 +221,12 @@ func freezeBlockSelection(inputs []Block, best layout.FitAlternative) (BlockSele
 	if err != nil {
 		return BlockSelection{}, err
 	}
-	return BlockSelection{output, count}, nil
+	selected.box = output
+	return selected, nil
 }
 
-func (b Block) retain(interior layout.Box, g layout.LayoutGeometry, u layout.UsedValues) (layout.Box, error) {
+func (b Block) retain(selection layout.CustomSelection, g layout.LayoutGeometry, u layout.UsedValues) (layout.Box, error) {
+	interior := selection.Box()
 	if err := ValidateBox(interior); err != nil {
 		return layout.Box{}, err
 	}
@@ -201,10 +239,17 @@ func (b Block) retain(interior layout.Box, g layout.LayoutGeometry, u layout.Use
 	g.Frame.Y = 0
 	source := b.data.source
 	info, _ := source.Info()
-	c := FitContainer{Box: source, First: true, Last: true, Geometry: g, Edges: layout.BoxEdges{Margin: u.Margin, Padding: u.Padding, Border: u.Border}, Paint: info.Paint}
+	c := FitContainer{Box: source, First: selection.First(), Last: selection.Last(), Geometry: g, Edges: layout.BoxEdges{Margin: u.Margin, Padding: u.Padding, Border: u.Border}, Paint: info.Paint}
 	f := &FitFragment{allocationBounds: g.Frame, contentBounds: g.Frame, root: source, extent: layout.InlineExtent{W: g.Frame.W, H: g.Frame.H}, geometry: map[Box]layout.LayoutGeometry{source: g}, used: map[Box]layout.UsedValues{source: u}, containers: []FitContainer{c}, selected: map[Box]retainedSelection{source: {container: c, isContainer: true}}}
 	ref := source.SourceIdentity()
-	attachment := layout.BoxAttachment{Allocations: []layout.RetainedAllocation{{Source: ref, Bounds: g.Frame}}, Payload: &finishedBoxPayload{fragment: f, claims: []boxClaim{{source: ref, kind: 1}, {source: ref, kind: 2}}}}
+	claims := []boxClaim{{source: ref, kind: 7, from: layout.ParagraphPosition{Step: b.data.offset}, to: layout.ParagraphPosition{Step: b.data.offset + selection.Progress()}}}
+	if selection.First() {
+		claims = append(claims, boxClaim{source: ref, kind: 1})
+	}
+	if selection.Last() {
+		claims = append(claims, boxClaim{source: ref, kind: 2})
+	}
+	attachment := layout.BoxAttachment{Allocations: []layout.RetainedAllocation{{Source: ref, Bounds: g.Frame}}, Payload: &finishedBoxPayload{fragment: f, claims: claims}}
 	return layout.NewRetainedBox(layout.CompositionSpec{Width: g.Frame.W, Height: g.Frame.H, Children: []layout.Placement{{Box: interior, X: g.Content.X, Y: g.Content.Y}}}, attachment)
 }
 

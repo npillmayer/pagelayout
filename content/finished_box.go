@@ -74,7 +74,7 @@ func (d *sourceDetacher) retain(b Box) Box {
 // paragraph ranges include backend steps and explicit empty completion.
 type boxClaim struct {
 	source   layout.BoxSourceRef
-	kind     uint8 // 1 opening, 2 closing, 3 paragraph range, 4 marker, 5 image, 6 paragraph completion
+	kind     uint8 // 1 opening, 2 closing, 3 paragraph range, 4 marker, 5 image, 6 paragraph completion, 7 custom unit range
 	from, to layout.ParagraphPosition
 }
 
@@ -272,7 +272,7 @@ func claimsOverlap(a, b boxClaim) bool {
 	if a.kind != b.kind {
 		return false
 	}
-	if a.kind != 3 {
+	if a.kind != 3 && a.kind != 7 {
 		return true
 	}
 	return a.from.Compare(b.to) < 0 && b.from.Compare(a.to) < 0
