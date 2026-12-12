@@ -134,7 +134,7 @@ func TestItemsParagraphRemainderAndPendingEmptyChild(t *testing.T) {
 	zero := newFixture(t, `<p id="empty"></p><p id="next">X</p>`)
 	inspectItems(t, zero.doc, zero.whole, itemWant{"empty", 0, extension.BlockItem, false}, itemWant{"next", 1, extension.BlockItem, false})
 	zeroPrefix := fill(t, zero.service, zero.whole, 10, 0)
-	if !zeroPrefix.Progress() || zeroPrefix.Fragment().Extent().H != 0 {
+	if !zeroPrefix.Progress() || selectedFragment(zeroPrefix).Extent().H != 0 {
 		t.Fatal("empty group should progress at zero height")
 	}
 	inspectItems(t, zero.doc, zeroPrefix.Rest(), itemWant{"next", 1, extension.BlockItem, false})

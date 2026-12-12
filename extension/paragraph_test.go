@@ -27,7 +27,7 @@ func TestParagraphContentExactRemaindersAndGeometry(t *testing.T) {
 	if fragmentText(first) != "AB" {
 		t.Fatal("decorated parent fixture", fragmentText(first))
 	}
-	proof := first.Fragment().Paragraphs()[0].Output.(*cellPayload)
+	proof := selectedFragment(first).Paragraphs()[0].Output.(*cellPayload)
 	block := childContent(t, first.Rest(), 0)
 	items, err := block.Items()
 	if err != nil || len(items) != 1 {
@@ -58,15 +58,15 @@ func TestParagraphContentExactRemaindersAndGeometry(t *testing.T) {
 		t.Fatal("paragraph remainder crossed boundary", fragmentText(last))
 	}
 	for _, selected := range []extension.Selection{part, last} {
-		fragment := selected.Fragment()
-		if fragment.Root() != info.Root || len(fragment.Geometry()) != 0 || len(fragment.Containers()) != 0 {
+		fragment := selectedFragment(selected)
+		if fragment.Root().SourceIdentity() != info.Root.SourceIdentity() || len(fragment.Geometry()) != 0 || len(fragment.Containers()) != 0 {
 			t.Fatal("parent geometry published")
 		}
-		if _, ok := fragment.UsedValues()[owner.Root]; ok {
+		if _, ok := sourceUsed(fragment)[owner.Root.SourceIdentity()]; ok {
 			t.Fatal("owner used values published")
 		}
 		p, ok := fragment.SelectedRoot().Paragraph()
-		if !ok || p.Group != info.Root || p.Owner != owner.Root || p.X != 0 || p.Y != 0 || p.ParentAtomic.Valid() {
+		if !ok || p.Group.SourceIdentity() != info.Root.SourceIdentity() || p.Owner.SourceIdentity() != owner.Root.SourceIdentity() || p.X != 0 || p.Y != 0 || p.ParentAtomic.Valid() {
 			t.Fatal("paragraph source or selected inspection", p)
 		}
 	}
@@ -141,7 +141,7 @@ func TestParagraphContentEmptyAndWithinOffset(t *testing.T) {
 		f := newFixture(t, `<p style="padding:8px;border:2px solid black"></p>`)
 		paragraph := childContent(t, childContent(t, f.whole, 0), 0)
 		selected := fill(t, f.service, paragraph, 0, 0)
-		if !selected.Progress() || !selected.Rest().Empty() || selected.Fragment() == nil || !selected.Fragment().SelectedRoot().Valid() {
+		if !selected.Progress() || !selected.Rest().Empty() || selectedFragment(selected) == nil || !selectedFragment(selected).SelectedRoot().Valid() {
 			t.Fatal("empty paragraph did not consume its obligation")
 		}
 	})

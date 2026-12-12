@@ -15,7 +15,7 @@ import (
 func completeLayout(t testing.TB, s *extension.LayoutService, c extension.Content, width float32) extension.Selection {
 	t.Helper()
 	got, err := s.Layout(context.Background(), c, extension.LayoutRequest{Width: width})
-	if err != nil || !got.Valid() || !got.Progress() || !got.Rest().Empty() || got.Fragment() == nil {
+	if err != nil || !got.Valid() || !got.Progress() || !got.Rest().Empty() || selectedFragment(got) == nil {
 		t.Fatalf("Layout(%g): valid=%v progress=%v empty=%v error=%v", width, got.Valid(), got.Progress(), got.Rest().Empty(), err)
 	}
 	return got
@@ -28,8 +28,8 @@ func TestLayoutWholeAndContinuedScopes(t *testing.T) {
 	if fragmentText(first) != "AB" {
 		t.Fatal("fixture did not cut decorated block")
 	}
-	proof := first.Fragment().Paragraphs()[0].Output.(*cellPayload)
-	oldGeometry := first.Fragment().Geometry()
+	proof := selectedFragment(first).Paragraphs()[0].Output.(*cellPayload)
+	oldGeometry := sourceGeometry(selectedFragment(first))
 	wholeBlock := childContent(t, f.whole, 0)
 	continuedBlock := childContent(t, first.Rest(), 0)
 	wholeParagraph := childContent(t, wholeBlock, 0)
@@ -66,11 +66,11 @@ func TestLayoutWholeAndContinuedScopes(t *testing.T) {
 				}
 			}
 			if tc.paragraph {
-				if len(got.Fragment().Containers()) != 0 || len(got.Fragment().Geometry()) != 0 || got.Fragment().Paragraphs()[0].Extent.H != 20 {
+				if len(selectedFragment(got).Containers()) != 0 || len(sourceGeometry(selectedFragment(got))) != 0 || selectedFragment(got).Paragraphs()[0].Extent.H != 20 {
 					t.Fatal("paragraph inherited owner geometry or width")
 				}
 			} else {
-				edges := got.Fragment().UsedValues()[blockInfo.Root]
+				edges := sourceUsed(selectedFragment(got))[blockInfo.Root.SourceIdentity()]
 				if edges.ContentWidth != 20 || edges.Padding.Left != 3 || edges.Border.Bottom != 1 || edges.Padding.Bottom != 3 {
 					t.Fatal("source width or final edges lost", edges)
 				}
@@ -80,7 +80,7 @@ func TestLayoutWholeAndContinuedScopes(t *testing.T) {
 			}
 			calls := f.backend.calls
 			empty, err := f.service.Layout(t.Context(), got.Rest(), extension.LayoutRequest{Width: 0})
-			if err != nil || !empty.Valid() || empty.Progress() || empty.Fragment() != nil || empty.Rest() != got.Rest() || calls != f.backend.calls {
+			if err != nil || !empty.Valid() || empty.Progress() || selectedFragment(empty) != nil || empty.Rest() != got.Rest() || calls != f.backend.calls {
 				t.Fatal("exhausted input performed work", err)
 			}
 			if got := completeLayout(t, f.service, tc.input, 40); fragmentText(got) != tc.text {
@@ -89,7 +89,7 @@ func TestLayoutWholeAndContinuedScopes(t *testing.T) {
 			f.backend.before = nil
 		})
 	}
-	if !reflect.DeepEqual(oldGeometry, first.Fragment().Geometry()) {
+	if !reflect.DeepEqual(oldGeometry, sourceGeometry(selectedFragment(first))) {
 		t.Fatal("earlier geometry changed")
 	}
 	if got := fill(t, f.service, first.Rest(), 40, 10); fragmentText(got) != "CD" {
@@ -114,7 +114,7 @@ func TestLayoutHonorsContainingWidth(t *testing.T) {
 			block := childContent(t, f.whole, 0)
 			info, _ := block.Info()
 			got := completeLayout(t, f.service, block, 100)
-			geometry := got.Fragment().Geometry()[info.Root]
+			geometry := sourceGeometry(selectedFragment(got))[info.Root.SourceIdentity()]
 			if geometry.Content.W != tc.used || geometry.Frame.X != tc.x || fragmentText(got) != "ABCDE" {
 				t.Fatal("authored sizing reinterpreted", geometry)
 			}
@@ -122,7 +122,7 @@ func TestLayoutHonorsContainingWidth(t *testing.T) {
 			if finite.Progress() != tc.fits {
 				t.Fatal("Fill physical fit changed", finite.Progress())
 			}
-			if tc.fits && !reflect.DeepEqual(got.Fragment().Geometry(), finite.Fragment().Geometry()) {
+			if tc.fits && !reflect.DeepEqual(sourceGeometry(selectedFragment(got)), sourceGeometry(selectedFragment(finite))) {
 				t.Fatal("Layout and Fill resolve differently")
 			}
 		})
@@ -137,7 +137,7 @@ func TestLayoutFailuresPublishNothingAndPreserveInput(t *testing.T) {
 	check := func(ctx context.Context, c extension.Content, r extension.LayoutRequest, want error) {
 		t.Helper()
 		got, err := f.service.Layout(ctx, c, r)
-		if !errors.Is(err, want) || got.Valid() || got.Fragment() != nil || got.Rest().Valid() {
+		if !errors.Is(err, want) || got.Valid() || selectedFragment(got) != nil || got.Rest().Valid() {
 			t.Fatal("partial output or wrong error", got, err, want)
 		}
 		var detail *extension.Error
@@ -197,7 +197,7 @@ func TestLayoutEmptyParagraphMakesProgress(t *testing.T) {
 	f := newFixture(t, "<p></p>")
 	paragraph := childContent(t, childContent(t, f.whole, 0), 0)
 	got := completeLayout(t, f.service, paragraph, 0)
-	if got.Fragment().Extent().H != 0 {
+	if selectedFragment(got).Extent().H != 0 {
 		t.Fatal("empty paragraph has height")
 	}
 }

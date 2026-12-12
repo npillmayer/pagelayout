@@ -1,7 +1,7 @@
 # BOX-EXT-00 adapter acceptance expectations
 
-Status: frozen expectations, 2026-12-11. No new runtime API is implemented by this
-data. The [Content/Box contract](../../doc/EXTENSION_API.md#box-ext-00-contract) and
+Status: frozen expectations, 2026-12-11. BOX-EXT-03 supplies native Box adaptation
+and composition evidence; supplied-text and flow-acceptance cases remain later work. The [Content/Box contract](../../doc/EXTENSION_API.md#box-ext-00-contract) and
 [cross-module roadmap](../../../css-box-layout/doc/Extension-Exec-Roadmap.md)
 define ownership and the implementation packages.
 
@@ -23,16 +23,18 @@ with no hyphenation. Min/max widths are 20/70; widths 70 and 40 require one/thre
 lines. These metrics are a deterministic preparer specification, not real-font
 expectations. Preparation occurs once; accepted output is immutable across trials.
 
-| Data | Runtime evidence required later |
+| Data | Runtime evidence and remaining work |
 | --- | --- |
-| Selection, native spacing and independent identities | BOX-EXT-03: adapt actual native outputs to Box without changing exact Rest/Progress or applying margins again |
-| Copied payloads, duplicate coverage, service closure | BOX-EXT-03 and 05: source/paint retention, qualification and invalidation tests using public facade calls |
+| Selection, native spacing and independent identities | BOX-EXT-03 complete: actual Box results, exact Rest/Progress and native spacing fixtures |
+| Copied payloads, duplicate coverage, service closure | BOX-EXT-03 complete: detached ownership, qualified coverage and closed-service proof; execution binding/invalidation follows in 05 |
 | Supplied text and preparation failure | BOX-EXT-04: injected preparation, generated origins, real retained-resource proof and atomic failure |
-| Text overflow, source sizing and acceptance | BOX-EXT-03 and 06: preserve exact owner policy and native bounds; consume once only after accepted flow placement |
+| Text overflow, source sizing and acceptance | BOX-EXT-03 preserves owner policy/native bounds; consume-on-acceptance flow integration follows in 06 |
 
-Today's `Selection.Fragment()==nil` corresponds to the future invalid Box cases.
-Do not treat invalid, exhausted and visually empty Content as interchangeable.
-Current native regression tests establish the existing Selection behavior; future
-tests must execute these scenarios through the new Box result path before claiming
-BOX-EXT-03–06 complete. Table repetition, penalties and spacer disposal are not
-implemented or decided by this fixture set.
+`Selection.Box()` now executes the native selection matrix. Tests in
+[box_test.go](../box_test.go) reproduce horizontal/vertical native envelopes,
+independent namespaces, exact disjoint remainders, zero-height coverage and nested
+overlap rejection. Existing scope/intrinsic/overflow tests now inspect shared Boxes
+and qualified source identities. The [rendering proof](proof/README.md) uses real
+retained text and an image after closure with sealed provider counters.
+Invalid, exhausted and visually empty Content remain distinct. Supplied text,
+flow acceptance, table repetition, penalties and spacer disposal remain later work.

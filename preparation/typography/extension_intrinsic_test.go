@@ -71,12 +71,12 @@ func TestRealFontIntrinsicRemainders(t *testing.T) {
 			if err != nil || !first.Progress() || first.Rest().Empty() {
 				t.Fatal("prefix", err)
 			}
-			frozen, err := InspectFragment(first.Fragment())
+			frozen, err := InspectFragment(extensionFragment(first))
 			if err != nil {
 				t.Fatal(err)
 			}
 			proofs := realFragmentProofs(t, frozen)
-			before := first.Fragment().Geometry()
+			before := extensionGeometry(extensionFragment(first))
 			block := extensionChild(t, first.Rest(), 0)
 			para := extensionChild(t, block, 0)
 			var want layout.IntrinsicWidths
@@ -120,7 +120,7 @@ func TestRealFontIntrinsicRemainders(t *testing.T) {
 			if calls.counts() != counts {
 				t.Fatal("measurement consulted shaping/vertical services", counts, calls.counts())
 			}
-			if !reflect.DeepEqual(before, first.Fragment().Geometry()) {
+			if !reflect.DeepEqual(before, extensionGeometry(extensionFragment(first))) {
 				t.Fatal("prefix geometry changed")
 			}
 			last, err := service.Layout(t.Context(), block, extension.LayoutRequest{Width: 200})

@@ -451,6 +451,7 @@ type FitContainer struct {
 // session or backend. Geometry/paint are copied; paragraph payloads are cloned
 // on inspection. It includes consumed atomic interiors, never suffix interiors.
 type FitFragment struct {
+	selected                        map[Box]retainedSelection
 	markers                         []PlacedMarker
 	root                            Box
 	extent                          layout.InlineExtent

@@ -168,3 +168,21 @@ origin once; the drawing adapter offsets the retained local ink within that
 rectangle. It must not infer consumption from source lists or recompute sizing.
 No live preparation, font metric or shaper service is needed. The docrender
 pagelayout adapters provide this callback for neutral capture and PDF output.
+
+## Finished Box assemblies
+
+`WalkBox(ctx, box, x, y, decorations, paragraph)` traverses shared finished Boxes
+at a CSS-pixel origin, including nested manual and native placements. It checks
+attachment kinds, native logical coverage and required callbacks before drawing.
+Manual children retain declaration order; native children reuse WalkPage's
+decoration/paragraph/atomic traversal. Spacers paint nothing. No layout or
+preparation runs. Page/Frame callbacks are unused; Box and paragraph are required,
+with Marker/Image required when those resources occur. Use explicit no-ops to
+omit drawing. `Decorations.Image` receives cloned image data and the translated
+allocation; decoding/drawing stays with the host.
+
+`Paragraph.Occurrence` and `Error.Occurrence` identify the containing Box placement
+by root-qualified path; native source identity remains separate. Errors preserve
+causes and output already emitted is not rolled back. Source facts are detached,
+while borrowed rendering resources must stay usable. Typography callers use the
+[typed WalkBox bridge](typography/README.md#finished-box-assemblies).

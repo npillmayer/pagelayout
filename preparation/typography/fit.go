@@ -210,7 +210,39 @@ type fitOutput struct {
 }
 
 func (o *fitOutput) Clone() layout.FitPayload { return o }
-func (o *fitOutput) LineCount() uint64        { return uint64(o.info.Lines) }
+
+// RetainBoxOutput preserves frozen typography/paint/source correspondence while
+// replacing every source handle with detached inspection facts. No shaping,
+// paragraph trial, preparation access or resource lookup is performed.
+func (o *fitOutput) RetainBoxOutput(retain func(content.Box) content.Box) (layout.FitPayload, error) {
+	if o == nil || retain == nil {
+		return nil, content.ErrPreparationProtocol
+	}
+	copy := *o
+	g := copyInput(o.input)
+	g.Group, g.Owner, g.ParentAtomic = retain(g.Group), retain(g.Owner), retain(g.ParentAtomic)
+	for i, b := range g.Atomics {
+		g.Atomics[i] = retain(b)
+	}
+	for i := range g.Markers {
+		g.Markers[i].Item, g.Markers[i].Group = retain(g.Markers[i].Item), retain(g.Markers[i].Group)
+	}
+	for i := range g.Hyphens {
+		g.Hyphens[i].Box = retain(g.Hyphens[i].Box)
+	}
+	for i := range g.TextSources {
+		g.TextSources[i].Box = retain(g.TextSources[i].Box)
+	}
+	for i := range g.Occurrences {
+		g.Occurrences[i].Box = retain(g.Occurrences[i].Box)
+	}
+	copy.input, copy.coverage, copy.events = g, slices.Clone(o.coverage), slices.Clone(o.events)
+	for i := range copy.coverage {
+		copy.coverage[i].Box = retain(copy.coverage[i].Box)
+	}
+	return &copy, nil
+}
+func (o *fitOutput) LineCount() uint64 { return uint64(o.info.Lines) }
 func (o *fitOutput) PlacedEvents() []content.GroupEvent {
 	events := make([]content.GroupEvent, len(o.events))
 	for i, e := range o.events {

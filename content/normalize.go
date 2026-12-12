@@ -242,6 +242,7 @@ func (s *snapshot) readText(ref boxtext.TextRef) (string, error) {
 // group ownership and atomic relationships come from layout.InlineGroups.
 func (s *snapshot) indexTree(id TreeID) error {
 	t := &s.trees[id]
+	t.scope = layout.NewBoxSourceScope()
 	t.nodes = make(map[layout.BoxID]*layout.LayoutNode)
 	t.contexts = make(map[layout.BoxID]layout.NodeID)
 	t.markers = make(map[layout.BoxID]MarkerInfo)

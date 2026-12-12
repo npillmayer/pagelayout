@@ -37,14 +37,21 @@ func TestPRE4ExtensionFillAndDetachedParagraph(t *testing.T) {
 	if e != nil || !last.Progress() || !last.Rest().Empty() {
 		t.Fatal("paragraph fill", e)
 	}
-	saved := first.Fragment().ContentBounds()
+	firstBox, _ := content.BoxFragment(first.Box())
+	lastBox, _ := content.BoxFragment(last.Box())
+	saved := firstBox.ContentBounds()
 	for _, s := range []extension.Selection{first, last} {
-		f := s.Fragment()
+		f, _ := content.BoxFragment(s.Box())
+		info, _ := s.Box().Info()
+		attachment, err := s.Box().Attachment()
+		if err != nil || info.ContentBounds != f.ContentBounds() || info.AllocationBounds != f.AllocationBounds() || len(attachment.Paragraphs) != 1 || !attachment.Paragraphs[0].AllowTextOverflow {
+			t.Fatal("shared Box lost owner bounds", info, attachment, err)
+		}
 		if f.ContentBounds().X != -2 || f.ContentBounds().W != 122 || len(f.Paragraphs()) != 1 || !f.Paragraphs()[0].AllowTextOverflow {
 			t.Fatal("lost policy/bounds", f)
 		}
 	}
-	if len(last.Fragment().Geometry()) != 0 || last.Fragment().AllocationBounds().W != 20 {
+	if len(lastBox.Geometry()) != 0 || lastBox.AllocationBounds().W != 20 {
 		t.Fatal("detached scope")
 	}
 	if e = service.Close(); e != nil {
@@ -53,7 +60,9 @@ func TestPRE4ExtensionFillAndDetachedParagraph(t *testing.T) {
 	if e = session.Close(); e != nil {
 		t.Fatal(e)
 	}
-	if first.Fragment().ContentBounds() != saved || last.Fragment().Paragraphs()[0].From.Offset != 6 {
+	firstBox, _ = content.BoxFragment(first.Box())
+	lastBox, _ = content.BoxFragment(last.Box())
+	if firstBox.ContentBounds() != saved || lastBox.Paragraphs()[0].From.Offset != 6 {
 		t.Fatal("release changed output")
 	}
 }

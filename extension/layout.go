@@ -190,8 +190,17 @@ func (s *LayoutService) execute(ctx context.Context, input Content, request Fill
 	if !rest.empty {
 		rest.continuation = choice.Continuation()
 	}
-	fragment := *choice.Fragment()
-	return Selection{&selectionData{input: input, rest: Content{&rest}, fragment: &fragment, progress: true}}, nil
+	box, err := choice.Box()
+	if err != nil {
+		return fail(err)
+	}
+	if err := content.ValidateBox(box); err != nil {
+		return fail(err)
+	}
+	if err := ctx.Err(); err != nil {
+		return fail(err)
+	}
+	return Selection{&selectionData{input: input, rest: Content{&rest}, box: box, progress: true}}, nil
 }
 
 func finiteNonnegative(v float32) bool {

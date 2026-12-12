@@ -27,7 +27,7 @@ func TestBlockContentExactRemaindersAndNestedExtraction(t *testing.T) {
 	f := newFixture(t, `<p id="a">A</p><section id="b"><p id="b1">BCDEFG</p><p id="b2">HI</p></section><p id="c">J</p>`)
 	f.backend.ties = true
 	parentPrefix := fill(t, f.service, f.whole, 10, 20)
-	proofs := parentPrefix.Fragment().Paragraphs()
+	proofs := selectedFragment(parentPrefix).Paragraphs()
 	proof := proofs[len(proofs)-1].Output.(*cellPayload)
 	calls := f.backend.calls
 	child := childContent(t, parentPrefix.Rest(), 0)
@@ -95,20 +95,20 @@ func TestBlockContentPreservesOwnEdgesAndExcludesAncestors(t *testing.T) {
 	info, _ := child.Info()
 	outerInfo, _ := outer.Info()
 	part := fill(t, f.service, child, 28, 10)
-	if fragmentText(part) != "BC" || part.Rest().Empty() || part.Fragment().Extent().H != 10 {
-		t.Fatal("continued child duplicated opening", fragmentText(part), part.Fragment().Extent())
+	if fragmentText(part) != "BC" || part.Rest().Empty() || selectedFragment(part).Extent().H != 10 {
+		t.Fatal("continued child duplicated opening", fragmentText(part), selectedFragment(part).Extent())
 	}
 	for _, absent := range []content.Box{f.doc.Residual().Root, outerInfo.Root} {
-		if _, ok := part.Fragment().Geometry()[absent]; ok {
+		if _, ok := sourceGeometry(selectedFragment(part))[absent.SourceIdentity()]; ok {
 			t.Fatal("ancestor decoration in child output")
 		}
 	}
-	box := part.Fragment().Containers()[0]
-	if box.Box != info.Root || box.First || box.Last || box.Edges.Margin.Top != 0 || box.Edges.Padding.Top != 0 || box.Edges.Border.Top != 0 || box.Edges.Padding.Left != 3 || box.Edges.Border.Left != 1 {
+	box := selectedFragment(part).Containers()[0]
+	if box.Box.SourceIdentity() != info.Root.SourceIdentity() || box.First || box.Last || box.Edges.Margin.Top != 0 || box.Edges.Padding.Top != 0 || box.Edges.Border.Top != 0 || box.Edges.Padding.Left != 3 || box.Edges.Border.Left != 1 {
 		t.Fatal("child fragment edges", box)
 	}
-	para := part.Fragment().Paragraphs()[0]
-	if para.X != 4 || para.Y != 0 || part.Fragment().Geometry()[info.Root].RelativeTo != 0 {
+	para := selectedFragment(part).Paragraphs()[0]
+	if para.X != 4 || para.Y != 0 || sourceGeometry(selectedFragment(part))[info.Root.SourceIdentity()].RelativeTo != 0 {
 		t.Fatal("child coordinates include parent offsets", para)
 	}
 	noFit := fill(t, f.service, part.Rest(), 28, 16)
@@ -116,7 +116,7 @@ func TestBlockContentPreservesOwnEdgesAndExcludesAncestors(t *testing.T) {
 		t.Fatal("closing edge was deferred")
 	}
 	last := fill(t, f.service, part.Rest(), 28, 17)
-	box = last.Fragment().Containers()[0]
+	box = selectedFragment(last).Containers()[0]
 	if !last.Rest().Empty() || fragmentText(last) != "DE" || !box.Last || box.First || box.Edges.Margin.Bottom != 3 || box.Edges.Padding.Bottom != 3 || box.Edges.Border.Bottom != 1 {
 		t.Fatal("child closing edges", box)
 	}
@@ -124,7 +124,7 @@ func TestBlockContentPreservesOwnEdgesAndExcludesAncestors(t *testing.T) {
 	// parent has ever been fitted.
 	wholeChild := childContent(t, childContent(t, f.whole, 0), 0)
 	wholePart := fill(t, f.service, wholeChild, 28, 16)
-	if fragmentText(wholePart) != "AB" || !wholePart.Fragment().Containers()[0].First {
+	if fragmentText(wholePart) != "AB" || !selectedFragment(wholePart).Containers()[0].First {
 		t.Fatal("whole child lost opening edges")
 	}
 }

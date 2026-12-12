@@ -78,23 +78,21 @@ type Selection struct{ data *selectionData }
 
 type selectionData struct {
 	input, rest Content
-	fragment    *content.FitFragment
+	box         layout.Box
 	progress    bool
 }
 
 // Valid reports whether this is a successful selection, including no fit.
 func (s Selection) Valid() bool { return s.data != nil }
 
-// Fragment returns an independent handle to frozen output, or nil for invalid
-// selections, no fit, or already exhausted input. Its inspection methods return
-// copies. Retain the fragment alone when resumption is no longer needed: the
-// Selection also retains its input and remainder checkpoints.
-func (s Selection) Fragment() *content.FitFragment {
-	if !s.Valid() || s.data.fragment == nil {
-		return nil
+// Box returns the shared immutable finished value. Invalid selections, no fit
+// and exhausted input return an invalid Box. Retain the Box alone when resumption
+// is no longer needed: Selection also retains its exact input/rest association.
+func (s Selection) Box() Box {
+	if !s.Valid() {
+		return Box{}
 	}
-	f := *s.data.fragment
-	return &f
+	return s.data.box
 }
 
 // Rest returns the exact unconsumed Content, or invalid Content on an invalid

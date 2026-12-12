@@ -84,7 +84,9 @@ type Paint struct {
 }
 
 // Box is a comparable read-only handle qualified by snapshot, tree and BoxID.
-// It retains its complete source snapshot independently of Document lifetime.
+// Original handles retain their source snapshot independently of Document
+// lifetime. Finished-output inspection instead uses detached copied source
+// facts, with the same SourceIdentity but no source tree or execution capability.
 // The zero value is invalid. It contains no used geometry or continuation state.
 type Box struct {
 	owner *snapshot
@@ -110,7 +112,22 @@ type BoxInfo struct {
 }
 
 // Valid reports whether b refers to a box in its retained snapshot.
-func (b Box) Valid() bool { return b.node() != nil }
+func (b Box) Valid() bool {
+	if b.owner != nil && b.owner.retained != nil {
+		_, ok := b.owner.retained[retainedSourceKey{b.tree, b.id}]
+		return ok
+	}
+	return b.node() != nil
+}
+
+// SourceIdentity compares original and detached source associations without
+// retaining the source tree. It is not preparation or resumption authority.
+func (b Box) SourceIdentity() layout.BoxSourceRef {
+	if !b.Valid() {
+		return layout.BoxSourceRef{}
+	}
+	return b.owner.trees[b.tree].scope.Ref(b.id)
+}
 
 func (b Box) node() *layout.LayoutNode {
 	if b.owner == nil || b.tree == 0 || uint64(b.tree) >= uint64(len(b.owner.trees)) {
@@ -121,6 +138,11 @@ func (b Box) node() *layout.LayoutNode {
 
 // Info returns an independent value description, or false for an invalid Box.
 func (b Box) Info() (BoxInfo, bool) {
+	if b.owner != nil && b.owner.retained != nil {
+		v, ok := b.owner.retained[retainedSourceKey{b.tree, b.id}]
+		v.Constraints = cloneComputedStyle(v.Constraints)
+		return v, ok
+	}
 	n := b.node()
 	if n == nil {
 		return BoxInfo{}, false
@@ -184,6 +206,7 @@ type GroupInfo struct {
 }
 
 type materialTree struct {
+	scope       layout.BoxSourceScope
 	markers     map[layout.BoxID]MarkerInfo
 	markerOrder []layout.BoxID
 	provenance  *layout.NormalizationProvenance
@@ -194,6 +217,9 @@ type materialTree struct {
 }
 
 type snapshot struct {
+	// Non-nil only for detached output inspection. All source/execution fields
+	// remain empty; trees contain qualification tokens only, never nodes.
+	retained map[retainedSourceKey]BoxInfo
 	sources  []SourceInfo // source ID zero is reserved
 	texts    map[boxtext.TextSourceID]TextInfo
 	paint    []Paint

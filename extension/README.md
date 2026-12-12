@@ -2,12 +2,13 @@
 
 Use `extension` to lay out prepared content at a containing width, or fill finite
 receivers while retaining exact, reusable remainders. Whole material and remaining material both use
-`Content`. A `Selection` couples a frozen `content.FitFragment` with the exact
-unconsumed `Content`.
+`Content`. A `Selection` couples a finished `Box` with the exact unconsumed
+`Content`. Native results and manual assemblies share `layout.Box`.
 
-The [BOX-EXT-00 contract](../doc/EXTENSION_API.md#box-ext-00-contract) freezes the
-future common Box/composition API and its [acceptance data](testdata/README.md).
-Those additions are not implemented; the examples below use today's API.
+The [shared Content/Box contract](../doc/EXTENSION_API.md#box-ext-00-contract)
+defines ownership and [acceptance evidence](testdata/README.md). The facade
+currently lives in this module; that location remains provisional. Production
+pagelayout packages and core never import the facade.
 
 ```go
 import "github.com/npillmayer/pagelayout/extension"
@@ -94,14 +95,15 @@ if err != nil {
     return err
 }
 if selection.Progress() {
-    fmt.Println(selection.Fragment().Extent(), selection.Rest().Empty())
+    info, _ := selection.Box().Info()
+    fmt.Println(info.Width, info.Height, selection.Rest().Empty())
 }
 ```
 
 `Layout` completes exactly the material still available in a whole or continued
-block or paragraph. Success returns a frozen `content.FitFragment` and exhausted
+block or paragraph. Success returns a finished `Box` and exhausted
 `Content`; the input and any parent remain unchanged. Already exhausted input
-returns a valid nonprogressing selection with no fragment and the same rest.
+returns a valid nonprogressing selection with an invalid Box and the same rest.
 There is no height cut. Errors, cancellation and work limits publish no selection.
 `MaxSteps: 0` imposes no structural work cap; numeric representation limits remain.
 
@@ -113,12 +115,49 @@ line measure, excluding the source owner's box decoration and width.
 
 `Layout` retains finite overflow, including negative margin positions and
 unbreakable text exceeding its line measure. It does not certify receiver fit.
-Inspect `Geometry()`, `UsedValues()` and `Paragraphs()` for allocation and positions;
-`Extent()` gives the existing nonnegative extent from the receiver origin,
+`Box.Info()` reports allocation and signed allocation/content bounds. For native
+inspection, `content.BoxFragment(selection.Box())` exposes copied `Geometry()`,
+`UsedValues()` and `Paragraphs()`. Box dimensions preserve the existing native
+nonnegative extent from the receiver origin,
 including positive occupied bounds and root margin advances. It is not a full
 bounding rectangle for material at negative coordinates. There is no authored
 width override or special margin policy. When complete output fits, `Fill` and
 `Layout` use the same geometry and source-width resolution.
+
+## Compose finished results
+
+After laying out two extracted Content values, pass their results directly to
+fixed packing or explicit placement:
+
+```go
+gap, err := extension.HSpace(12)
+if err != nil { return err }
+panel, err := extension.HBox(left.Box(), gap, right.Box())
+if err != nil { return err }
+info, _ := panel.Info()
+fmt.Println(info.Width, info.Height)
+```
+
+`HBox` aligns allocation tops; `VBox` aligns left edges. Both are variadic and
+preserve nested groups and ordinary zero-size spacers. Native allocation includes
+its published root spacing: packing does not reapply margins or collapse them.
+`Compose` accepts explicit finite offsets and allocation; complete output may
+overflow. These operations do not consume Content or create a parent remainder.
+
+The facade validates native logical coverage, including visually empty content.
+Repeated placement of the same source obligation fails with
+`content.ErrOverlappingContent`; `*content.CoverageError` reports the qualified
+source and placement path. Disjoint exact prefixes/suffixes and independently
+loaded documents can compose. Ordinary spacers have no source claim and can be
+reused. Core geometry helpers alone do not certify content coverage; downstream
+`paint.WalkBox` validates nested coverage too.
+
+Use [neutral or typography WalkBox](../paint/typography/README.md#finished-box-assemblies)
+for retained painting after service closure. `content.NewImageBox` accepts an
+explicitly sized, already supplied image resource; loading/decoding and borrowed
+resource lifetime belong to the host. This adds no HTML image admission. See the
+[reproducible text/image proof](testdata/proof/README.md). Flow embedding, hooks,
+fragmentation, repeated headers and append remain later work.
 
 ## Fill and carry exact remainders
 
@@ -145,7 +184,7 @@ if !remaining.Empty() {
     }
     if second.Progress() {
         remaining = second.Rest()
-        // Inspect or retain second.Fragment().
+        // Inspect or retain second.Box().
     }
 }
 // article and first.Rest() remain reusable for other trials.
@@ -158,13 +197,13 @@ the selected alternative's exact checkpoint; position equality does not permit
 checkpoint substitution. `FillRequest.MaxSteps` optionally caps core fitting
 work; zero means no core cap. Backend work also follows its context/yield contract.
 
-| Outcome | `Fragment()` | `Rest()` | `Progress()` |
+| Outcome | `Box()` | `Rest()` | `Progress()` |
 | --- | --- | --- | --- |
 | Prefix fits | Frozen prefix | Exact suffix | true |
 | All remaining material fits | Frozen result, possibly zero-height | Valid exhausted content | true |
-| No progress fits | nil | Unchanged input | false |
-| Input already exhausted | nil | Unchanged exhausted input | false |
-| Error or interrupted enumeration | nil | Invalid content | false |
+| No progress fits | Invalid Box | Unchanged input | false |
+| Input already exhausted | Invalid Box | Unchanged exhausted input | false |
+| Error or interrupted enumeration | Invalid Box | Invalid content | false |
 
 Errors return an invalid `Selection`. Successful selections always have valid
 rest; completion is `selection.Rest().Empty()`. Invalid zero `Content` is distinct
@@ -226,12 +265,17 @@ of their remaining material. Content values and selections retain no mutable
 service, session or backend. Remainders privately retain immutable checkpoints;
 selections retain their exact input association as well as output and rest.
 
-`Selection.Fragment()` returns an independent handle. Geometry, used values,
-containers and paragraph output are available through the existing copied
-`content.FitFragment` accessors. Retain the fragment alone when resumption is no
-longer needed. It contains no checkpoints or execution resources and remains
-inspectable after both service and preparation closure, while borrowed rendering
-resources such as fonts remain valid.
+`Selection.Box()` returns the shared immutable finished value. Retain the Box
+alone when resumption is no longer needed: Selection also retains its exact input
+and rest. Box inspection/painting needs no preparation or execution service, while
+declared borrowed font/image resources must remain valid. Native attachments
+contain copied source/paint facts, never source/layout trees or checkpoints.
+
+`content.BoxFragment(box)` returns an independent wrapper for inspecting a native
+attachment; manual parents return nil, so inspect their `Children()` or use
+`layout.WalkBox`. Detached `content.Box` handles have source facts but no execution
+authority. Join them to original inputs with `SourceIdentity()`, not raw handle
+equality. There is no obsolete `Selection.Fragment` alias.
 
 `*extension.Error` supplies `Op`, the source `Root` when available, and the original
 cause through `Unwrap`. Use `errors.Is` for extension validation/lifecycle errors,
@@ -239,8 +283,8 @@ cause through `Unwrap`. Use `errors.Is` for extension validation/lifecycle error
 `errors.As` for preparation and backend diagnostics. Failures publish no
 provisional best, advance no input and leave earlier selections reusable.
 
-The package uses the existing preparation and fitting profiles. Composition,
-frame editing, CSS extension hooks and Starlark bindings remain proposals in the
+The package uses the existing preparation and fitting profiles. Parent-selection
+composition, frame editing, CSS extension hooks and Starlark bindings remain proposals in the
 [design discussion](../doc/EXTENSION_API.md).
 
 ## Extract and fill a block item
@@ -303,8 +347,8 @@ Extract it and use `LayoutService.Fill` exactly as for a block. Partial fills re
 the exact paragraph checkpoint; they do not reconstruct it from a text offset.
 Completion stops at the paragraph's end and leaves the parent unchanged.
 
-`Content.Info().Root` and `Fragment().Root()` identify the original normalized
-paragraph group. `Fragment().SelectedRoot().Paragraph()` exposes its selected
+`Content.Info().Root` and the detached native `BoxFragment` root share the original
+paragraph group's `SourceIdentity`. Its `SelectedRoot().Paragraph()` exposes the selected
 occurrence, retaining the original source `Group` and `Owner`. Paragraph content
 is a leaf: `Items()` returns no children even when material remains. Use `Empty()`
 to test exhaustion. An empty prepared paragraph is still available until filled;

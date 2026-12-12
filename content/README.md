@@ -623,3 +623,22 @@ continuations. Closing execution leaves selected geometry/paint/source data vali
 Constrained dynamic-height enumeration rejects non-normal effective scopes/runs
 or text-overflow permission before exploratory fitting. This implementation does
 not broaden that family's ceiling/exhaustive proof or its public admission.
+
+## Finished Box adaptation
+
+`FitAlternative.Box()` adapts a native result to `layout.Box`, preserving its
+published extent, geometry, paint, source identity and paragraph owner bounds.
+`BoxFragment` inspects a detached native attachment; it contains no source tree or
+resumption state. Detached `content.Box` handles have copied `Info` and the same
+`SourceIdentity()` as the original source, but different handle equality and no
+execution authority. Custom paragraph outputs containing source handles implement
+`BoxOutputRetainer`; already detached outputs need only `layout.FitPayload`.
+
+`ValidateBox` checks qualified coverage throughout nested compositions, including
+zero-size source obligations. `CoverageError` preserves the qualified source and
+placement path. These checks do not advance input or infer repetition authority.
+`NewImageBox(ImageSpec)` constructs the same finished Box from a named, explicitly
+sized, cloneable image resource; `BoxImage` inspects it. The host owns decoding,
+fetching and borrowed-resource lifetime. This does not admit HTML images.
+See [composition usage](../extension/README.md#compose-finished-results) and the
+[retained proof](../extension/testdata/proof/README.md).

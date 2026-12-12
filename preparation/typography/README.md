@@ -445,3 +445,14 @@ including blank lines, using retained HardBreak ranges rather than fabricated
 glyph coverage. Such FragmentEvents have a nonnegative Line and HasCoverage=false.
 Retained proof tests close preparation and seal font/shaper preparation services
 before rendering, preserving the separate paint input.
+
+## Retained finished Boxes
+
+The shared `layout.Box` path uses the existing frozen typography output. Its
+`BoxOutputRetainer` implementation replaces every original source handle with
+detached inspection facts, including atomics, markers, text sources and coverage.
+It retains no source/layout tree, preparation handle, session or checkpoint.
+Paragraph geometry and borrowed font instances remain unchanged. Inspection and
+`paint/typography.WalkBox` work after execution closes while those resources stay
+valid; assembly and painting perform no shaping, fitting or preparation.
+See the [text/image proof](../../extension/testdata/proof/README.md).

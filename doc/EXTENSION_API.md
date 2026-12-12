@@ -3,8 +3,9 @@
 Status: content, remaining-item inspection, exact block/paragraph extraction,
 finite filling, complete layout and intrinsic measurement are implemented in
 `pagelayout/extension`.
-BOX-EXT-00 freezes the shared Content/Box contract and fixture expectations;
-composition and supplied-text support remain unimplemented.
+BOX-EXT-00–03 deliver the shared Content/Box contract, manual composition, native
+adaptation and retained text/image painting. Supplied-text preparation, hooks,
+flow embedding and fragmentation remain unimplemented.
 The [package guide](../extension/README.md) describes the supported API. The broader
 API and language examples below remain exploratory sketches, except for the
 explicitly frozen [BOX-EXT-00 contract](#box-ext-00-contract). They are not
@@ -113,7 +114,7 @@ The public surface can therefore stay in one package even when its implementatio
 uses several native services.
 
 <a id="box-ext-00-contract"></a>
-## BOX-EXT-00: shared Content/Box contract — frozen, not implemented
+## Shared Content/Box contract — BOX-EXT-00–03 implemented
 
 Contract date: 2026-12-11. The cross-module
 [decisions](../../css-box-layout/doc/Exec-Roadmap.md#extension-initial-decisions),
@@ -121,7 +122,7 @@ Contract date: 2026-12-11. The cross-module
 and [execution roadmap](../../css-box-layout/doc/Extension-Exec-Roadmap.md)
 own the common plan. This section takes precedence over older composition sketches
 below; it changes no current source-loading, preparation or pagination profile.
-The [acceptance data](../extension/testdata/README.md) describes future runtime
+The [acceptance data](../extension/testdata/README.md) tracks current and future runtime
 obligations and independently calculated expectations.
 
 ### Values and package boundary
@@ -152,10 +153,8 @@ Concrete typography remains in `preparation/typography`; dependency direction
 continues from the facade/adapters toward core and injected services.
 
 BOX-EXT-03 preserves the existing `LayoutService.Layout`/`Fill` request and
-Selection contracts, replacing `Selection.Fragment()` with `Selection.Box() Box`.
-`Selection.Valid`, `Rest` and `Progress` remain unchanged. The current Fragment
-accessor is still implemented until that package lands; no compatibility alias
-is planned. Native `content.FitFragment` remains behind the adapter where needed
+Selection contracts with `Selection.Box() Box`. `Selection.Valid`, `Rest` and
+`Progress` remain unchanged. No obsolete Fragment accessor remains. Native `content.FitFragment` remains behind the adapter where needed
 by existing engines. Keeping only the Box releases its exact remainder association;
 a frozen coverage witness is not a resumable checkpoint.
 
@@ -211,7 +210,7 @@ Absent baseline Y is ignored and canonicalized to zero. A present baseline is
 finite and within `[0,Height]`. Zero width/height is valid; source-less spacers may
 be reused. Source/generated zero-height content can still carry one logical unit.
 
-The matrix uses target `Selection.Box`; today absent output is `Fragment()==nil`.
+The matrix uses the implemented `Selection.Box`; absent output is an invalid Box.
 No-fit is not an invalid Selection. No empty Content factory is added: a prepared
 empty paragraph may still require structural consumption. `MostProgress` and
 exact tie/checkpoint behavior remain as implemented.
@@ -248,10 +247,10 @@ Preparation does not promise every later operation is shaping-free: the existing
 manual-hyphenation path can lazily shape alternatives. Repacking or painting an
 already finished Box must not shape, regenerate or relayout it.
 
-### Target usage examples
+### Shared Box usage examples
 
-These are schematic BOX-EXT-03–04 examples, not executable examples of today's
-package. Every fallible call is checked before its output is used:
+These schematic examples combine implemented BOX-EXT-03 operations with planned
+BOX-EXT-04 supplied-text preparation. Runnable current Go usage is in the package guide. Every fallible call is checked before its output is used:
 
 ```text
 items = checked(article.items())
@@ -277,8 +276,48 @@ bound placeholder share processed UTF-8/resolved style → itemization/configure
 fonts → paragraph preparation → Content. The host binds known context before
 measurement. Unknown totals/forward references and inline substitution are outside
 the first profile. Preparation uses no HTML eval or implicit font discovery.
-Real text/image/paint integration requires later owning-module proof; a retained
-geometry fixture does not broaden today's source-loading profile.
+The retained text/image proof covers BOX-EXT-03 without broadening the HTML
+source-loading profile. Supplied-text preparation still requires BOX-EXT-04 proof.
+
+## Native retention and painting
+
+The checked core boundary is `layout.NewRetainedBox(CompositionSpec, BoxAttachment)`.
+Attachments retain original allocation rectangles, wide coordinate-parent origins,
+paragraph owner widths/permissions, text bounds and cloneable payloads. Inspection
+returns copied facts. `layout.WalkBox` provides declaration-order occurrences with
+root-qualified paths. It performs no fitting or paint work.
+
+`content.FitAlternative.Box` is the engine-owned native adapter. Its source handles
+are detached inspection facts: `SourceIdentity()` preserves their qualification,
+but they cannot create Content or resume fitting. `content.BoxOutputRetainer`
+lets a paragraph adapter detach its own source associations without retaining the
+mapper callback. Typography retains frozen paragraphs and declared borrowed fonts;
+it does not retain source trees, preparation handles, sessions or checkpoints.
+
+`content.ValidateBox` checks qualified coverage through all nested attachments.
+Paragraph ranges and completion, structural opening/closing, marker and image
+obligations survive zero occupied height. Overlap yields a structured
+`CoverageError`. Repeated presentation needs future repetition authority; source
+identity alone is not that authority. Manually assembled geometry makes no claim
+about parent consumption or a parent's exact remainder.
+
+`content.NewImageBox(ImageSpec)` accepts an explicit name, finite dimensions and
+cloneable immutable resource. It allocates a generated source identity without
+HTML decoding/fetching or implicit intrinsic sizing. `BoxImage` exposes copied
+inspection; native HTML image loading remains outside the current profile.
+
+Neutral and typography `paint.WalkBox` reuse retained paragraph/atomic traversal.
+They preflight coverage, attachment kinds and required callbacks, then visit manual
+children in declaration order. Box/marker/image rectangles use CSS pixels; typed
+glyph origins use big points. Font/image resources must remain usable. The
+[closed-service proof](../extension/testdata/proof/README.md) combines two extracted
+scopes, an inline atomic, ordinary spacers and a supplied image, with sealed service
+counters and a checked SVG. Neither core nor production pagelayout packages import
+the facade; its module placement stays provisional.
+
+The exploratory sections below also discuss **parent-selection composition** and
+page arrangements. Those operations derive a parent remainder and remain proposals;
+they are distinct from implemented assembly of finished Boxes.
 
 ## Starting point
 
@@ -1287,7 +1326,7 @@ uses the supplied width as its line measure without its owner's box decoration.
 The implementation retains the existing boundaries:
 
 - `extension` owns the operation, service qualification and exact input/output/rest
-  association. Both operations return `Selection` and neutral `FitFragment` output.
+  association. Both operations return `Selection` and the shared finished `layout.Box` output.
 - `content.FitRequest.Complete` requests completion from the exact scoped program
   and checkpoint. The bridge validates preparation and freezes neutral output.
 - The CSS core resolves source sizing, traverses the available scope and assembles
@@ -1324,9 +1363,9 @@ scopes share one operation; the request contains only `Width`.
 
 Expose all fit alternatives when a concrete client needs its own prefix choice.
 The anchored row that stays on one page needs complete children and does not yet
-motivate that surface. Composition remains later, starting with complete child
-selections once allocation and metrics are settled; native `ComposeFragments`
-provides vertical placement, not checked parent consumption or a checkpoint join.
+motivate that surface. Finished children now compose through shared Boxes;
+parent-selection composition remains later. Native `ComposeFragments` provides
+vertical placement, not checked parent consumption or a checkpoint join.
 
 For that bounded row, today's `Fill` is already useful: try each child at the
 available height, require an exhausted rest and inspect its output. Complete
@@ -1440,7 +1479,8 @@ blanket disregard for authorship; see the [flex shorthand](https://www.w3.org/TR
 and [flex-basis rules](https://www.w3.org/TR/css-flexbox-1/#flex-basis-property).
 The current API deliberately does not add that alternate sizing mechanism.
 A restricted row example remains useful without making a full Flexbox claim.
-Composition remains later work; complete layout is implemented.
+Complete layout and finished Box composition are implemented; parent-selection
+composition remains later work.
 
 ## Intrinsic measurement of available content
 
@@ -1781,14 +1821,14 @@ func (s *LayoutService) Fill(
 ) (Selection, error)
 
 func (s Selection) Valid() bool
-func (s Selection) Fragment() *content.FitFragment
+func (s Selection) Box() layout.Box
 func (s Selection) Rest() Content
 func (s Selection) Progress() bool
 ```
 
-This narrow API uses the existing `FitFragment` for output. It does not
-require the proposed common complete-layout `Fragment` representation to be
-settled first. `MostProgress` is the explicit local policy for this
+The API returns the shared finished Box for both complete and prefix output.
+Native `FitFragment` inspection remains behind `content.BoxFragment`.
+`MostProgress` is the explicit local policy for this
 increment; page selection retains its existing richer ranking. Choosing a policy
 does not make incomplete enumeration an acceptable result.
 
@@ -1797,16 +1837,16 @@ rest, so later page attachment can validate a result against the offered target.
 `Rest` returns `Content`, never a different remainder type. Success does not
 imply progress, so a client must inspect the result:
 
-| Outcome | `Fragment()` | `Rest()` | `Progress()` |
+| Outcome | `Box()` | `Rest()` | `Progress()` |
 | --- | --- | --- | --- |
 | A proper prefix fits | Frozen prefix | Valid exact suffix | true |
 | All remaining material fits | Frozen complete selection, possibly zero-height | Valid exhausted content | true |
-| No progress fits for nonexhausted input | nil | The unchanged input value | false |
-| Input is already exhausted | nil | The unchanged exhausted input | false |
+| No progress fits for nonexhausted input | Invalid Box | The unchanged input value | false |
+| Input is already exhausted | Invalid Box | The unchanged exhausted input | false |
 | Error or interrupted work | Invalid selection | No published remainder | No published progress |
 
 An invalid selection has `Valid() == false`; its convenience accessors return
-nil/invalid/false. Every successful selection has valid `Rest`. Completion is
+invalid/invalid/false. Every successful selection has valid `Rest`. Completion is
 queried as `selection.Rest().Empty()`, avoiding an independently mutable
 completion flag. A zero-height result with logical progress remains distinct
 from both no fit and exhausted input. Such progress alone does not establish a
@@ -1851,7 +1891,7 @@ if !remaining.Empty() {
 }
 
 // article still describes the original whole material.
-// first.Fragment() is independent of remaining's execution requirements.
+// first.Box() is independent of remaining's execution requirements.
 ```
 
 Trying another receiver using `article` is a new alternative, not a rewind.
@@ -2458,7 +2498,7 @@ if err != nil {
     return err
 }
 
-fragment := combined.Fragment()
+box := combined.Box()
 remaining := combined.Rest() // exact B rest, then C
 ```
 

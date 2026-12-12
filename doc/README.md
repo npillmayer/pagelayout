@@ -8,7 +8,7 @@
 | [template](../template/README.md) | Loading, selection, compiled geometry, CSS overrides and diagnostics. |
 | [constraint DSL](../template/dsl/README.md) | Parsing equation text, inspecting flat terms and spans, handling diagnostics and setting work limits. |
 | [content](../content/README.md) | Source styles, routing, registers, inspection and neutral preparation/fitting. |
-| [extension](../extension/README.md) | First-class prepared content, finite filling, exact remainders, item inspection, bounded block/paragraph extraction and frozen selections. |
+| [extension](../extension/README.md) | Prepared Content, exact remainders, child extraction, shared finished Boxes and checked composition. |
 | [typography preparation](../preparation/typography/README.md) | Explicit services, preparation reuse, measurement, layout and exact fitting. |
 | [paint traversal](../paint/README.md) | Neutral page/frame/box ordering, continued decorations and call-scoped atomic interiors. |
 | [typography paint bridge](../paint/typography/README.md) | Frozen paragraph results, glyph-range submission and existing atomic-anchor joins. |
@@ -32,8 +32,9 @@
 - [Extension API discussion](EXTENSION_API.md): implemented content/filling,
   child inspection and block/paragraph extraction; the
   [BOX-EXT-00 contract](EXTENSION_API.md#box-ext-00-contract) freezes shared
-  Content/Box ownership and acceptance expectations for future composition.
-  Composition, generated-text preparation and bindings remain unimplemented.
+  Content/Box ownership and acceptance expectations. Native Box adaptation,
+  manual composition and retained painting are implemented; supplied-text
+  preparation, parent-selection composition and bindings remain unimplemented.
 
 ## Examples and expected output
 

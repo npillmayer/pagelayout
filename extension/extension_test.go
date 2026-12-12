@@ -177,7 +177,7 @@ func fill(t testing.TB, s *extension.LayoutService, c extension.Content, w, h fl
 
 func fragmentText(s extension.Selection) string {
 	var text strings.Builder
-	for _, p := range s.Fragment().Paragraphs() {
+	for _, p := range selectedFragment(s).Paragraphs() {
 		text.Write(p.Output.(*cellPayload).text)
 	}
 	return text.String()
@@ -190,7 +190,7 @@ func TestExactRemaindersAcrossWidthsAndReuse(t *testing.T) {
 	if !first.Progress() || first.Rest().Empty() || fragmentText(first) != "ABC" {
 		t.Fatal("first prefix", fragmentText(first))
 	}
-	proof := first.Fragment().Paragraphs()[0].Output.(*cellPayload)
+	proof := selectedFragment(first).Paragraphs()[0].Output.(*cellPayload)
 	if proof.variant != 1 {
 		t.Fatal("equal endpoints did not retain stable enumeration order")
 	}
@@ -232,7 +232,7 @@ func TestExactRemaindersAcrossWidthsAndReuse(t *testing.T) {
 	}
 	before := f.backend.calls
 	done := fill(t, f.service, last.Rest(), 0, 0)
-	if done.Progress() || done.Fragment() != nil || done.Rest() != last.Rest() || f.backend.calls != before {
+	if done.Progress() || selectedFragment(done) != nil || done.Rest() != last.Rest() || f.backend.calls != before {
 		t.Fatal("exhausted input performed work")
 	}
 }
@@ -245,13 +245,13 @@ func TestStructuralSuffixAndFrozenInspection(t *testing.T) {
 	if fragmentText(first) != "AB" || fragmentText(second) != "CDE" || fragmentText(last) != "F" || !last.Rest().Empty() {
 		t.Fatal("structural suffix duplicated or skipped a child")
 	}
-	fragment := first.Fragment()
+	fragment := selectedFragment(first)
 	paragraphs := fragment.Paragraphs()
 	paragraphs[0].Output.(*cellPayload).text[0] = '?'
 	clear(fragment.Geometry())
 	clear(fragment.UsedValues())
 	*fragment = content.FitFragment{}
-	if fragmentText(first) != "AB" || len(first.Fragment().Geometry()) == 0 {
+	if fragmentText(first) != "AB" || len(sourceGeometry(selectedFragment(first))) == 0 {
 		t.Fatal("inspection mutated selection")
 	}
 	if err := f.session.Close(); err != nil {
@@ -272,7 +272,7 @@ func TestNoFitAndZeroHeightProgress(t *testing.T) {
 	f := newFixture(t, "ABC")
 	for _, input := range []extension.Content{f.whole, fill(t, f.service, f.whole, 10, 10).Rest()} {
 		noFit := fill(t, f.service, input, 10, 0)
-		if noFit.Progress() || noFit.Fragment() != nil || noFit.Rest() != input || noFit.Rest().Empty() {
+		if noFit.Progress() || selectedFragment(noFit) != nil || noFit.Rest() != input || noFit.Rest().Empty() {
 			t.Fatal("no fit advanced content")
 		}
 		if !fill(t, f.service, noFit.Rest(), 30, 10).Rest().Empty() {
@@ -284,7 +284,7 @@ func TestNoFitAndZeroHeightProgress(t *testing.T) {
 		t.Fatal("construction inferred exhaustion from empty text")
 	}
 	choice := fill(t, empty.service, empty.whole, 0, 0)
-	if !choice.Progress() || !choice.Rest().Empty() || choice.Fragment() == nil || choice.Fragment().Extent().H != 0 {
+	if !choice.Progress() || !choice.Rest().Empty() || selectedFragment(choice) == nil || selectedFragment(choice).Extent().H != 0 {
 		t.Fatal("zero-height completion is logical progress")
 	}
 }
@@ -297,7 +297,7 @@ func TestInvalidContentAndHostConfiguration(t *testing.T) {
 		t.Fatal("invalid content is not exhausted content")
 	}
 	var selection extension.Selection
-	if selection.Valid() || selection.Rest().Valid() || selection.Fragment() != nil || selection.Progress() {
+	if selection.Valid() || selection.Rest().Valid() || selectedFragment(selection) != nil || selection.Progress() {
 		t.Fatal("invalid selection accessors")
 	}
 	for _, tc := range []struct {
@@ -388,7 +388,7 @@ func assertFillError(t *testing.T, s *extension.LayoutService, ctx context.Conte
 	got, err := s.Fill(ctx, input, req)
 	var detail *extension.Error
 	info, _ := input.Info()
-	if got.Valid() || got.Rest().Valid() || got.Fragment() != nil || got.Progress() || !errors.Is(err, want) || !errors.As(err, &detail) || detail.Root != info.Root {
+	if got.Valid() || got.Rest().Valid() || selectedFragment(got) != nil || got.Progress() || !errors.Is(err, want) || !errors.As(err, &detail) || detail.Root != info.Root {
 		t.Fatalf("expected invalid selection and %v, got %+v, %v", want, got, err)
 	}
 }

@@ -51,8 +51,8 @@ func TestRealFontExtensionChildren(t *testing.T) {
 				if err != nil || !first.Progress() || first.Rest().Empty() {
 					t.Fatal("real-font prefix", first.Progress(), first.Rest().Empty(), err)
 				}
-				before := first.Fragment().Geometry()
-				prefix, err := InspectFragment(first.Fragment())
+				before := extensionGeometry(extensionFragment(first))
+				prefix, err := InspectFragment(extensionFragment(first))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -106,19 +106,19 @@ func TestRealFontExtensionChildren(t *testing.T) {
 				if err != nil || !last.Progress() || !last.Rest().Empty() {
 					t.Fatal("child completion", last, err)
 				}
-				frozen, err := InspectFragment(last.Fragment())
+				frozen, err := InspectFragment(extensionFragment(last))
 				if err != nil {
 					t.Fatal(err)
 				}
 				suffixGroup, _ := frozen.Group(frozen.Groups()[0])
 				if tc.paragraph {
-					if last.Fragment().Root() != suffixGroup.Input.Group || len(last.Fragment().Containers()) != 0 {
+					if extensionFragment(last).Root() != suffixGroup.Input.Group || len(extensionFragment(last).Containers()) != 0 {
 						t.Fatal("paragraph root/container output")
 					}
-					if _, ok := last.Fragment().Geometry()[suffixGroup.Input.Owner]; ok {
+					if _, ok := extensionGeometry(extensionFragment(last))[suffixGroup.Input.Owner.SourceIdentity()]; ok {
 						t.Fatal("paragraph published source owner geometry")
 					}
-					if selected := last.Fragment().SelectedRoot(); !selected.Valid() || selected.Box() != suffixGroup.Input.Group {
+					if selected := extensionFragment(last).SelectedRoot(); !selected.Valid() || selected.Box() != suffixGroup.Input.Group {
 						t.Fatal("paragraph selected root")
 					}
 				}
@@ -127,14 +127,14 @@ func TestRealFontExtensionChildren(t *testing.T) {
 				}
 				if tc.policy == "none" {
 					firstAtomic, secondAtomic := firstGroup.Input.Atomics[0], firstGroup.Input.Atomics[1]
-					if before[firstAtomic].Content.W != 50 || last.Fragment().Geometry()[secondAtomic].Content.W != 40 {
+					if before[firstAtomic.SourceIdentity()].Content.W != 50 || extensionGeometry(extensionFragment(last))[secondAtomic.SourceIdentity()].Content.W != 40 {
 						t.Fatal("atomic geometry did not preserve old/new receiving widths")
 					}
-					if _, ok := last.Fragment().Geometry()[firstAtomic]; ok {
+					if _, ok := extensionGeometry(extensionFragment(last))[firstAtomic.SourceIdentity()]; ok {
 						t.Fatal("consumed atomic was republished")
 					}
 				}
-				if _, ok := last.Fragment().Geometry()[doc.Residual().Root]; ok {
+				if _, ok := extensionGeometry(extensionFragment(last))[doc.Residual().Root.SourceIdentity()]; ok {
 					t.Fatal("child has parent geometry")
 				}
 				// Independently resume the original parent fitter. Its first groups
@@ -154,11 +154,11 @@ func TestRealFontExtensionChildren(t *testing.T) {
 				for i, id := range frozen.Groups() {
 					got, _ := frozen.Group(id)
 					want, _ := nativeLast.Group(nativeLast.Groups()[i])
-					if got.Input.Group != want.Input.Group || !reflect.DeepEqual(got.Coverage, want.Coverage) || !reflect.DeepEqual(got.Info, want.Info) || !reflect.DeepEqual(proofs[i], referenceProofs[i]) {
+					if got.Input.Group.SourceIdentity() != want.Input.Group.SourceIdentity() || !sameExtensionCoverage(got.Coverage, want.Coverage) || !reflect.DeepEqual(got.Info, want.Info) || !reflect.DeepEqual(proofs[i], referenceProofs[i]) {
 						t.Fatal("scoped carry differs from native parent resumption", i)
 					}
 				}
-				if !reflect.DeepEqual(before, first.Fragment().Geometry()) {
+				if !reflect.DeepEqual(before, extensionGeometry(extensionFragment(first))) {
 					t.Fatal("old parent fragment changed")
 				}
 				if err := service.Close(); err != nil {
@@ -221,7 +221,7 @@ func TestRealFontExtensionWholeLayoutOverflowAndEmpty(t *testing.T) {
 			if err != nil || !got.Progress() || !got.Rest().Empty() {
 				t.Fatal("whole layout", got, err)
 			}
-			frozen, err := InspectFragment(got.Fragment())
+			frozen, err := InspectFragment(extensionFragment(got))
 			if err != nil || len(frozen.Groups()) != 1 {
 				t.Fatal("frozen paragraph", err)
 			}
@@ -230,14 +230,14 @@ func TestRealFontExtensionWholeLayoutOverflowAndEmpty(t *testing.T) {
 				t.Fatal("not a whole paragraph", group.Info)
 			}
 			if tc.text != "" {
-				if !group.Info.Overfull || got.Fragment().Extent().W <= 1 {
-					t.Fatal("overflow missing", group.Info, got.Fragment().Extent())
+				if !group.Info.Overfull || extensionFragment(got).Extent().W <= 1 {
+					t.Fatal("overflow missing", group.Info, extensionFragment(got).Extent())
 				}
 				finite, err := service.Fill(t.Context(), input, extension.FillRequest{Width: 1, Height: 1000, Policy: extension.MostProgress})
 				if err != nil || finite.Progress() {
 					t.Fatal("overflow accepted by Fill", err)
 				}
-			} else if got.Fragment().Extent().H != 0 {
+			} else if extensionFragment(got).Extent().H != 0 {
 				t.Fatal("empty paragraph has height")
 			}
 			proofs := realFragmentProofs(t, frozen)

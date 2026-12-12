@@ -10,14 +10,16 @@
 // backend to NewLayoutService. The service borrows these resources and owns its
 // fitter cache. Serialize all use of the service and of shared preparation or
 // backend services, including Close. Copies of a service share its lifecycle.
-// Content, Item and Selection retain no service, session, or backend. Frozen fragments
+// Content, Item and Selection retain no service, session, or backend. Finished Boxes
 // remain usable after execution closes while borrowed rendering resources remain
 // valid. Remainders require their originating live service to resume.
 //
 // Dimensions are CSS pixels. Width supplies containing space; source sizing and
 // margins remain authoritative. Layout completes the available scope and retains
 // finite overflow; Fill accepts only physically fitting prefixes.
-// This package delegates source styling, preparation,
-// geometry and fitting to their owning packages; it supplies no layout language,
-// composition operation, or page-selection policy.
+// Selection.Box returns the canonical layout.Box. Compose, HBox and VBox pack
+// finished values and check native logical coverage; spacers are ordinary boxes.
+// The facade's module location is provisional. Engines do not import this package.
+// Source styling, preparation, geometry and fitting remain in their owning
+// packages; no layout language, hooks or page-selection policy are supplied.
 package extension

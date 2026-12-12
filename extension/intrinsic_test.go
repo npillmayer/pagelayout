@@ -104,7 +104,7 @@ func TestIntrinsicExactScopesAndSourceSizing(t *testing.T) {
 			if fragmentText(prefix) != "AAAA " {
 				t.Fatal("fixture prefix", fragmentText(prefix))
 			}
-			proof := prefix.Fragment().Paragraphs()[0].Output.(*cellPayload)
+			proof := selectedFragment(prefix).Paragraphs()[0].Output.(*cellPayload)
 			rest := prefix.Rest()
 			var scopes []extension.Content
 			if fixed {
@@ -223,7 +223,7 @@ func TestIntrinsicValidationEmptyAndLifetime(t *testing.T) {
 	defer other.Close()
 	check(other, t.Context(), rest, request, extension.ErrInvalidContent)
 	check(other, t.Context(), done, request, extension.ErrInvalidContent)
-	before := first.Fragment().Geometry()
+	before := sourceGeometry(selectedFragment(first))
 	b.hook = func(ctx context.Context, r content.InlineMeasureRequest) error {
 		check(f.service, ctx, rest, request, extension.ErrServiceBusy)
 		if err := f.service.Close(); !errors.Is(err, extension.ErrServiceBusy) {
@@ -237,7 +237,7 @@ func TestIntrinsicValidationEmptyAndLifetime(t *testing.T) {
 	b.hook = func(context.Context, content.InlineMeasureRequest) error { cancel(); return nil }
 	check(f.service, ctx, rest, request, context.Canceled)
 	b.hook = nil
-	if got := measure(t, f.service, rest, 100); got != saved || !reflect.DeepEqual(before, first.Fragment().Geometry()) {
+	if got := measure(t, f.service, rest, 100); got != saved || !reflect.DeepEqual(before, sourceGeometry(selectedFragment(first))) {
 		t.Fatal("measurement changed input/output")
 	}
 	f.session.Close()

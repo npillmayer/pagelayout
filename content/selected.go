@@ -6,7 +6,8 @@ import "github.com/npillmayer/css-box-layout/layout"
 // from [FitFragment.SelectedRoot], [FitFragment.Selected] or Children. The zero
 // value is invalid.
 //
-// A handle retains the immutable selection and source snapshot, independently
+// A handle retains the immutable selection and source facts (a source snapshot
+// for native engine fragments, detached records for BoxFragment), independently
 // of the caller's fragment wrapper and any preparation session. It does not
 // retain a receiving frame; keep that descriptor separately for page coordinates.
 // Borrowed rendering resources must remain valid as for [FitFragment]. Copying
@@ -41,6 +42,10 @@ func (f *FitFragment) Selected(box Box) (SelectedBox, bool) {
 }
 
 func (f *FitFragment) selects(box Box) bool {
+	if f != nil && f.selected != nil {
+		_, ok := f.selected[box]
+		return ok
+	}
 	if f == nil || box.owner != f.root.owner || box.tree != f.root.tree {
 		return false
 	}
@@ -81,6 +86,12 @@ func (b SelectedBox) Children() []SelectedBox {
 		return nil
 	}
 	var children []SelectedBox
+	if b.fragment.selected != nil {
+		for _, child := range b.fragment.selected[b.box].children {
+			children = append(children, SelectedBox{fragment: b.fragment, box: child})
+		}
+		return children
+	}
 	appendSelected := func(box Box) {
 		if b.fragment.selects(box) {
 			children = append(children, SelectedBox{fragment: b.fragment, box: box})
@@ -116,6 +127,10 @@ func (b SelectedBox) Children() []SelectedBox {
 // [FitFragment.Containers]. Geometry uses parent-content CSS pixels: RelativeTo
 // names the coordinate parent, which can differ from the inspection parent.
 func (b SelectedBox) Container() (FitContainer, bool) {
+	if b.Valid() && b.fragment.selected != nil {
+		v := b.fragment.selected[b.box]
+		return v.container, v.isContainer
+	}
 	if !b.Valid() || !layout.IsBlockContainer(b.box.node().Box) {
 		return FitContainer{}, false
 	}

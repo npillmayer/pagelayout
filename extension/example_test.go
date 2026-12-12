@@ -194,7 +194,8 @@ func ExampleLayoutService_Layout() {
 	}
 	fmt.Println("prefix:", fragmentText(first))
 	fmt.Println("suffix:", fragmentText(last))
-	fmt.Println("suffix height:", last.Fragment().Extent().H)
+	boxInfo, _ := last.Box().Info()
+	fmt.Println("suffix height:", boxInfo.Height)
 	fmt.Println("exhausted:", last.Rest().Empty())
 	fmt.Println("input still available:", !first.Rest().Empty())
 	// Output:

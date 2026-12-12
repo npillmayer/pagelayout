@@ -168,3 +168,22 @@ The example chooses explicit OpenType services and the sibling Gentium Plus font
 Go runs it from the package directory, so adapt the fixture path when copying it
 into an application. No installed-font search or download is performed. Run
 `go test ./paint/...` for both packages' full checks.
+
+## Finished Box assemblies
+
+`WalkBox(ctx, box, x, y, orderer, decorations, glyphs)` takes the same finished
+`layout.Box` returned by `extension.Selection.Box()` and composition functions.
+It uses the neutral WalkBox traversal and the same paragraph/atomic playback as
+WalkPage. `x/y` and decoration rectangles are CSS pixels; glyph callback origins
+are already converted to big points. Only the supplied glyph range is painted.
+
+Page/Frame callbacks are unused. Box and glyph callbacks plus the orderer are
+required; Marker/Image callbacks are required when present. Source coverage and
+callback admission happen before drawing. Preparation and layout services may be
+closed, but borrowed font/image resources must remain valid. No shaping, fitting
+or child layout occurs. Inspect `paint.Error.Occurrence` for the containing manual
+placement on failure; native paragraph/source context remains available too.
+
+The [SVG proof](../../extension/testdata/proof/README.md) extracts two native child
+scopes, includes an inline atomic, packs them with spacers and a supplied image,
+and paints after service/session closure with sealed counters.
