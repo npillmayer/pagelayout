@@ -74,12 +74,14 @@ func (r *hookRun) rollback() error {
 	var err error
 	for i := len(r.created) - 1; i >= 0; i-- {
 		pair := r.created[i]
+		// Different preparations can cover the very same source paragraph.
+		id := pair.prepared.ID()
 		for key := range st.fitters {
-			if pair.prepared.Covers(key.root) {
+			if key.preparation == id {
 				delete(st.fitters, key)
 			}
 		}
-		delete(st.texts, pair.prepared.ID())
+		delete(st.texts, id)
 		st.textOrder = slices.DeleteFunc(st.textOrder, func(p *textPreparation) bool { return p == pair })
 		err = errors.Join(err, pair.session.Close())
 	}
@@ -287,6 +289,12 @@ type preparationScope struct{ i *invocation }
 
 func (s *preparationScope) Check() error { return s.i.check() }
 func (s *preparationScope) PrepareText(q TextRequest) (Content, error) {
+	return s.prepare(paragraphRequest{text: q})
+}
+func (s *preparationScope) PrepareGroup(input content.GroupInput) (Content, error) {
+	return s.prepare(paragraphRequest{group: &input})
+}
+func (s *preparationScope) prepare(q paragraphRequest) (Content, error) {
 	i := s.i
 	done, err := i.begin()
 	if err != nil {
@@ -297,7 +305,7 @@ func (s *preparationScope) PrepareText(q TextRequest) (Content, error) {
 	if r.state.text == nil {
 		return Content{}, r.fail(layout.ErrUnsupportedCapability)
 	}
-	c, err := r.state.text.prepareTextBound(r.ctx, q, r.state.id)
+	c, err := r.state.text.prepareParagraph(r.ctx, q, r.state.id)
 	if err != nil {
 		return Content{}, r.fail(err)
 	}

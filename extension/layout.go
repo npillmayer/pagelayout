@@ -33,8 +33,9 @@ type layoutServiceState struct {
 }
 
 type fitterKey struct {
-	root  content.Box
-	scope *contentScope
+	preparation content.PreparationID
+	root        content.Box
+	scope       *contentScope
 }
 
 // NewLayoutService checks and borrows an open, matching preparation/session pair

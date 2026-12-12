@@ -87,7 +87,7 @@ func (st *layoutServiceState) fitter(input Content) (*content.Fitter, error) {
 	if prepared == nil {
 		return nil, ErrInvalidContent
 	}
-	key := fitterKey{input.data.root, input.data.scope}
+	key := fitterKey{preparation: prepared.ID(), root: input.data.root, scope: input.data.scope}
 	fitter := st.fitters[key]
 	if fitter == nil {
 		var err error

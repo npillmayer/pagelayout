@@ -8,8 +8,10 @@
 //
 // The host supplies a matching preparation/session pair and an explicit fitting
 // backend to NewLayoutService. The service borrows these resources and owns its
-// fitter cache. NewTextService instead borrows preparation/fitting backends and
-// owns sessions created by PrepareText from strings and resolved styles.
+// fitter cache. NewTextService borrows preparation and fitting backends and
+// owns sessions for [LayoutService.PrepareText] and [LayoutService.PrepareGroup].
+// The former takes a string and one resolved style. The latter preserves a
+// supplied paragraph's original source identity, styles and paint spans.
 // Serialize all use of the service and of shared preparation or
 // backend services, including Close. Copies of a service share its lifecycle.
 // Content, Item and Selection retain no service, session, or backend. Finished Boxes

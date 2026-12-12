@@ -237,8 +237,17 @@ Shared core whitespace processing precedes existing typography itemization and
 preparation. The initial profile admits normal/pre whitespace, normal line height,
 LTR/RTL, normal/isolate bidi and none/manual hyphenation through configured fonts
 and services. Pre tabs expand to four spaces, without HTML parser preprocessing.
-The API does not accept Cord/mixed-style text, interpret markup, bind placeholders
-or provide page context. Those policy decisions remain above preparation.
+`PrepareText` accepts a string with one resolved style. The service does not
+interpret markup, bind placeholders or provide page context.
+
+For an existing paragraph, [`textService.PrepareGroup(ctx, input)`](../extension/README.md#prepare-an-existing-paragraph)
+passes a complete `content.GroupInput` through `content.PrepareGroup` and extracts
+the exact paragraph. It preserves mixed styles, paint and original source or
+generated identity. The normal-flow owner supplies paragraph defaults while
+the receiver supplies the line measure. Both preparation methods return leaf
+Content and share session ownership and cancellation. Repeated preparations
+of one group have distinct sessions and fitter caches. The original source
+identity still governs overlap checks during composition.
 
 Coverage witnesses retain selected logical ranges and exact scope associations,
 including empty/structural events. They contain no live service and cannot resume
@@ -324,8 +333,9 @@ and the broader placeholder/interpolation concept remain future work.
 
 BOX-EXT-05 implements `Producer`/`Container` declarations and per-run `Execution`
 bindings. Descriptors retain immutable identity and copied inputs, without live
-callbacks. Producers reuse admitted Content or prepare concrete strings through
-BOX-EXT-04; copied string parameters have no interpolation semantics. Complete
+callbacks. Producers reuse admitted Content or use the configured text service
+through `PreparationServices.PrepareText` and `PreparationServices.PrepareGroup`.
+Copied string parameters have no interpolation semantics. Complete
 formatters lay out prepared children and return ordinary Boxes. Optional intrinsic
 providers have measurement-only services and checked finite min/max results.
 

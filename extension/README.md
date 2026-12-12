@@ -49,7 +49,9 @@ closure. Serialize all use, including closure, with other uses of shared service
 
 ## Prepare supplied text
 
-Use the same layout operations with a concrete string and one resolved style:
+Use `NewTextService` for two kinds of input. `PrepareText` takes a concrete
+string and one resolved style. [PrepareGroup](#prepare-an-existing-paragraph)
+takes a complete paragraph with its resolved style and paint spans.
 
 ```go
 textService, err := extension.NewTextService(preparationBackend, fittingBackend)
@@ -82,18 +84,18 @@ is a Go string, not a Cord or `styled.Text`; the existing preparation pipeline
 creates its internal representation. `"Page {pageNumber}"` would remain literal.
 Application code resolves placeholders before calling this API.
 
-The initial profile is one resolved style with explicit font family/size/weight,
-foreground, language and direction; normal/isolate bidi; normal/pre whitespace;
-normal line height; and none/manual hyphenation. Manual hyphenation requires the
+`PrepareText` takes one resolved style with explicit font family, size, weight,
+foreground, language and direction. It supports normal/isolate bidi, normal/pre
+whitespace, normal line height and none/manual hyphenation. Manual hyphenation requires the
 existing explicit-marker backend. Start from `textstyle.Initial()` and update
 resolved values together (including `Color`/`Foreground`). Invalid text/style and
 unavailable configured resources fail without publishing Content.
 
 The neutral content adapter validates UTF-8 and processes whitespace with the
 same core path as source content; pre tabs expand to four spaces. It does not
-perform HTML parser preprocessing such as dropping an initial pre LF. There is
-no mixed-style, markup or page-context input. Generated origin includes a name
-and optional template `BoxSourceRef`; ranges refer to supplied bytes, never HTML.
+perform HTML parser preprocessing such as dropping an initial pre LF.
+Generated origin includes a name and optional template `BoxSourceRef`. Ranges
+refer to supplied bytes.
 Equal names/strings do not identify the same preparation or permit repetition.
 
 `PrepareText` returns reusable paragraph Content, including for an empty string.
@@ -107,6 +109,51 @@ checked before and after the synchronous preparation call; failed/canceled calls
 release newly acquired preparation and preserve earlier input/output.
 
 See the [retained supplied-text proof](testdata/proof/README.md#supplied-text-proof).
+
+## Prepare an existing paragraph
+
+Use the same text service when you have a complete `content.GroupInput`.
+For example, select a paragraph by its group handle from a prepared snapshot.
+The session that supplied the input may already be closed.
+
+```go
+input, ok := prepared.Input(group)
+if !ok {
+    return content.ErrInvalidPreparation
+}
+paragraph, err := textService.PrepareGroup(ctx, input)
+if err != nil {
+    return err
+}
+prefix, err := textService.Fill(ctx, paragraph, extension.FillRequest{
+    Width: 160, Height: 60, Policy: extension.MostProgress,
+})
+if err != nil {
+    return err
+}
+if !prefix.Rest().Empty() {
+    // Measure the exact remainder for a wider receiver.
+    widths, err := textService.Intrinsic(ctx, prefix.Rest(), extension.IntrinsicRequest{Width: 240})
+    if err != nil {
+        return err
+    }
+    fmt.Println(widths.MinContent, widths.MaxContent)
+}
+```
+
+[`content.PrepareGroup`](../content/README.md#prepare-one-supplied-paragraph)
+checks the unedited input and prepares just that group. The result is a
+paragraph leaf with its original source or generated origin, mixed styles
+and paint. It uses the receiving width and omits the owner's decoration.
+The owner must support normal-flow paragraph extraction. Table cells,
+inline objects and their interiors, markers and owning events are outside
+this path.
+
+Each call creates a fresh preparation owned by `textService`. Use that
+service for `Intrinsic`, `Layout` and `Fill`, including exact remainders.
+Preparing the same source again preserves its identity. You can compose disjoint
+fragments, while placing two complete copies still fails the overlap check.
+Newly authored mixed-style text needs a separate input constructor.
 
 ## Scoped producers and formatters
 
@@ -180,9 +227,11 @@ if err != nil { return err }
 // Use label with textService.Intrinsic/Layout/Fill, or declare it as a container child.
 ```
 
-A producer may return an admitted input or extracted child scope, prepare a new
-concrete paragraph, or call another bound producer through its scoped service.
-An executor explicitly admits text preparation by configuring TextService.
+A producer may return an admitted input or extracted child scope, prepare a
+paragraph, or call another bound producer through its scoped service.
+With `ExecutionConfig.TextService` configured, a producer holding a complete
+`content.GroupInput` can use `return r.Services.PrepareGroup(input)`. Both
+preparation methods use the invocation's context, work budget and rollback.
 Produced Content records `Producer()` as an immutable capability; ordinary layout
 never regenerates it. Different invocations preserve earlier values. Parameters
 are application data: there is no placeholder syntax, interpolation or page context.

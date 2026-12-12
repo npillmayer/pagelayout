@@ -20,6 +20,57 @@ import (
 	"github.com/npillmayer/w3c-dom/style/textstyle"
 )
 
+func TestPrepareGroupPaintAfterClosure(t *testing.T) {
+	backend, calls := boxPreparation(t)
+	doc, err := content.Load(strings.NewReader(`<body style="font-size:20px;hyphens:none;color:#15304a">A<span style="color:#245f38">B</span></body>`), content.LoadOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, original, err := content.Prepare(doc, backend)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := original.Close(); err != nil {
+		t.Fatal(err)
+	}
+	input, ok := source.Input(source.Groups()[0].Group)
+	if !ok || len(input.Paint) != 2 {
+		t.Fatal("expected two foreground colors")
+	}
+	fitter := &boxFitter{GroupFitter: prep.FittingAdapter()}
+	s, err := extension.NewTextService(backend, fitter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	c, err := s.PrepareGroup(t.Context(), input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	selected, err := s.Layout(t.Context(), c, extension.LayoutRequest{Width: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	calls.sealed, fitter.sealed = true, true
+	before, fits := *calls, fitter.calls
+	var got []submission
+	if err := WalkBox(t.Context(), selected.Box(), 0, 0, renderot.New(), quiet(), record(&got)); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].span != (render.IndexRange{Start: 0, End: 2}) || *calls != before || fitter.calls != fits {
+		t.Fatal("paint lost glyphs or invoked preparation or fitting")
+	}
+	for i, span := range input.Paint {
+		glyph, ok := got[0].result.Glyph(i)
+		if !ok || glyph.Color != span.Color {
+			t.Fatal("lost supplied foreground", i, glyph.Color)
+		}
+	}
+}
+
 func TestSuppliedTextRetainedProof(t *testing.T) {
 	css, cssCalls, cssFitter := retainedBoxFixture(t)
 	backend, calls := boxPreparation(t)

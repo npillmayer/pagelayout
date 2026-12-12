@@ -36,11 +36,37 @@ func NewTextService(preparer content.Preparer, fitter content.GroupFitter) (*Lay
 // Failure publishes no Content and releases that request's preparation. Earlier
 // values remain usable. Close releases all successful text preparations.
 func (s *LayoutService) PrepareText(ctx context.Context, request TextRequest) (Content, error) {
-	return s.prepareTextBound(ctx, request, nil)
+	return s.prepareParagraph(ctx, paragraphRequest{text: request}, nil)
 }
 
-func (s *LayoutService) prepareTextBound(ctx context.Context, request TextRequest, permit *executionIdentity) (Content, error) {
-	fail := func(err error) (Content, error) { return Content{}, failure("prepare text", content.Box{}, err) }
+// PrepareGroup prepares a complete content.GroupInput as a reusable paragraph
+// on a NewTextService. It preserves the original group, mixed styles and source
+// ranges. The owner must support paragraph extraction. Its decoration and width
+// are omitted. Input may come from PreparedSnapshot.Input after session closure.
+// Each call owns a fresh preparation under the same lifecycle as PrepareText.
+func (s *LayoutService) PrepareGroup(ctx context.Context, input content.GroupInput) (Content, error) {
+	return s.prepareParagraph(ctx, paragraphRequest{group: &input}, nil)
+}
+
+// A supplied group retains its source identity. A text request creates a new one.
+type paragraphRequest struct {
+	text  TextRequest
+	group *content.GroupInput
+}
+
+func (q paragraphRequest) prepare(backend content.Preparer) (*content.PreparedSnapshot, *content.PreparationSession, error) {
+	if q.group != nil {
+		return content.PrepareGroup(*q.group, backend)
+	}
+	return content.PrepareText(q.text, backend)
+}
+
+func (s *LayoutService) prepareParagraph(ctx context.Context, q paragraphRequest, permit *executionIdentity) (Content, error) {
+	op, root := "prepare text", content.Box{}
+	if q.group != nil {
+		op, root = "prepare group", q.group.Group
+	}
+	fail := func(err error) (Content, error) { return Content{}, failure(op, root, err) }
 	if s == nil || s.state == nil || s.state.closed {
 		return fail(ErrClosedService)
 	}
@@ -56,7 +82,7 @@ func (s *LayoutService) prepareTextBound(ctx context.Context, request TextReques
 	if err := ctx.Err(); err != nil {
 		return fail(err)
 	}
-	p, session, err := content.PrepareText(request, st.textPreparer)
+	p, session, err := q.prepare(st.textPreparer)
 	if err != nil {
 		return fail(err)
 	}
@@ -65,7 +91,7 @@ func (s *LayoutService) prepareTextBound(ctx context.Context, request TextReques
 		return cleanup(err)
 	}
 	groups := p.Groups()
-	if len(groups) != 1 {
+	if len(groups) != 1 || q.group != nil && (groups[0].Group != q.group.Group || groups[0].Owner != q.group.Owner) {
 		return cleanup(content.ErrPreparationProtocol)
 	}
 	whole, err := NewContent(p, groups[0].Owner)
@@ -76,11 +102,14 @@ func (s *LayoutService) prepareTextBound(ctx context.Context, request TextReques
 	if err != nil {
 		return cleanup(err)
 	}
-	if len(items) != 1 {
+	if len(items) != 1 || items[0].info.Kind != ParagraphItem || items[0].info.Box != groups[0].Group {
 		return cleanup(content.ErrPreparationProtocol)
 	}
 	paragraph, err := items[0].Content()
 	if err != nil {
+		return cleanup(err)
+	}
+	if err := ctx.Err(); err != nil {
 		return cleanup(err)
 	}
 	owned := &textPreparation{prepared: *p, session: *session}

@@ -125,11 +125,13 @@ type IntrinsicFormatter interface {
 	Intrinsic(MeasureRequest) (layout.IntrinsicWidths, error)
 }
 
-// PreparationServices admits concrete generated text during a producer callback.
-// Check cooperatively charges work and checks cancellation. All methods expire.
+// PreparationServices prepares strings and supplied paragraphs using the
+// configured TextService and the producer's context. Each call charges work
+// and checks cancellation. All methods expire when the callback returns.
 type PreparationServices interface {
 	Check() error
 	PrepareText(TextRequest) (Content, error)
+	PrepareGroup(content.GroupInput) (Content, error)
 	Produce(Producer) (Content, error)
 }
 
