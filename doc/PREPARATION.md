@@ -1,8 +1,9 @@
 # Preparation, measurement and fitting
 
 Preparation turns normalized inline groups into reusable paragraph material
-without fixing widths, atomic interiors or line breaks. `content.Prepare`
-publishes an immutable `PreparedSnapshot` and a separate `PreparationSession`.
+without fixing widths, atomic interiors or line breaks. `content.Prepare` and
+`content.PrepareGroup` publish an immutable `PreparedSnapshot` and a separate
+`PreparationSession`.
 The optional `preparation/typography` backend connects this neutral protocol to
 font and paragraph services. See its [usage guide](../preparation/typography/README.md).
 
@@ -48,11 +49,17 @@ a logical byte coordinate alone does not establish placement of an event.
 
 ## Neutral preparation protocol
 
-1. Extract and validate all group input and coverage before invoking the backend.
-2. Call whole-document `Preflight` with independent copies. It admits policy and
+`content.Prepare` extracts and validates the whole document.
+[`content.PrepareGroup`](../content/README.md#prepare-one-supplied-paragraph)
+checks one supplied input against its original source with `AdmitGroup`.
+The paragraph must be its owner's only child. Both paths use the same driver.
+
+1. Finish validation of the requested scope before invoking the backend.
+2. Call `Preflight` once with independent copies. It admits policy and
    services without font, coverage, scale, stream, shaping or layout work.
-3. Call `PrepareGroup` eagerly, with a fresh copy per group. Each result must match
-   the qualified group and owner and return an exclusively owned GroupHandle.
+3. Call `Preparer.PrepareGroup` eagerly with a fresh copy per group. Each
+   result must match the qualified group and owner and return an exclusively
+   owned GroupHandle.
 4. Publish both snapshot and session only after every group succeeds.
 
 A failure publishes neither object. Completed handles release in reverse order;
@@ -61,10 +68,12 @@ cleanup continues after errors and preserves both original and cleanup causes.
 There is no default backend or fallback that silently changes authored policy.
 
 Each successful pair has a distinct opaque PreparationID. Snapshot Groups/Input
-return copied metadata; Covers checks source identity. Session.WithGroup checks
-pair/group/owner before borrowing a backend handle for one callback. The callback
-must not retain or release the handle. Typed execution results stay with the
-backend or caller, not in CSS nodes.
+return copied metadata. Whole-document coverage includes every source box.
+Single-group coverage is explicit and limited to the exact group and owner.
+Only a fully prepared HTML source exposes a `Document()` for pagination.
+`PreparationSession.WithGroup` checks the pair, group and owner before borrowing
+a backend handle for one callback. The callback must not retain or release it.
+Typed execution results stay with the backend or caller.
 
 ## Session ownership and lifetime
 

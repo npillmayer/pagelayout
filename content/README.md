@@ -296,6 +296,41 @@ and owning events, including empty anchors. Use document preparation for those
 cases. Failure returns an invalid `AdmittedGroup` and a `PreparationError`.
 Admission alone performs no font selection, shaping or layout.
 
+## Prepare one supplied paragraph
+
+Pass the complete `GroupInput` to `PrepareGroup`. It calls `AdmitGroup` itself.
+For a normal-flow paragraph, use the group's original handles to obtain a
+fitter that uses the receiving width and omits the owner's decoration.
+
+```go
+paragraph, session, err := content.PrepareGroup(input, backend)
+if err != nil {
+    return err
+}
+defer session.Close()
+start, err := paragraph.ParagraphChild(input.Owner, content.FitContinuation{}, input.Group)
+if err != nil {
+    return err
+}
+fitter, err := content.NewFitterFrom(paragraph, session, start)
+if err != nil {
+    return err
+}
+widths, err := fitter.MeasureIntrinsic(ctx, paragraph, session,
+    content.IntrinsicRequest{Width: 240, Continuation: start}, measurer)
+if err != nil {
+    return err
+}
+fmt.Println(widths.MinContent, widths.MaxContent)
+```
+
+Each successful `PrepareGroup` call runs one preflight and prepares one group.
+Measurement and fitting reuse that preparation. Even if the source document
+contains only this paragraph, `Covers` accepts just its group and owner, and
+`Document()` returns nil. The original source handles remain valid. Sessions
+and checkpoints belong to their own preparation. Closing one session leaves
+the other preparations usable.
+
 ## Prepare material
 
 Pass the loaded document and an explicit `Preparer` to `Prepare`:
@@ -310,9 +345,10 @@ defer session.Close()
 
 The [typography package guide](../preparation/typography/README.md) supplies a
 complete example of font selection, backend setup, measurement and layout.
-Preparation covers all groups, residual first and then branches in global source
-order, including empty groups and inline-block interiors. It takes no receiving
-width and consumes no register items. Keep using the same source `Box` handles.
+Document preparation covers all groups, residual first and then branches in
+global source order, including empty groups and inline-block interiors. It takes
+no receiving width and consumes no register items. Keep using the same source
+`Box` handles.
 
 `prepared.Groups()` lists covered groups; `prepared.Input(group)` returns copied
 processed text, source maps, style and paint spans, policies and atomic occurrences.

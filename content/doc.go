@@ -30,6 +30,9 @@
 //
 // [AdmitGroup] checks and snapshots one supplied text paragraph without any
 // backend work. [AdmittedGroup.Input] returns an independent inspection copy.
+// [PrepareGroup] performs that check and prepares only the selected paragraph.
+// Its snapshot covers the group and its owner, with a separate session even
+// when the input came from a previously prepared document.
 //
 // Use the matching source/snapshot/session for [MeasureIntrinsic], [Layout] and
 // [Fit]. These operations reserve the session, borrow backend handles only for

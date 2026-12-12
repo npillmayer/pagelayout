@@ -9,12 +9,12 @@ import (
 	boxtext "github.com/npillmayer/css-box-layout/text"
 )
 
-// Preparer is an explicitly supplied backend. Preflight receives every group in
-// residual-first/global-branch/preorder order and must validate all service and
-// policy requirements without font, shaping or layout work. PrepareGroup is then
-// called once per group in that same order, including empty groups. Neither call
-// receives receiver geometry. Each call owns independent input slices and may
-// retain them without affecting the source, manifest or another call.
+// Preparer is an explicitly supplied backend. Preflight receives the selected
+// paragraph or all groups in residual-first/global-branch/preorder order. It must
+// validate service and policy requirements without font, shaping or layout work.
+// PrepareGroup is called once per group in that order, including empty groups.
+// Neither call receives receiver geometry. Each call owns independent input
+// slices and may retain them without affecting the source or another call.
 //
 // A successful PrepareGroup transfers one exclusively owned handle to the
 // session. On failure the backend releases its in-progress work and returns no
@@ -54,10 +54,11 @@ func (id PreparationID) Valid() bool { return id.token != nil }
 // Inspection is safe concurrently and remains valid after session closure.
 type PreparedSnapshot struct{ data *preparedData }
 type preparedData struct {
-	id     PreparationID
-	source *snapshot
-	inputs []GroupInput
-	index  map[Box]int
+	id          PreparationID
+	source      *snapshot
+	inputs      []GroupInput
+	index       map[Box]int
+	singleGroup bool // explicit scope, even when the document has just one group
 }
 
 // ID identifies this preparation, including when its source has another pair.
@@ -68,19 +69,26 @@ func (p *PreparedSnapshot) ID() PreparationID {
 	return p.data.id
 }
 
-// Document returns an independent handle to the unchanged HTML source snapshot.
-// Supplied-text preparations have no source Document and return nil.
+// Document returns an independent handle to the fully prepared HTML document.
+// PrepareGroup and PrepareText return snapshots without document coverage.
 func (p *PreparedSnapshot) Document() *Document {
-	if p == nil || p.data == nil || p.data.source.generated != nil {
+	if p == nil || p.data == nil || p.data.singleGroup || p.data.source.generated != nil {
 		return nil
 	}
 	return &Document{material: p.data.source}
 }
 
-// Covers reports whether b belongs to this completely prepared source. This
-// includes branch roots, groups and atomic boxes; foreign/zero handles fail.
+// Covers reports whether b belongs to this preparation. Prepare covers the
+// entire source. PrepareGroup covers only the selected group and its owner.
 func (p *PreparedSnapshot) Covers(b Box) bool {
-	return p != nil && p.data != nil && b.owner == p.data.source && b.Valid()
+	if p == nil || p.data == nil || b.owner != p.data.source || !b.Valid() {
+		return false
+	}
+	if p.data.singleGroup {
+		g := &p.data.inputs[0]
+		return b == g.Group || b == g.Owner
+	}
+	return true
 }
 
 // Groups returns copied coverage metadata in preparation order.
@@ -215,11 +223,45 @@ func Prepare(d *Document, backend Preparer) (*PreparedSnapshot, *PreparationSess
 			return nil, nil, preparationFailure(StageExtraction, g.GroupInfo, err)
 		}
 	}
+	return prepareGroups(preparedData{source: source, inputs: inputs}, backend)
+}
+
+// PrepareGroup checks input with AdmitGroup before invoking backend. It prepares
+// just that paragraph with its original group and owner identities. The returned
+// pair has its own lifetime, even when input came from another preparation.
+// Use PreparedSnapshot.ParagraphChild for a normal-flow paragraph without its
+// owner's decoration. Failure releases acquired handles and returns nil results.
+func PrepareGroup(input GroupInput, backend Preparer) (*PreparedSnapshot, *PreparationSession, error) {
+	admitted, err := AdmitGroup(input)
+	if err != nil {
+		return nil, nil, err
+	}
+	g := admitted.input
+	if nilInterface(backend) {
+		return nil, nil, preparationFailure(StagePreflight, g.GroupInfo,
+			fmt.Errorf("%w: explicit preparer required", ErrInvalidPreparation))
+	}
+	// Covering the owner must never grant access to another child.
+	owner := g.Owner.node()
+	if owner == nil || len(owner.Children) != 1 || owner.Children[0] != g.Group.node() {
+		return nil, nil, preparationFailure(StagePreflight, g.GroupInfo,
+			fmt.Errorf("%w: expected the owner's only paragraph", ErrInvalidPreparation))
+	}
+	return prepareGroups(preparedData{source: g.Group.owner, inputs: []GroupInput{*g}, singleGroup: true}, backend)
+}
+
+// Both entry points supply private, fully validated inputs. Only the completed
+// pair shares the resulting immutable data and index.
+func prepareGroups(data preparedData, backend Preparer) (*PreparedSnapshot, *PreparationSession, error) {
+	inputs := data.inputs
 	preflight := make([]GroupInput, len(inputs))
 	for i, g := range inputs {
 		preflight[i] = cloneGroupInput(g)
 	}
 	if err := backend.Preflight(preflight); err != nil {
+		if data.singleGroup {
+			return nil, nil, preparationFailure(StagePreflight, inputs[0].GroupInfo, err)
+		}
 		var detail *PreparationError
 		if errors.As(err, &detail) {
 			for _, g := range inputs {
@@ -259,9 +301,10 @@ func Prepare(d *Document, backend Preparer) (*PreparedSnapshot, *PreparationSess
 	if len(index) != len(inputs) || len(owned) != len(inputs) {
 		return fail(&PreparationError{Stage: StagePreparation, Err: ErrPreparationProtocol})
 	}
-	data := &preparedData{id: PreparationID{&preparationIdentity{}}, source: source, inputs: inputs, index: index}
-	p := &PreparedSnapshot{data: data}
-	session := &PreparationSession{state: &preparationState{prepared: data, owned: owned, index: index}}
+	data.id = PreparationID{&preparationIdentity{}}
+	data.index = index
+	p := &PreparedSnapshot{data: &data}
+	session := &PreparationSession{state: &preparationState{prepared: &data, owned: owned, index: index}}
 	return p, session, nil
 }
 
