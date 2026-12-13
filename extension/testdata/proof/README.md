@@ -56,18 +56,24 @@ binding, hook execution and flow embedding remain later work.
 
 ## Supplied group proof
 
-[supplied-group.svg](supplied-group.svg) compares two preparations of one HTML
-paragraph. The left column uses the paragraph extracted from the prepared
-document. The right uses `textService.PrepareGroup(ctx, input)` on its complete
-`GroupInput`. The pale rectangles mark the actual allocations in each receiver.
+[supplied-group.svg](supplied-group.svg) compares three independent preparations
+of the same sentence. Pale rectangles mark the allocations in each receiver.
+
+| Column | Input | Source coordinates |
+| --- | --- | --- |
+| HTML paragraph | Paragraph extracted from the prepared document | Decoded bytes in individual HTML text nodes |
+| Supplied GroupInput | The HTML paragraph's complete input passed to `textService.PrepareGroup` | Same HTML identities and node-local ranges |
+| Authored styled.Text | New text and styles built with [`GroupFromStyledText`](../../../preparation/typography/README.md#author-a-paragraph-with-styledtext) and passed to `textService.PrepareGroup` | Original UTF-8 bytes of the generated paragraph named `train-caption` |
 
 [`TestPrepareGroupRetainedProof`](../../../paint/typography/group_test.go)
 checks processed UTF-8 ranges, source coverage, selected fonts, intrinsic
 widths, line geometry and painted glyphs. The two spaces after “The” collapse
 to one. “evening train” uses weight 700. “Zürich” is teal, and the orange
 “light” in “sunlight” shares a shaping run with “sun”. The first line at
-224 CSS pixels ends at byte 23, just before “Zürich”. Its exact continuation
-completes at 404 CSS pixels. Both paths reuse their own preparation.
+224 CSS pixels ends at processed byte 23, just before “Zürich”. In the
+independently authored string, “Zürich” starts at byte 24 because the two
+spaces are still present. Each column resumes its own exact continuation
+and finishes in one line at 404 CSS pixels without repeating preparation.
 
 The test reads two pinned sibling fixtures. Keep these checkouts beside
 `pagelayout` when running the suite. Only test code reads the font files.
@@ -82,8 +88,8 @@ The test keeps the borrowed faces available for outlining, seals the
 preparation and fitting services, and checks for identical SVG bytes on
 replay. Even the labels use retained glyph outlines. The
 [failure tests](../../../preparation/typography/text_test.go) inject coverage
-and shaping errors, check the earlier paragraph and a fresh retry, and verify
-stream and handle cleanup.
+and shaping errors for both HTML-derived and independently authored inputs.
+They check the earlier paragraph, a fresh retry and stream and handle cleanup.
 
 From `pagelayout`, run the comparison without rewriting the fixture, or
 set the output path explicitly to regenerate it.
@@ -94,7 +100,7 @@ PAGELAYOUT_GROUP_PROOF="$PWD/extension/testdata/proof/supplied-group.svg" go tes
 rsvg-convert extension/testdata/proof/supplied-group.svg -o /tmp/supplied-group.png
 ```
 
-Rasterized and visually checked on 2026-12-12. The columns match at both
+Rasterized and visually checked on 2026-12-13. All three columns match at both
 widths, including the bold words, both color changes and the resumed line.
 
 ## Shallow vertical fragmentation

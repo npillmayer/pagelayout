@@ -156,10 +156,11 @@ Each call creates a fresh preparation owned by `textService`. Use that
 service for `Intrinsic`, `Layout` and `Fill`, including exact remainders.
 Preparing the same source again preserves its identity. You can compose disjoint
 fragments, while placing two complete copies still fails the overlap check.
-Newly authored mixed-style text needs a separate input constructor.
+Each call to `GroupFromStyledText` creates a fresh generated source identity.
 
 The [side-by-side proof](testdata/proof/README.md#supplied-group-proof)
-shows both preparations at two widths and a continuation into a wider receiver.
+compares an HTML paragraph, its supplied `GroupInput` and independently authored
+`styled.Text` at two widths and on continuation into a wider receiver.
 
 ## Scoped producers and formatters
 

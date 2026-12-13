@@ -8,6 +8,7 @@ import (
 
 	"github.com/npillmayer/pagelayout/content"
 	"github.com/npillmayer/pagelayout/extension"
+	typestyle "github.com/npillmayer/typography/style"
 	"github.com/npillmayer/w3c-dom/style/textstyle"
 )
 
@@ -175,6 +176,25 @@ func TestPrepareGroupBackendFailureAndCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	input, _ := p.Input(p.Groups()[0].Group)
+	checkGroupBackendFailureAndCleanup(t, b, calls, input)
+}
+
+func TestPrepareGroupStyledTextFailureAndCleanup(t *testing.T) {
+	regular := typestyle.Initial()
+	bold, red := regular, regular
+	bold.Weight, red.Color = 700, "red"
+	req := authoredParagraph(t, regular, authoredRun{"Read  ", regular}, authoredRun{"this", bold},
+		authoredRun{" in ", regular}, authoredRun{"red", red})
+	input, err := GroupFromStyledText(req)
+	if err != nil || input.Generated != req.Origin || input.Source != (content.SourceRef{}) {
+		t.Fatal("expected independently authored paragraph", err)
+	}
+	b, calls := testBackend(t)
+	checkGroupBackendFailureAndCleanup(t, b, calls, input)
+}
+
+func checkGroupBackendFailureAndCleanup(t *testing.T, b *Backend, calls *testServices, input content.GroupInput) {
+	t.Helper()
 	rec := &recordingBackend{Backend: b}
 	s, err := extension.NewTextService(rec, FittingAdapter())
 	if err != nil {
@@ -195,7 +215,7 @@ func TestPrepareGroupBackendFailureAndCleanup(t *testing.T) {
 		var detail *content.PreparationError
 		if bad.Valid() || !errors.Is(err, calls.cause) || !errors.As(err, &detail) ||
 			detail.Group != input.Group || detail.Owner != input.Owner || detail.Source != input.Source ||
-			detail.Stage != stage || len(rec.handles) != 1 || rec.handles[0].paragraph == nil {
+			detail.Generated != input.Generated || detail.Stage != stage || len(rec.handles) != 1 || rec.handles[0].paragraph == nil {
 			t.Fatal("lost failure location or changed the live preparation", stage, err)
 		}
 		checkFinished(t, calls)

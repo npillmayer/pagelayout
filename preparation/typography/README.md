@@ -34,7 +34,9 @@ checks mixed assembly and painting after closure.
 For an existing mixed-style paragraph, [`PrepareGroup`](../../extension/README.md#prepare-an-existing-paragraph)
 uses the same backend with the original style and paint spans. The
 [supplied group proof](../../extension/testdata/proof/README.md#supplied-group-proof)
-compares it with document preparation using pinned regular and bold faces.
+compares it with the original HTML paragraph and independently authored
+`styled.Text` using pinned regular and bold faces. All three share the same
+line breaks and paint, including after a change in receiver width.
 The test reads the regular face from the sibling `opentype` checkout and
 the bold face from `tytui/demo/testdata/tables/fonts`.
 

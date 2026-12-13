@@ -7,7 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/npillmayer/cords/styled"
 	"github.com/npillmayer/css-box-layout/layout"
+	boxtext "github.com/npillmayer/css-box-layout/text"
 	"github.com/npillmayer/khipu/dimen"
 	"github.com/npillmayer/pagelayout/content"
 	"github.com/npillmayer/pagelayout/extension"
@@ -16,6 +18,7 @@ import (
 	glyphot "github.com/npillmayer/typography/glyphing/adapter/opentype"
 	"github.com/npillmayer/typography/render"
 	renderot "github.com/npillmayer/typography/render/adapter/opentype"
+	typestyle "github.com/npillmayer/typography/style"
 	domdimen "github.com/npillmayer/w3c-dom/dimen"
 	"github.com/npillmayer/w3c-dom/style/textstyle"
 )
@@ -27,6 +30,35 @@ const (
 	wideWidth   = 404
 	narrowWidth = 224
 )
+
+// Author the third column without consulting the loaded document or its
+// extracted styles. The selected faces are supplied separately by the backend.
+func authoredGroup(t *testing.T) content.GroupInput {
+	t.Helper()
+	regular := typestyle.Initial()
+	regular.EmSize, regular.Color = 15*dimen.BP, "#183146"
+	bold, teal, orange := regular, regular, regular
+	bold.Weight, teal.Color, orange.Color = 700, "#08766d", "#bc5219"
+	b := styled.NewTextBuilder()
+	for _, run := range []struct {
+		text  string
+		style typestyle.Style
+	}{
+		{"The  ", regular}, {"evening train", bold}, {" left ", regular},
+		{"Zürich", teal}, {" in the last sun", regular}, {"light", orange}, {" of the day.", regular},
+	} {
+		if err := b.AppendString(run.text, run.style); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g, err := prep.GroupFromStyledText(prep.StyledTextRequest{
+		Text: b.Text(), Owner: regular, Origin: content.GeneratedOrigin{Name: "train-caption"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g
+}
 
 type groupTrial struct {
 	wide, narrow, first, rest layout.Box
@@ -79,8 +111,7 @@ func retainedGroup(t *testing.T, box layout.Box) prep.FragmentGroup {
 	return g
 }
 
-// Compare the two independently prepared incarnations only after checking
-// continuity within each. Neither logical offsets nor source IDs can resume one.
+// Check continuity within each preparation before comparing the columns.
 func checkGroupTrial(t *testing.T, trial groupTrial) {
 	t.Helper()
 	wide, narrow := retainedGroup(t, trial.wide), retainedGroup(t, trial.narrow)
@@ -129,32 +160,86 @@ func checkGroupTrial(t *testing.T, trial groupTrial) {
 	}
 }
 
-func compareGroupBoxes(t *testing.T, left, right layout.Box) {
+type groupProofRow struct {
+	y     float32
+	boxes [3]layout.Box // HTML, supplied HTML group, independently authored styled.Text
+}
+
+// The two spaces after "The" are the only transformation in the authored
+// string. Every processed boundary after that space moves forward one byte
+// in the original, including the start of Zürich in the resumed fragment.
+func authoredRange(start, end uint64) boxtext.TextRange {
+	original := func(pos uint64) uint64 {
+		if pos >= uint64(len("The ")) {
+			return pos + 1
+		}
+		return pos
+	}
+	return boxtext.TextRange{Start: original(start), End: original(end)}
+}
+
+func compareGroupBoxes(t *testing.T, boxes [3]layout.Box, authored content.GroupInput) {
 	t.Helper()
-	l, r := retainedGroup(t, left), retainedGroup(t, right)
-	a, _ := left.Info()
-	b, _ := right.Info()
-	if l.Info.From.Incarnation == r.Info.From.Incarnation {
-		t.Fatal("both paths used the same preparation")
+	html := retainedGroup(t, boxes[0])
+	supplied := retainedGroup(t, boxes[1])
+	generated := retainedGroup(t, boxes[2])
+	if html.Info.From.Incarnation == supplied.Info.From.Incarnation ||
+		html.Info.From.Incarnation == generated.Info.From.Incarnation ||
+		supplied.Info.From.Incarnation == generated.Info.From.Incarnation {
+		t.Fatal("columns shared a preparation")
 	}
-	r.Info.From.Incarnation, r.Info.To.Incarnation = l.Info.From.Incarnation, l.Info.To.Incarnation
-	if a != b || l.Info != r.Info || l.X != r.X || l.Y != r.Y || l.Paragraph.Box() != r.Paragraph.Box() ||
-		!slices.Equal(l.Paragraph.Lines(), r.Paragraph.Lines()) {
-		t.Fatal("different fragment or line geometry", a, b, l.Info, r.Info)
+	want, _ := boxes[0].Info()
+	for i, g := range []prep.FragmentGroup{supplied, generated} {
+		got, _ := boxes[i+1].Info()
+		g.Info.From.Incarnation, g.Info.To.Incarnation = html.Info.From.Incarnation, html.Info.To.Incarnation
+		if got != want || g.Info != html.Info || g.X != html.X || g.Y != html.Y ||
+			g.Paragraph.Box() != html.Paragraph.Box() || !slices.Equal(g.Paragraph.Lines(), html.Paragraph.Lines()) {
+			t.Fatalf("column %d differs in fragment or line geometry: %v vs %v", i+2, g.Info, html.Info)
+		}
+		if g.Input.TextStyle != html.Input.TextStyle || !slices.Equal(g.Input.Styles, html.Input.Styles) ||
+			!slices.Equal(g.Input.Paint, html.Input.Paint) {
+			t.Fatalf("column %d differs in processed styles or paint: %v vs %v", i+2, g.Input.Styles, html.Input.Styles)
+		}
+		if !slices.EqualFunc(html.Input.TextSources, g.Input.TextSources, func(x, y content.TextSourceSpan) bool {
+			return x.Start == y.Start && x.End == y.End && x.Kind == y.Kind && x.Style == y.Style
+		}) {
+			t.Fatalf("column %d differs in processed text ranges or whitespace transforms", i+2)
+		}
+		if len(g.Coverage) == 0 || !slices.EqualFunc(html.Coverage, g.Coverage, func(x, y prep.FragmentSource) bool {
+			return x.Start == y.Start && x.End == y.End && x.Coverage == y.Coverage
+		}) {
+			t.Fatalf("column %d differs in processed source coverage", i+2)
+		}
 	}
-	// Finished output retains detached source handles. Compare their original
-	// identities and ranges, independent of the detached storage.
-	if l.Input.Group.SourceIdentity() != r.Input.Group.SourceIdentity() ||
-		!slices.Equal(l.Input.Styles, r.Input.Styles) || !slices.Equal(l.Input.Paint, r.Input.Paint) ||
-		len(l.Coverage) == 0 || !slices.EqualFunc(l.Coverage, r.Coverage, func(x, y prep.FragmentSource) bool {
-		return x.Box.SourceIdentity() == y.Box.SourceIdentity() && x.Source == y.Source &&
-			x.Start == y.Start && x.End == y.End && x.Range == y.Range && x.Coverage == y.Coverage
-	}) {
-		t.Fatal("different source coverage, styles or paint")
+
+	// Only the first two columns share HTML identities and node-local ranges.
+	if html.Input.Group.SourceIdentity() != supplied.Input.Group.SourceIdentity() ||
+		!slices.EqualFunc(html.Coverage, supplied.Coverage, func(x, y prep.FragmentSource) bool {
+			return x.Box.SourceIdentity() == y.Box.SourceIdentity() && x.Source == y.Source && x.Range == y.Range
+		}) {
+		t.Fatal("supplied paragraph lost its HTML source")
+	}
+	g := generated.Input
+	if g.Group.SourceIdentity() == html.Input.Group.SourceIdentity() || g.Group.SourceIdentity() != authored.Group.SourceIdentity() ||
+		g.Owner.SourceIdentity() != authored.Owner.SourceIdentity() || g.Generated != authored.Generated ||
+		!g.Generated.Valid() || g.Source != (content.SourceRef{}) || len(g.TextSources) != len(authored.TextSources) {
+		t.Fatal("styled.Text lost its independent generated source")
+	}
+	for i, s := range g.TextSources {
+		if s.Source != (content.SourceRef{}) || s.Box.SourceIdentity() != authored.TextSources[i].Box.SourceIdentity() ||
+			s.Range != authoredRange(s.Start, s.End) {
+			t.Fatal("wrong original styled.Text span", s)
+		}
+	}
+	for _, c := range generated.Coverage {
+		if c.Generated != authored.Generated || c.Source != (content.SourceRef{}) || c.Range != authoredRange(c.Start, c.End) {
+			t.Fatal("wrong original styled.Text coverage", c)
+		}
 	}
 }
 
 func TestPrepareGroupRetainedProof(t *testing.T) {
+	authored := authoredGroup(t)
 	regular := boxTestFace(t, "../../../opentype/testdata/fonts/GentiumPlus-R.ttf", gentiumRegular)
 	bold := boxTestFace(t, "../../../tytui/demo/testdata/tables/fonts/GentiumPlus-Bold.ttf", gentiumBold)
 	backend, calls := selectedBoxPreparation(t, glyphing.SelectedFonts{
@@ -201,12 +286,18 @@ func TestPrepareGroupRetainedProof(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	generated, err := text.PrepareGroup(t.Context(), authored)
+	if err != nil {
+		t.Fatal(err)
+	}
 	captions := groupCaptions(t, text, input.TextStyle)
 	calls.sealed = true
 	before := *calls
-	a, b := layoutGroup(t, html, source), layoutGroup(t, text, supplied)
-	if a.widths != b.widths || *calls != before {
-		t.Fatal("intrinsic widths differ or base preparation repeated", a.widths, b.widths)
+	a := layoutGroup(t, html, source)
+	b := layoutGroup(t, text, supplied)
+	c := layoutGroup(t, text, generated)
+	if a.widths != b.widths || a.widths != c.widths || *calls != before {
+		t.Fatal("intrinsic widths differ or base preparation repeated", a.widths, b.widths, c.widths)
 	}
 	if err := text.Close(); err != nil {
 		t.Fatal(err)
@@ -221,11 +312,18 @@ func TestPrepareGroupRetainedProof(t *testing.T) {
 	fits := fitter.calls
 	checkGroupTrial(t, a)
 	checkGroupTrial(t, b)
-	for _, pair := range [][2]layout.Box{{a.wide, b.wide}, {a.narrow, b.narrow}, {a.first, b.first}, {a.rest, b.rest}} {
-		compareGroupBoxes(t, pair[0], pair[1])
+	checkGroupTrial(t, c)
+	rows := []groupProofRow{
+		{76, [3]layout.Box{a.wide, b.wide, c.wide}},
+		{165, [3]layout.Box{a.narrow, b.narrow, c.narrow}},
+		{282, [3]layout.Box{a.first, b.first, c.first}},
+		{338, [3]layout.Box{a.rest, b.rest, c.rest}},
 	}
-	proof := drawGroupProof(t, a, b, captions)
-	if drawGroupProof(t, a, b, captions) != proof || *calls != before || fitter.calls != fits {
+	for _, row := range rows {
+		compareGroupBoxes(t, row.boxes, authored)
+	}
+	proof := drawGroupProof(t, rows, captions)
+	if drawGroupProof(t, rows, captions) != proof || *calls != before || fitter.calls != fits {
 		t.Fatal("replay changed output or reopened a service")
 	}
 	if path := os.Getenv("PAGELAYOUT_GROUP_PROOF"); path != "" {
@@ -258,6 +356,7 @@ func groupCaptions(t *testing.T, s *extension.LayoutService, style textstyle.Sty
 	label("Receiver", 26, 18, 24, 700)
 	label("HTML paragraph", 154, 18, 24, 700)
 	label("Supplied GroupInput", 504, 18, 24, 700)
+	label("Authored styled.Text", 854, 18, 24, 700)
 	label("Wide", 26, 76, 20, 700)
 	label("404 px", 26, 98, 18, 400)
 	label("Narrow", 26, 169, 20, 700)
@@ -269,7 +368,7 @@ func groupCaptions(t *testing.T, s *extension.LayoutService, style textstyle.Sty
 	return labels
 }
 
-func drawGroupProof(t *testing.T, a, b groupTrial, labels []layout.Placement) string {
+func drawGroupProof(t *testing.T, rows []groupProofRow, labels []layout.Placement) string {
 	t.Helper()
 	outliner := renderot.New()
 	var defs, body strings.Builder
@@ -309,27 +408,27 @@ func drawGroupProof(t *testing.T, a, b groupTrial, labels []layout.Placement) st
 	for _, l := range labels {
 		place(l.X, l.Y, draw(l.Box))
 	}
-	for _, row := range []struct {
-		left, right layout.Box
-		y           float32
-	}{{a.wide, b.wide, 76}, {a.narrow, b.narrow, 165}, {a.first, b.first, 282}, {a.rest, b.rest, 338}} {
-		left, right := draw(row.left), draw(row.right)
-		if left != right {
-			t.Fatal("source and supplied glyph placements differ", row.y)
-		}
-		info, _ := row.left.Info()
-		for _, x := range []float32{154, 504} {
+	for _, row := range rows {
+		var expected string
+		for i, x := range [...]float32{154, 504, 854} {
+			box := row.boxes[i]
+			glyphs := draw(box)
+			if i == 0 {
+				expected = glyphs
+			} else if glyphs != expected {
+				t.Fatalf("glyph placements or paint differ in column %d at y=%g", i+1, row.y)
+			}
+			info, _ := box.Info()
 			fmt.Fprintf(&body, `<rect x="%g" y="%g" width="%g" height="%g" fill="#eaf4f1"/>`+"\n", x, row.y, .75*info.Width, .75*info.Height)
+			place(x, row.y, glyphs)
 		}
-		place(154, row.y, left)
-		place(504, row.y, right)
 	}
-	return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1680" height="780" viewBox="0 0 840 390">
-<title>HTML and supplied paragraph at two widths with a changed-width continuation</title>
+	return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="2380" height="780" viewBox="0 0 1190 390">
+<title>HTML, supplied GroupInput and authored styled.Text at two widths with a changed-width continuation</title>
 <defs>
 ` + defs.String() + `</defs>
-<rect width="840" height="390" fill="white"/>
-<path d="M26 54 H814" stroke="#08766d" stroke-width="2"/>
-<path d="M26 143 H814 M26 254 H814 M480 65 V368" stroke="#cddbdc"/>
+<rect width="1190" height="390" fill="white"/>
+<path d="M26 54 H1164" stroke="#08766d" stroke-width="2"/>
+<path d="M26 143 H1164 M26 254 H1164 M480 65 V368 M830 65 V368" stroke="#cddbdc"/>
 ` + body.String() + "</svg>\n"
 }
