@@ -15,7 +15,13 @@ import (
 
 // generatedTextStyle converts a complete authored owner or run before
 // whitespace processing. The caller supplies origin and byte coordinates.
-// Unlike mapStyle, this direction must retain both color and typography.
+//
+// The typestyle.Style -> textstyle.Style -> typestyle.Style round trip is
+// intentional. Using textstyle.Style in content.GroupInput lets generated
+// and HTML paragraphs share whitespace processing and source mapping while
+// keeping content independent of the typography backend. During preparation,
+// mapStyle converts the processed runs back for shaping. Foreground color
+// stays in GroupInput.Paint so a color change alone need not split shaping.
 func generatedTextStyle(s typestyle.Style) (textstyle.Style, error) {
 	// Convert through physical big points. Both scales are powers of two,
 	// so even a single fractional point unit survives the float64 product.

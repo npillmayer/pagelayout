@@ -113,7 +113,10 @@ See the [retained supplied-text proof](testdata/proof/README.md#supplied-text-pr
 ## Prepare an existing paragraph
 
 Use the same text service when you have a complete `content.GroupInput`.
-For example, select a paragraph by its group handle from a prepared snapshot.
+To author a new paragraph with multiple styles, use
+[`GroupFromStyledText`](../preparation/typography/README.md#author-a-paragraph-with-styledtext)
+and pass the result to `textService.PrepareGroup(ctx, input)`.
+You can also reuse an existing input from a prepared snapshot.
 The session that supplied the input may already be closed.
 
 ```go

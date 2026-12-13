@@ -51,8 +51,15 @@ and pass together through the same processing and source mapping as HTML.
 Admission can therefore reconstruct the original group independently of the
 caller's slices.
 
-The [typography input adapter](../preparation/typography/generated_style.go)
-converts an individual `typography/style.Style` into a generated text style.
+[`GroupFromStyledText`](../preparation/typography/README.md#author-a-paragraph-with-styledtext)
+reads the original UTF-8 bytes and style runs from `styled.Text.StyleRanges`.
+It converts the explicit owner and every run before passing the complete
+paragraph to `content.NewGeneratedGroup`. Missing or unsupported run styles
+produce a `PreparationError` at the original byte range. Empty text uses
+the owner alone.
+
+The [style converter](../preparation/typography/generated_style.go)
+maps each `typography/style.Style` to a generated text style.
 It preserves the exact em size through big points, sets normal line height
 and disables hyphenation. Flat runs allow LTR or RTL with normal bidi policy.
 The [shared style checks](../internal/generatedstyle/style.go) parse the

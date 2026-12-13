@@ -38,6 +38,54 @@ compares it with document preparation using pinned regular and bold faces.
 The test reads the regular face from the sibling `opentype` checkout and
 the bold face from `tytui/demo/testdata/tables/fonts`.
 
+## Author a paragraph with styled.Text
+
+Use `prep.GroupFromStyledText` to construct a fresh `content.GroupInput`
+without a document, font or session. Start with
+[`typestyle.Initial()`](../../../typography/style/README.md) and copy the
+style for each variation. This example uses `cords/styled` and imports
+`typography/style` as `typestyle`.
+
+```go
+regular := typestyle.Initial()
+regular.Family = "Gentium Plus"
+bold := regular
+bold.Weight = 700
+
+b := styled.NewTextBuilder()
+if err := b.AppendString("The next stop is ", regular); err != nil {
+    return err
+}
+if err := b.AppendString("Zürich", bold); err != nil {
+    return err
+}
+input, err := prep.GroupFromStyledText(prep.StyledTextRequest{
+    Text: b.Text(), Owner: regular,
+    Origin: content.GeneratedOrigin{Name: "announcement"},
+})
+if err != nil {
+    return err
+}
+paragraph, err := textService.PrepareGroup(ctx, input)
+```
+
+The last line uses a [configured text service](../../extension/README.md#prepare-supplied-text).
+Inside a producer callback, use `return r.Services.PrepareGroup(input)`.
+For direct backend access use [`content.PrepareGroup(input, backend)`](../../content/README.md#prepare-one-supplied-paragraph).
+
+The owner supplies paragraph defaults, including for empty text. Every
+nonempty run needs a concrete `typestyle.Style` value. Pointers, missing
+styles and other style types fail even on whitespace that will disappear.
+Choose one direction and one whitespace mode (`normal` or `pre`) for the
+paragraph. Use normal bidi handling and resolved colors. The adapter sets
+normal line height and disables hyphenation. Markup and placeholders remain
+literal text.
+
+Run positions and `content.PreparationError.Range` refer to the original
+UTF-8 bytes. The processed text and paint ranges reflect whitespace changes
+across runs. See the [executable example](styled_text_example_test.go)
+for a space collapsed across a weight change.
+
 ## Prepare once and lay out at two widths
 
 The following program accepts a font-file path. It uses the OpenType adapter to

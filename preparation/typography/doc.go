@@ -1,6 +1,10 @@
 // Package typography connects pagelayout content to reusable font-backed
 // paragraph preparation, measurement, layout and finite-height fitting.
 //
+// [GroupFromStyledText] converts a styled.Text carrying typography/style.Style
+// values to a content.GroupInput. It requires no services. Use the resulting
+// paragraph with content.PrepareGroup or a text service's PrepareGroup.
+//
 // # Services and policy
 //
 // Construct a [Backend] with [New] and pass it to content.Prepare. [Config]
