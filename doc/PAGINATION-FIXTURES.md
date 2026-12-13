@@ -2,8 +2,8 @@
 
 This reference describes contract fixtures, test inputs and expected results.
 For client-facing sample inputs and rendered output, use the
-[sample guide](../testdata/pagination/README.md). The broader contract matrix and
-open calibration work are in [SHIPOUT-PLAN.md](SHIPOUT-PLAN.md).
+[sample guide](../testdata/pagination/README.md). [Pagination and delivery](SHIPOUT.md) defines the
+rules used to evaluate a page and interpret a search outcome.
 
 Commands below run from the module root. Six independent contract tables describe
 source planning, geometry, fitting, scoring, search and failure protocols. Their
@@ -17,16 +17,33 @@ go test . -run 'TestShipout.*Real|TestSelectedPagesReleaseSearchWorkspaces' -cou
 PAGELAYOUT_SHIP_PROOF=testdata/pagination/shipout-proof.svg go test . -run '^TestShipoutRealFontDocumentProof$' -count=1
 ```
 
-The font is pinned by SHA-256 in the proof tests. Independent assertions check
-source conservation, geometry, activation and carry charges; the detailed
-[JSON baseline](../testdata/pagination/proof-expected.json) records metrics and
-losses. Only frozen pages leave the output-lifetime helper. Weak references cover
-execution owners, factories, adapters, streams and rejected shaped paragraphs;
-borrowed rendering resources remain intentionally live.
+The proof uses a font pinned by SHA-256. The
+[JSON baseline](../testdata/pagination/proof-expected.json) records metrics
+and losses. The [SVG](../testdata/pagination/shipout-proof.svg) shows the
+placements. Normal tests leave the baseline intact. To refresh the JSON
+after reviewing changed expectations, set `PAGELAYOUT_UPDATE_SHIP_PROOF=1`
+for the focused test.
 
-To intentionally refresh the JSON after reviewing changed expectations, set
-`PAGELAYOUT_UPDATE_SHIP_PROOF=1` for the focused test. Normal tests never rewrite it.
-Use the SVG for visual inspection alongside the independent assertions.
+The two [document proofs](../testdata/pagination/README.md#real-font-document-proofs)
+use a pinned local Gentium Plus fixture through public loading, preparation,
+planning, attempts, pagination and delivery. Each selects five pages in two
+spans. Explicit eligibility produces a narrow opening, changed-width continuation
+and secondary drain pages; it is a test constraint rather than an optimal
+eligibility policy.
+
+Assertions cover continuous source-byte consumption, source paint, owning-event
+activation, transitive drain, unchanged accepted prefixes and an oversized atomic
+that terminates infeasibly. The first 50px atomic interior stays fixed while a
+suffix atomic resolves to 80px. Manual `co-` / `operate` retains its shaped
+right-half carry. Base preparation counts remain one per group, while the manual
+case permits its two legitimate lazy replacement shapes.
+
+Only frozen pages leave the output-lifetime helper. Weak references check release
+of the paginator, session, factory/hyphenator, backend adapter, group wrappers,
+streams and rejected shaped paragraphs. Additional tests cover search paths and
+local collectors; sibling private tests cover internal preparations, trials and
+checkpoints. Borrowed fonts intentionally remain live. Retaining a resumable
+state is a separate ownership case, not evidence of an output leak.
 
 ## Choose a fixture table
 
@@ -38,6 +55,12 @@ Use the SVG for visual inspection alongside the independent assertions.
 | [scoring-expected.json](../testdata/pagination/scoring-expected.json) | Supply the stated page facts directly to the evaluator. | Participating frames, components, exact integer loss and arithmetic failures. Scoring cases are working hypotheses. |
 | [search-expected.json](../testdata/pagination/search-expected.json) | Supply the finite graph as a fake Page attempt. | Selected sequence, loss, retained frontier, pruning, completion/failure and interrupted-incumbent behavior. |
 | [protocol-expected.json](../testdata/pagination/protocol-expected.json) | Construct the stated identity, session, failure or delivery scenario. | Atomic publication, error category/cause, state stability and output lifetime. |
+
+All tables except the catalog table contain `cases`, each with a stable `id`.
+`expect` is the independently specified result, never a value to regenerate from
+the implementation under test. Table/case `status` distinguishes settled contracts
+from provisional scoring or numerical limits. Cost facts used to test search
+ordering are supplied values, not additional default scoring policies.
 
 ## Beam-width quality and work counts
 
@@ -58,7 +81,7 @@ lines, with two-line receivers. It evaluates 132 / 276 / 300 local arrangements
 discards 28 / 4 / 0 paths by width. It has a peak of 42 round-retained paths even
 with a beam of 8: the complete next round is formed before pruning. Public
 `PaginationSearch` outcomes and work counters are cross-checked against the
-instrumented scheduler. No additional instrumentation API is added to production.
+instrumented scheduler.
 
 Metric definitions:
 
@@ -83,7 +106,7 @@ not calibrate the default beam, establish representative document performance,
 justify merging, or settle scoring/eligibility/limit hypotheses. No timing threshold
 is used and no merging, widening or automatic retry is implemented.
 
-## Acceptance evidence map
+## Where the contracts are tested
 
 The contract matrix is exercised at these boundaries. Sibling suites cover
 shared semantics and private ownership that root tests cannot inspect.
@@ -121,8 +144,8 @@ is not called. The original error and selection survive. No external rollback is
 claimed. It also checks rejection of unselected incumbents, cancellation before/
 after calls, independent handles, zero-page delivery and closed-session output.
 Gentium none/manual cases in `page_realfont_test.go` paginate and deliver selected
-output after session close and GC, comparing frozen render proofs. The broader
-multi-page visual, lifetime and search-quality evidence is documented in the [sample guide](../testdata/pagination/README.md).
+output after session close and GC, comparing frozen render proofs. See the [sample guide](../testdata/pagination/README.md)
+for rendered output and search comparisons.
 
 ## Multi-channel page evidence
 
@@ -134,7 +157,7 @@ multi-page visual, lifetime and search-quality evidence is documented in the [sa
 | --- | --- | ---: |
 | `note-first`, span 1 | Main through its boundary and the note; figure pending. | 2,000,000 |
 | `figures-only`, draining span 1 | Figure; no missing-main charge. | 1,840,278 |
-| `note-first`, after private span transition | Next main and its note; future material was untouched earlier. | 1,000,000 |
+| `note-first`, after span transition | Next main and its note; future material was untouched earlier. | 1,000,000 |
 
 Additional tests retain FIFO `[A,B]` when B is owned first, keep B pending behind
 inactive A, and place both in one frame once A is reached. They cover several
@@ -175,17 +198,12 @@ Additional synthetic cases in that test file pin these working scoring facts:
 receiver collection. It checks none/manual source conservation, percentage
 atomics, multiple widths, immutable outline proofs and collection of the execution
 object/session while frozen pages and a partial successor remain retained.
-No installed fonts, network resources or new renderer are needed.
-
-All tables except the catalog table contain `cases`, each with a stable `id`.
-`expect` is the independently specified result, never a value to regenerate from
-the implementation under test. Table/case `status` distinguishes settled contracts
-from provisional scoring or numerical limits. Cost facts used to test search
-ordering are supplied values, not additional default scoring policies.
+The tests need no installed fonts or network access.
 
 ## Source inputs and identities
 
-Paths in JSON are relative to this directory. `stylesheets` lists additional
+Paths in JSON are relative to [testdata/pagination](../testdata/pagination/).
+`stylesheets` lists additional
 author sheets in order. `additional_css` supplies one further author sheet after
 those files and the document head, with normal cascade precedence. It is test
 input, not a request to fetch resources. No content case references remote assets.
@@ -223,7 +241,7 @@ the HTML files.
 The source table specifies visible-link activation by source coverage. The exact
 line wrapping in `anchors.html` is intentionally unspecified: inject a split at
 the paragraph boundary under test and verify activation once. Bidi visual order
-does not change ownership. The whitespace-only marker uses the adopted affinity
+does not change ownership. The whitespace-only marker uses the affinity
 rule even if its whitespace contributes a collapsed space.
 
 ## Synthetic fitting inputs
@@ -253,11 +271,11 @@ replacement provenance and the carried `c` must appear exactly once. An empty
 post-break string still retains its discretionary identity. These cases do not
 invent automatic hyphenation or prescribe a production hyphenator's dictionary.
 
-`transitive-drain-and-transition` checks the specified three-page sequence with
-declared 10-pixel block heights and the actual catalog rectangles. It does not
-claim that a search has selected that sequence. Its first span costs 3,840,278
-units: 2,000,000 on the anchor page and 1,840,278 on the figure-drain page. The
-second span costs 1,000,000. Numerical costs follow the working scoring policy.
+`transitive-drain-and-transition` fixes a three-page sequence with 10 px
+block heights and the catalog rectangles. The two pages in its first span
+cost 2,000,000 and 1,840,278 units. Its second span costs 1,000,000.
+[The document test](../document_test.go) checks the sequence that search
+selects for this input independently of those per-page expectations.
 
 In local comparator cases, `positions` are abstract ordered logical ranks in
 `[main, notes, figures]`, not runtime BoxIDs or line counts. A complete arrangement
@@ -273,25 +291,11 @@ The table's `entry` is the state after immediately due events at attempt entry;
 zero-based source/catalog order. Unless supplied, no paragraph is a one-line
 split, main does not finish in a frame, and absent component costs are zero.
 
-Fix participation from entry: main if it remains, secondary channels with an
-already pending target. An activated-and-completed target incurs no carry;
-an activated-and-incomplete target incurs carry now but does not change this
-attempt's participating frames. The next attempt includes its channel.
-
-For participating frames, use:
-
-```text
-area_i = width_i * height_i
-unused_i = (height_i - occupied_i) / height_i
-underfill = sum(area_i * unused_i^2) / sum(area_i)
-```
-
-Exempt finishing/later main frames contribute zero to the numerator and retain
-their area in the denominator. No participating frames means zero underfill.
-Impossible occupancy is rejected before evaluation. The empty-frame-set case
-tests the evaluator only and does not itself establish a progressing page.
-Internal consecutive paragraph pieces in the same frame are coalesced before
-counting one-line split fragments.
+Use the [underfill rule](SHIPOUT.md#underfill) with `entry` to choose
+participating frames and `pending_after` for carry. Finishing and later main
+frames keep their area in the denominator. The empty-frame-set case exercises
+the evaluator alone. It does not certify any page as progressing. Consecutive
+pieces of one paragraph in a frame count together for the split penalty.
 
 Round each weighted component once, nearest unit with ties to even. The exact
 ratios `1/12` and `121/144` give 83,333 and 840,278 underfill units respectively.
@@ -318,8 +322,8 @@ leaves later-span material untouched. Cross-span FIFO blocking is infeasible
 under the current policies. Eligibility/parity, width truncation vs proof,
 late failures, copied selected/incumbent handles, identity, limits and retry are
 also checked. `page_realfont_test.go` retains selected Gentium none/manual
-rendering after session close and GC. The search tests select one pagespan and do
-not claim optimization over alternate local cuts; document delivery is covered by the document and delivery tests.
+rendering after session close and garbage collection. These tests compare
+sequences of local winners within one pagespan.
 
 Each graph declares template order, initial state, completed states, positive
 minimum page cost and one edge per feasible state/template pair. Missing edges
@@ -344,7 +348,7 @@ round and before another extension. The incumbent is complete but unselected;
 no successor is committed and nothing is shipped automatically. An operational
 error similarly aborts the search instead of dropping only the failed edge.
 
-## Use protocol scenarios
+## Protocol scenarios
 
 Construct the stated `given` conditions with recording/failing adapters and
 assert the `expect` observations. These are behavioral scripts, not serializable

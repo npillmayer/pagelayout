@@ -1,0 +1,24 @@
+digraph frame_constraints {
+  graph [rankdir=TB, bgcolor="white", pad=0.16, nodesep=0.38, ranksep=0.48]
+  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=12,
+        penwidth=1.1, color="#396477", fillcolor="#edf5f8", fontcolor="#123745", margin="0.14,0.10"]
+  edge [arrowsize=0.72, color="#456779", fontname="Helvetica", fontsize=10, fontcolor="#123745"]
+  css [label="Fixed CSS preferences"]
+  dsl [label="Embedded equations\n+ unreleased CSS anchors"]
+  go [label="Go loader\ncomplete system"]
+  base [label="One checked system per template\nClone and rebind", fillcolor="#fff3db"]
+  defaults [label="Resolve defaults on a clone\nFill unknown marked heights in order"]
+  catalog [label="Catalog\nValidated default rectangles + private base"]
+  options [label="Trial secondary prefixes\nOccupied heights in source order"]
+  solve [label="Resolve on a fresh clone\nEnforce all marked heights"]
+  fit [label="Check secondary fit and refit main\nVerify actual owning events"]
+  accept [label="Score complete candidate\nFreeze selected numeric geometry", fillcolor="#dcf6e8"]
+  css -> {dsl go}
+  dsl -> base [label="declaration"]
+  go -> base [label="or contribution"]
+  base -> defaults -> catalog
+  catalog -> solve [label="base"]
+  options -> solve [label="requirements"]
+  solve -> fit -> accept
+  {rank=same; catalog; options}
+}

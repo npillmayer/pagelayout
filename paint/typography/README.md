@@ -39,8 +39,8 @@ func Deliver(ctx context.Context, sequence *pagelayout.Sequence,
 ```
 
 Supply a nonnil context, a selected sequence with typography preparation payloads,
-the pipeline's explicit `render.GlyphOrderer`, all three decoration callbacks,
-and a glyph callback. Use explicit no-ops for decoration you do not draw. Keep
+a `render.GlyphOrderer`, the `Page`, `Frame` and `Box` decoration callbacks,
+and a glyph callback. Add `Marker` for pages with list markers. Use explicit no-ops for decoration you do not draw. Keep
 borrowed fonts usable; preparation may already be closed. Inspect pagination's
 error and `Complete()` before delivering a complete document, visit selected spans
 in document order, and finalize your output after all delivery succeeds.
@@ -110,25 +110,15 @@ not select fonts, drawing primitives or a backend.
 
 ## Paragraph playback
 
-The bridge locates the typed paragraph by `content.FragmentID` and checks its
-group, owner, atomic parent and composed origin. It supplies the group's existing
-resolved foreground/default paint to `render.BuildFragmentResult`. Construction
-uses the supplied orderer; the bridge adds no new glyph or cluster ordering rule.
-The shared render paint mapping continues to handle ligatures and explicit
-soft-hyphen replacements.
+Consume glyph ranges in the order received. A single paragraph can produce
+several calls, interleaved with decorations and glyphs from inline objects.
+For example, text before an inline block arrives first, followed by the
+block's contents and then the rest of the outer paragraph. An empty glyph
+range produces no callback, even when the paragraph contains an object.
 
-For each atomic anchor, it submits the preceding glyph range, joins the anchor's
-paragraph-local ID through the full `Input.Occurrences` table, and calls the neutral
-walker's scoped entry point. Then it resumes that same paragraph result. Suffix
-fragments retain their original occurrence IDs. Equal-boundary anchors and
-line-end anchors keep their existing order. Glyph-free paragraphs still enter
-their atomics; empty ranges produce no glyph callback. Transparent glyph colors
-are preserved for the consumer.
-
-The neutral walker owns frame/box phases, continuation edges and validation of
-immediate selected atomic children. It reenters this bridge for each inner
-paragraph. There is no additional flat pass over the fragment's paragraph
-inventory and no sorting by X, source BoxID or structural child order.
+Keep the supplied glyph order and colors, including transparent paint.
+Avoid a second pass over the paragraph inventory or a sort by position.
+Both would disrupt the order of inline objects and surrounding text.
 
 ## Ownership and failures
 
@@ -152,10 +142,6 @@ caller. Inspect `*paint.Error` with `errors.As` and underlying causes with
 `Shipout`'s `DeliveryReport` when your caller needs progress information; calling
 it again redelivers the sequence rather than automatically resuming.
 
-Production imports contain no concrete font adapter or PDF backend. The PDF
-adapter is available separately; semantic text and display-list design remain
-outside this bridge's scope. The existing paragraph painting rules stay unchanged.
-
 ## Run the example
 
 From the pagelayout module directory, with the required sibling checkouts:
@@ -166,8 +152,7 @@ go test ./paint/typography -run '^Example' -v
 
 The example chooses explicit OpenType services and the sibling Gentium Plus font.
 Go runs it from the package directory, so adapt the fixture path when copying it
-into an application. No installed-font search or download is performed. Run
-`go test ./paint/...` for both packages' full checks.
+into an application. Supply the font path explicitly.
 
 ## Finished Box assemblies
 
@@ -184,6 +169,6 @@ closed, but borrowed font/image resources must remain valid. No shaping, fitting
 or child layout occurs. Inspect `paint.Error.Occurrence` for the containing manual
 placement on failure; native paragraph/source context remains available too.
 
-The [SVG proof](../../extension/testdata/proof/README.md) extracts two native child
-scopes, includes an inline atomic, packs them with spacers and a supplied image,
-and paints after service/session closure with sealed counters.
+See the [text and image example](../../extension/testdata/proof/box-composition.svg)
+and the [comparison of three paragraph inputs](../../extension/testdata/proof/supplied-group.svg).
+Both use finished boxes after the preparation sessions close.

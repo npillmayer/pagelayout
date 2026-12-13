@@ -19,16 +19,19 @@ type GeneratedOrigin struct {
 	Template layout.BoxSourceRef
 }
 
-// Valid distinguishes generated origin from absent source information.
+// Valid reports whether Name is nonblank UTF-8 and Template is absent or valid.
 func (o GeneratedOrigin) Valid() bool {
 	return strings.TrimSpace(o.Name) != "" && utf8.ValidString(o.Name) && (o.Template == (layout.BoxSourceRef{}) || o.Template.Valid())
 }
 
 // TextRequest supplies concrete decoded UTF-8 and a resolved paragraph style.
-// Text is plain text, never markup or a template. The shared normal/pre whitespace
-// processor runs before typography; pre tabs expand to four spaces. No HTML parser
-// preprocessing (such as stripping a pre element's initial LF) occurs here.
-// Fonts and shaping services belong to the injected Preparer, not the request.
+// Set Origin.Name even for empty text. Markup, placeholders and U+FFFC are
+// literal text. WhiteSpace "pre" preserves the initial LF and expands each tab
+// to four spaces. WhiteSpace "normal" collapses spaces across run boundaries.
+//
+// Start with textstyle.Initial and supply a matching Foreground when changing
+// Color. Use normal line height, normal or isolate bidi and none or manual
+// hyphenation. The typography backend requires a hyphenator for manual mode.
 type TextRequest struct {
 	Text   string
 	Style  textstyle.Style
@@ -48,13 +51,15 @@ type generatedSource struct {
 }
 
 // NewGeneratedGroup constructs a fresh paragraph without a backend. The request
-// style is the paragraph owner style. Nil runs use it throughout. Explicit runs
-// must cover the string exactly once, in order, and agree with the owner on
-// direction, bidi policy, whitespace and hyphenation. Empty text needs no runs.
+// style supplies the owner defaults, even if the first run differs or all text
+// disappears. Nil runs apply that style throughout. A non-nil slice must cover
+// the entire string in order with contiguous, nonempty runs at UTF-8 boundaries.
+// Each run must match the owner's direction, bidi, whitespace and hyphenation.
 //
-// The result owns its slices and retains immutable source identities. Pass it
-// unchanged to AdmitGroup or PrepareGroup. Failure returns a zero GroupInput
-// and a PreparationError.
+// The result has fresh source identities and owns its slices. Its [TextSourceSpan]
+// records preserve every contributor to a collapsed space. Pass the result
+// unchanged to [AdmitGroup] or [PrepareGroup]. On failure the result is zero
+// and a [PreparationError] identifies the origin and any valid source range.
 func NewGeneratedGroup(request TextRequest, runs []GeneratedRun) (GroupInput, error) {
 	if err := validateGeneratedRuns(request, runs); err != nil {
 		return GroupInput{}, err
@@ -62,37 +67,7 @@ func NewGeneratedGroup(request TextRequest, runs []GeneratedRun) (GroupInput, er
 	if runs == nil && len(request.Text) != 0 {
 		runs = []GeneratedRun{{End: uint64(len(request.Text)), Style: request.Style}}
 	}
-	cs := layout.DefaultComputedStyle()
-	cs.FontSizePx = float32(request.Style.FontSize.CSSPixels())
-	cs.WhiteSpace = projectedWhitespace(request.Style.WhiteSpace)
-	owner := &layout.LayoutNode{
-		BoxID: 1, Box: layout.BoxAnonymousBlock, FC: layout.FCBlock, Style: &cs,
-		AllowTextOverflow: request.Style.WhiteSpace == "pre",
-	}
-	group := &layout.LayoutNode{BoxID: 2, Box: layout.BoxAnonymousInline, FC: layout.FCInline, Style: &cs}
-	owner.Children = []*layout.LayoutNode{group}
-	// The native paragraph has one decoded source and a distinct text box
-	// per authored run. Every NodeID and HTML SourceRef remains zero.
-	r := &generatedSource{TextRequest: request, styles: make(map[layout.BoxID]textstyle.Style, len(runs))}
-	nodes := map[layout.BoxID]*layout.LayoutNode{1: owner, 2: group}
-	for i, run := range runs {
-		id := layout.BoxID(i) + 3
-		leaf := cs
-		leaf.FontSizePx = float32(run.Style.FontSize.CSSPixels())
-		ref := boxtext.TextRef{Source: 1, Range: boxtext.TextRange{Start: run.Start, End: run.End}}
-		nodes[id] = &layout.LayoutNode{BoxID: id, Box: layout.BoxText, Style: &leaf, Text: ref}
-		group.Children = append(group.Children, nodes[id])
-		r.styles[id] = run.Style
-	}
-	s := &snapshot{
-		generated: r, sources: make([]SourceInfo, 1), paint: make([]Paint, 1),
-		trees: make([]materialTree, 2),
-		texts: map[boxtext.TextSourceID]TextInfo{1: {ID: 1, Text: request.Text}},
-	}
-	s.trees[1] = materialTree{scope: layout.NewBoxSourceScope(), root: owner, nodes: nodes}
-	s.trees[1].groups = []GroupInfo{{
-		Group: Box{s, 1, 2}, Owner: Box{s, 1, 1}, TextStyle: request.Style, Generated: request.Origin,
-	}}
+	s := newGeneratedSource(request, runs)
 	g, err := s.extractGroup(1, 0)
 	if err != nil {
 		failure := extractionFailure(err)
@@ -105,11 +80,11 @@ func NewGeneratedGroup(request TextRequest, runs []GeneratedRun) (GroupInput, er
 	return *g, nil
 }
 
-// PrepareText prepares one generated paragraph through the ordinary Preparer
-// lifecycle. Failure publishes neither result and releases completed handles.
-// Generated paragraphs use native paragraph structure with no DOM nodes or HTML
-// source IDs. Snapshot.Document returns nil. Groups/Input expose their origin.
-// The session owns preparation, while configured fonts/services stay borrowed.
+// PrepareText prepares a single-style paragraph, including its generated text
+// boxes. [PreparedSnapshot.Document] returns nil. Inspect the origin through
+// [PreparedSnapshot.Groups] or [PreparedSnapshot.Input]. Close the returned
+// session after execution. Failure releases acquired handles and returns nil
+// results. For multiple styles use [NewGeneratedGroup] and [PrepareGroup].
 func PrepareText(request TextRequest, backend Preparer) (*PreparedSnapshot, *PreparationSession, error) {
 	g, err := NewGeneratedGroup(request, nil)
 	if err != nil {
@@ -120,6 +95,48 @@ func PrepareText(request TextRequest, backend Preparer) (*PreparedSnapshot, *Pre
 			fmt.Errorf("%w: explicit preparer required", ErrInvalidPreparation))
 	}
 	return prepareGroups(preparedData{source: g.Group.owner, inputs: []GroupInput{g}}, backend)
+}
+
+// newGeneratedSource gives one paragraph the same owner/group structure used
+// by extracted HTML. Box IDs are local to this fresh scope. Every text leaf
+// addresses its own range of a single decoded string, with no DOM node ID.
+func newGeneratedSource(request TextRequest, runs []GeneratedRun) *snapshot {
+	const (
+		ownerID layout.BoxID = iota + 1
+		groupID
+		firstLeafID
+	)
+	const sourceID boxtext.TextSourceID = 1
+	cs := layout.DefaultComputedStyle()
+	cs.FontSizePx = float32(request.Style.FontSize.CSSPixels())
+	cs.WhiteSpace = projectedWhitespace(request.Style.WhiteSpace)
+	owner := &layout.LayoutNode{
+		BoxID: ownerID, Box: layout.BoxAnonymousBlock, FC: layout.FCBlock, Style: &cs,
+		AllowTextOverflow: request.Style.WhiteSpace == "pre",
+	}
+	group := &layout.LayoutNode{BoxID: groupID, Box: layout.BoxAnonymousInline, FC: layout.FCInline, Style: &cs}
+	owner.Children = []*layout.LayoutNode{group}
+	r := &generatedSource{TextRequest: request, styles: make(map[layout.BoxID]textstyle.Style, len(runs))}
+	nodes := map[layout.BoxID]*layout.LayoutNode{ownerID: owner, groupID: group}
+	for i, run := range runs {
+		id := firstLeafID + layout.BoxID(i)
+		leaf := cs
+		leaf.FontSizePx = float32(run.Style.FontSize.CSSPixels())
+		ref := boxtext.TextRef{Source: sourceID, Range: boxtext.TextRange{Start: run.Start, End: run.End}}
+		nodes[id] = &layout.LayoutNode{BoxID: id, Box: layout.BoxText, Style: &leaf, Text: ref}
+		group.Children = append(group.Children, nodes[id])
+		r.styles[id] = run.Style
+	}
+	s := &snapshot{
+		generated: r, sources: make([]SourceInfo, 1), paint: make([]Paint, 1),
+		trees: make([]materialTree, 2),
+		texts: map[boxtext.TextSourceID]TextInfo{sourceID: {ID: sourceID, Text: request.Text}},
+	}
+	s.trees[1] = materialTree{scope: layout.NewBoxSourceScope(), root: owner, nodes: nodes}
+	s.trees[1].groups = []GroupInfo{{
+		Group: Box{s, 1, groupID}, Owner: Box{s, 1, ownerID}, TextStyle: request.Style, Generated: request.Origin,
+	}}
+	return s
 }
 
 func validateGeneratedRuns(r TextRequest, runs []GeneratedRun) error {

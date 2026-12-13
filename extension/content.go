@@ -26,9 +26,8 @@ type contentData struct {
 	scope        *contentScope
 }
 
-// Each extraction has its own execution scope; copies and remainders retain it.
-// The original parent association remains available for future composition.
-// It never retains mutable execution services.
+// Copies and remainders share an extraction scope. Its parent and original
+// ordinal identify the child even when earlier siblings have been consumed.
 type contentScope struct {
 	parent  *contentData
 	ordinal int

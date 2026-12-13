@@ -1,29 +1,28 @@
-# Typst: Language, Content Model, and Extensibility Architecture
+# Typst language and extensibility
 
-**Technical reference — December 2026**  
-**Scope:** Typst's programming model, its connection to the typesetting engine, and the architectural ideas relevant to extensible document processing systems.
+This background reference describes Typst on its own terms. The
+[extension API design](../API.md) defines the contracts in `pagelayout`.
+Typst is neither a runtime dependency nor a scripting language accepted by
+the Go module.
 
-## 1. Executive summary
+| Question | Sections |
+| --- | --- |
+| What can a document author construct or transform? | Language, content values, functions, set and show rules (2–6) |
+| What becomes available at layout time? | Context, measurement, introspection and state (7–10) |
+| How does the engine expose these capabilities? | Realization, native bindings and plugins (11–14) |
+| Where are these mechanisms used? | Package examples and levels of extensibility (15–16) |
 
-Typst's programming language is not merely an extension language attached to a typesetting engine. It is an integral part of the document processing system. Markup, programming, styling, content transformation, mathematical notation, and layout-dependent computation share a common content model.
+These examples illustrate mechanisms. They have not been independently
+compiled or checked against a pinned release. Rust declarations are abbreviated.
 
-The central design decision is to represent structured document content as a first-class value. Functions can construct, inspect, combine, and transform content without committing it to physical positions on a page. A separate realization and layout process interprets these values, evaluates contextual computations, resolves document locations, and produces positioned frames.
+## 1. Content model
 
-Typst's extensibility is consequently less a matter of exposing unrestricted access to the internals of the engine than of providing carefully chosen abstractions through which user code participates in the document processing lifecycle.
-
-The particularly relevant architectural concepts are:
-
-- First-class structured content.
-- Scoped styling and selector-based transformations.
-- Realization as a bridge between semantic content and physical layout.
-- Deferred evaluation in the appropriate document or layout context.
-- Document introspection, including queries and resolved locations.
-- Document-ordered state transitions rather than arbitrary interpreter-global mutations.
-- Iterative layout with feedback from introspection.
-- Native type bindings and capability declarations generated using Rust procedural macros.
-- A separate, restricted WebAssembly plugin mechanism for external computation.
-
-This document describes Typst on its own terms. A comparison with a possible Starlark-based architecture is deliberately deferred.
+Typst represents structured document content as a first-class value.
+Functions can construct, inspect, combine and transform content before
+placement. Realization applies styling and transformation rules. Layout
+evaluates contextual computations, resolves document locations and
+produces positioned frames. This allows markup, program logic, styling,
+mathematics and layout-dependent computation to share a content model.
 
 ## 2. A unified document programming language
 
@@ -566,7 +565,7 @@ The language's restrictions on arbitrary side effects and its document-specific 
 
 ## 12. Binding native Rust types to the language
 
-Typst's implementation uses Rust procedural macros to expose native functionality to its own language. This is especially relevant to the earlier discussion of automated bindings between a native application and a scripting environment.
+Typst's implementation uses Rust procedural macros to expose native functionality to its own language.
 
 The major crates relevant to this architecture include:
 
@@ -657,7 +656,7 @@ In particular, an ordinary function cannot generally be used as if it were a nat
 // #show theorem: ...
 ```
 
-Users can approximate some of the required behavior through labels, metadata, counters, state, and configurable wrapper functions. Genuine user-defined types integrated with set and show rules have been identified as a future direction in Typst's [roadmap](https://typst.app/roadmap/).
+Users can approximate some of the required behavior through labels, metadata, counters, state, and configurable wrapper functions.
 
 This yields a useful distinction between the forms of extensibility available through the public scripting API.
 
@@ -753,65 +752,7 @@ The layers are not necessarily executed in this numerical order. For example, a 
 
 The native engine retains control over the principal algorithms for shaping, line breaking, region layout, pagination, and rendering.
 
-## 17. Architectural findings relevant to another typesetting system
-
-The most transferable concepts are independent of Typst's concrete syntax. They arise from the domain model, processing stages, and contracts between native code and user-defined computation.
-
-### 17.1 First-class content
-
-Represent structured document fragments as values that can be constructed, inspected, passed to functions, and composed independently of their physical placement.
-
-**Rationale:** Content construction should not prematurely commit to geometric layout. Reusable templates and transformations can operate on semantic structures.
-
-### 17.2 Realization
-
-Distinguish semantic content from the structures required by physical layout. Permit transformations and contextual construction at explicitly defined points in the transition between them.
-
-**Rationale:** A semantic element is not necessarily identical to its visual representation. An intermediate realization mechanism permits flexible customization while preserving the responsibilities of the native layout algorithms.
-
-### 17.3 Transformational rules
-
-Provide a mechanism to select semantic elements and apply scoped transformations that return new structured content.
-
-**Rationale:** Style overrides alone cannot express arbitrary changes in content structure. Transformation rules complement declarative styling without requiring unconstrained access to engine internals.
-
-### 17.4 Deferred evaluation
-
-Represent computations that cannot yet be performed as deferred objects, evaluated only when the necessary style, location, or layout context is available.
-
-**Rationale:** Many typographic values depend on information that is not available during initial document evaluation. Explicit deferral prevents premature resolution and makes contextual dependencies visible.
-
-### 17.5 Document introspection
-
-Expose a deliberately designed query interface for semantic elements, document locations, counters, and other resolved document information.
-
-**Rationale:** Relationships such as running headers and cross-references can often be expressed more robustly through document queries than through persistent imperative callbacks.
-
-### 17.6 Document-ordered state and iterative computation
-
-Associate state transitions with document content or locations, rather than relying solely on mutations performed in interpreter execution order. Recognize and manage dependencies that require repeated layout.
-
-**Rationale:** Speculative layout, backtracking, deferred placement, and repeated evaluation need well-defined state lifetimes. Document-ordered transitions and bounded fixed-point computation provide a coherent model for these cases.
-
-### 17.7 Native capability declarations
-
-Use native binding declarations that express both the script-facing API and the type's participation in the processing lifecycle.
-
-**Rationale:** Mechanical field and method exposure is necessary but insufficient for semantic integration. Explicit capabilities can describe whether a native element is locatable, countable, referenceable, or subject to specific processing rules.
-
-### 17.8 Deliberate extension boundaries
-
-Expose enough functionality to support meaningful customization, but distinguish between semantic composition, layout-dependent decisions, and changes to native engine algorithms.
-
-**Rationale:** Encapsulating computationally intensive or invariant-sensitive internals can simplify performance optimization, reproducibility, caching, and correctness. Conversely, deeper extension points may be justified where a system explicitly aims to make such operations programmable.
-
-### 17.9 Deferred comparison
-
-These findings do not constitute a proposal to replace an existing HTML/CSS-based architecture with Typst. Nor do they require building a new programming language. The next stage is to examine which of these concepts can be implemented with Starlark and a native Go domain model, and which depend on choices specific to Typst.
-
-The relevant comparison will be architectural rather than primarily syntactic: content representation, scope, evaluation timing, contextual information, state, capabilities, binding infrastructure, and the placement of extension boundaries in the existing pipeline.
-
-## 18. References and further reading
+## 17. References and further reading
 
 ### Language and public API
 
@@ -830,7 +771,6 @@ The relevant comparison will be architectural rather than primarily syntactic: c
 - [State](https://typst.app/docs/reference/introspection/state/)
 - [Counter](https://typst.app/docs/reference/introspection/counter/)
 - [Plugin](https://typst.app/docs/reference/foundations/plugin/)
-- [Roadmap](https://typst.app/roadmap/)
 
 ### Native implementation
 
@@ -847,7 +787,3 @@ The relevant comparison will be architectural rather than primarily syntactic: c
 - [CeTZ](https://typst.app/universe/package/cetz/)
 - [Fletcher](https://typst.app/universe/package/fletcher/)
 - [Codly](https://typst.app/universe/package/codly/)
-
----
-
-**Scope and verification note:** This is a standalone consolidation of the preceding research and discussion, not a fresh audit of a pinned Typst release. The examples illustrate the mechanisms and have not been independently compiled or executed for this document. Internal Rust declarations are abbreviated; crate structure and public API behavior may evolve. The diagrams are explanatory abstractions supplied as Mermaid source or plain text so that this reference is self-contained and does not require separate image assets.

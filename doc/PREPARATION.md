@@ -1,15 +1,30 @@
 # Preparation, measurement and fitting
 
 Preparation turns normalized inline groups into reusable paragraph material
-without fixing widths, atomic interiors or line breaks. `content.Prepare` and
-`content.PrepareGroup` publish an immutable `PreparedSnapshot` and a separate
+without fixing widths, atomic interiors or line breaks. `content.Prepare`,
+`content.PrepareText` and `content.PrepareGroup` publish an immutable `PreparedSnapshot` and a separate
 `PreparationSession`.
 The optional `preparation/typography` backend connects this neutral protocol to
 font and paragraph services. See its [usage guide](../preparation/typography/README.md).
 
 ![Preparation and execution](diagrams/preparation-pipeline.svg)
 
-## Placement in the pipeline
+[Graphviz source](diagrams/preparation-pipeline.dot)
+
+## Choose an operation
+
+| Question | Native operation | Result |
+| --- | --- | --- |
+| How wide is the available material? | `MeasureIntrinsic` | Border-box width contributions without final placements. |
+| What does the whole subtree look like at a width? | `Layout` | Used geometry and frozen paragraphs, including possible overflow. |
+| Which prefixes can occupy a finite rectangle? | `Fit` or fitting enumeration | Alternatives with geometry, coverage and exact checkpoints. |
+| Which alternative belongs on this page? | [`PageAttempt`](SHIPOUT.md#one-page-attempt) | One page candidate or an explicit outcome. |
+
+For direct execution with the typography adapter, compare the executable
+[layout](../preparation/typography/example_test.go) and
+[finite fitting](../preparation/typography/fit_example_test.go) examples.
+
+## From normalized trees to groups
 
 Content loading retains original source styles and builds private unsized box
 trees. Pure `layout.InlineGroups` enumeration identifies each normalized group,
@@ -31,7 +46,8 @@ processed text, style/paint/policy spans, isolate scopes, source maps, atomic
 occurrences and source events. Public accessors return independent copies;
 backend callbacks never receive mutable source trees.
 
-`text.PrepareInline` supplies normal/pre processing with four-space tab expansion. All processed
+[Whitespace processing](WHITESPACE.md) uses `text.PrepareInline` for normal
+and preformatted text, including four-space tab expansion. All processed
 ranges use UTF-8 bytes. A collapsed whitespace byte takes style, paint, policy
 and isolate ownership from its first contributing source byte; source maps
 retain every contributor. Omitted bytes remain represented in source mappings.
@@ -70,8 +86,9 @@ must provide the matching foreground. On the way to shaping, the
 
 Source events remain out of band. Source decoded bytes, processed paragraph
 bytes, atomic occurrences and structural boundaries are not interchangeable.
-Fitting maps actual rendered cluster coverage back to these records; advancing
-a logical byte coordinate alone does not establish placement of an event.
+Fitting maps cluster coverage and consumed controls back to these records.
+A preserved LF can carry an event on a glyphless line. Advancing a logical
+byte coordinate alone cannot establish placement.
 
 ## Neutral preparation protocol
 
@@ -87,7 +104,7 @@ All three paths use the same driver.
    services without font, coverage, scale, stream, shaping or layout work.
 3. Call `Preparer.PrepareGroup` eagerly with a fresh copy per group. Each
    result must match the qualified group and owner and return an exclusively
-   owned GroupHandle.
+   owned `GroupHandle`.
 4. Publish both snapshot and session only after every group succeeds.
 
 A failure publishes neither object. Completed handles release in reverse order;
@@ -95,7 +112,7 @@ cleanup continues after errors and preserves both original and cleanup causes.
 `PreparationError` reports stage, qualified handles and source/range where known.
 There is no default backend or fallback that silently changes authored policy.
 
-Each successful pair has a distinct opaque PreparationID. Snapshot Groups/Input
+Each successful pair has a distinct opaque `PreparationID`. Snapshot `Groups` and `Input`
 return copied metadata. Whole-document coverage includes every source box.
 Single-group coverage is explicit and limited to the exact group and owner.
 Only a fully prepared HTML source exposes a `Document()` for pagination.
@@ -105,11 +122,10 @@ Typed execution results stay with the backend or caller.
 
 ## Session ownership and lifetime
 
-Serialize execution and shared services, including Close. Reentrant access is
-rejected; there is no concurrent-execution promise or implicit mutex. Copies of
-a session wrapper share one lifecycle. Close is idempotent, drops owned handles
-even when cleanup fails, and returns the same error on repetition. Borrowed
-fonts, resolvers and other services are never closed by the session.
+Serialize execution and shared services, including `Close`. Reentrant access
+fails. Copies of a session wrapper share one lifecycle. `Close` is idempotent,
+drops owned handles even when cleanup fails and returns the same error on
+repetition. The session never closes borrowed fonts, resolvers or other services.
 
 Foreign source/preparation handles and closed/busy sessions fail before backend
 execution. No readiness flag or session pointer belongs in `content.Box`.
@@ -118,24 +134,44 @@ still requires their borrowed font resources to remain valid.
 
 ## Typography services and admitted policy
 
-`typography.New(Config)` requires an explicit preconstructed glyphing.StyleMapper
-and a factory returning a fresh shaping stream. Uniform hyphens:none and
-hyphens:manual groups are admitted; manual requires an explicit-marker Hyphenator
-even when no marker is present. Mixed/auto policies fail preflight with source
-ranges. Omitted bytes and atomic markers do not create mixed policy.
+[`typography.New`](../preparation/typography/bridge.go) requires an explicit
+`glyphing.StyleMapper` and a factory returning a fresh shaping stream. Groups
+can use uniform `hyphens: none` or `hyphens: manual`. Manual hyphenation
+requires an explicit-marker hyphenator even when no marker is present.
+Mixed and automatic policies fail preflight with source ranges. Omitted
+bytes and atomic placeholders do not create mixed policy.
 
-The bridge resolves owner typography separately, retains paint independently and
-passes ItemizeInline's styles unchanged to paragraph preparation. It converts
-physical units with checked finite bounds: CSS DOM DU and typography DU are not
-interchangeable constants. Base encoding/shaping occurs once per group. Manual
-replacement alternatives may legitimately discover or shape lazily during
-execution; intrinsic measurement retains upstream restrictions on such cases.
+The bridge resolves owner typography separately, retains paint independently
+and passes the styles returned by `ItemizeInline` unchanged to paragraph
+preparation. Base encoding and shaping occur once per group. Manual replacement
+alternatives can involve lazy discovery or shaping during execution. Multiple
+eligible splits inside a single text box can exceed intrinsic measurement's
+supported profile.
 
 The bidi callback can represent only one open and one close at a byte offset.
 Coincident nested boundaries fail preflight instead of changing text or narrowing
 the loader's accepted source profile. Positive fonts, normal/pre whitespace and normal
 line height remain required. There is no installed-font discovery or network
 access in this backend.
+
+### Unit conversions
+
+The DOM and paragraph engine have different design units (DU).
+Source absolute lengths use `DU.CSSPixels()`. At the typography boundary
+`khipu/dimen.FromCSSPixels` and `FromPoints` perform checked conversions.
+
+| Quantity | Rounding into paragraph units |
+| --- | --- |
+| Physical primitives, signed margins and complete-layout width | Nearest |
+| Available finite-fit width | Floor |
+| Intrinsic and first-line minima and incoming atomic border bounds | Ceil |
+
+The core rounds available widths inward and intrinsic contributions outward.
+A pending inside marker's CSS width plus gap is an outward-rounded minimum
+for both intrinsic bounds. Its advance is already present in the leading
+box. A consumed marker contributes no suffix minimum. Actual sub-unit
+overflow remains a failure. [Conversion tests](../preparation/typography/conversion_test.go)
+exercise the wrapped causes and source locations.
 
 ## Intrinsic measurement
 
@@ -164,9 +200,10 @@ tracking, used values and collectors.
 Atomic interiors are completed before outer paragraph delegation. The core's
 RealizedAtomic values contain invocation-specific border sizes; signed margins
 and physical dimensions convert exactly once. Paragraph layout uses explicit
-FirstFit, CSS normal line height and bottom-margin-edge atomics. Normal owners
-use zero side skips; pre owners use zero left skip and a stretchable physical
-right skip, with zero paragraph fill, to preserve ragged-right mixed-mode lines.
+`FirstFit`, CSS normal line height and bottom-margin-edge atomics.
+Ordinary normal paragraphs have zero side skips. [Preformatted alignment](WHITESPACE.md)
+and [cell alignment](CONTENT-LOADING.md#native-tables) use their respective
+paragraph policies.
 
 Publication includes CSS geometry, frozen paragraphs and copied source/paint
 records only after full success. Failed layout returns nil; previous output,
@@ -178,14 +215,29 @@ without retaining session or trial workspace.
 
 ![Core and typography fitting responsibilities](diagrams/preparation-interactions.svg)
 
+[Graphviz source](diagrams/preparation-interactions.dot)
+
 A reusable `content.Fitter` binds a covered root to preparation identity and the
 core structural program. Its opaque continuation is the only authority to
 resume; logical source positions are for inspection and comparison. Fitter
 identity is distinct even for two fitters over the same root.
 
-`typography.Fit` enumerates admissible paragraph prefixes and their exact
-continuations under width/height constraints. Already consumed atomic interiors
-remain frozen. Unconsumed interiors may be realized at a new receiver width.
+[`content.Fit`](../content/fit.go) returns the complete set of admissible
+alternatives or an error. Cancellation or an interrupted backend produces
+no partial list. A valid request can yield no progressing choice.
+`typography.Fit` requires explicit `paragraph.FirstFit` and exposes typed
+paragraph output. The neutral paginator uses `typography.FittingAdapter()`.
+
+| Request or result | Interpretation |
+| --- | --- |
+| `Continuation` | Zero starts at the fitted root. Resume with the exact returned value on that fitter. |
+| `Stop` and `StopReached()` | An optional structural boundary can end a trial before root exhaustion. A text offset alone cannot define a stop. |
+| `IncludeEmpty` | Permits an unchanged choice. Check `Progress()` even if height is zero. |
+| `Complete()` on the alternative | All material in this scope has been consumed. |
+| `Complete` on the request | Complete the available scope at a width, retaining finite overflow. Height, stop, empty-choice and deferred-bound options must be zero. |
+| `MaxSteps` | Optional cap on core traversal. Zero removes this cap. |
+
+Already consumed atomic interiors remain frozen. Unconsumed interiors may be realized at a new receiver width.
 Manual discretionary carry preserves the exact shaped right side; a processed
 byte offset cannot reconstruct that state.
 
@@ -194,8 +246,12 @@ paint edges. Top edges belong to the first fragment, bottom edges to the last,
 and side edges to every fragment. Whole children keep their own edges. Closing
 edges must fit with the final content. Core composition can defer vertical bounds
 for an intermediate fragment, but publication requires a checked fitting result.
-The [pagination contract](SHIPOUT.md) governs local arrangement selection and
-page/state publication.
+[`content.ComposeFragments`](../content/compose.go) places distinct roots from
+the same source snapshot in a receiver. It reuses frozen interiors and applies
+sibling margin rules once. An intermediate trailing margin can collapse with
+the next root. With `DeferVerticalBounds` the caller must check the final
+`FrameComposition.Fits` before accepting material. No margins collapse across
+receivers. [Pagination](SHIPOUT.md) selects among these arrangements.
 
 ## Validation and open extensions
 
@@ -209,16 +265,10 @@ use explicitly loaded pinned fonts, never installed fonts or a network source.
 Weak-reference checks distinguish retained output/font resources from released
 execution handles, factories, streams and rejected alternatives.
 
-Broader hyphenation, whitespace, line-height and inline-edge policies require
-explicit backend contracts. The [whitespace implementation plan](WHITESPACE.md)
-archives the initial proposal; current normal/pre contracts are documented in
-[content](../content/README.md#prepared-whitespace-and-retained-overflow). The
-bridge selects physical-left pre alignment, including RTL, and prohibits a soft
-break after a pre owner's generated inside marker. Deferred whitespace modes
-and dynamic content-height admission remain closed. Floats, general replaced content
-and incremental preparation are deferred. Concurrent execution requires
-guarantees from shared services; it cannot be inferred from immutable source or
-output.
+The [whitespace reference](WHITESPACE.md) covers mixed scopes, blank-line
+events, overflow and composition. Additional text policies and concurrent
+execution require explicit backend support. Immutable metadata permits
+inspection independently of the serialized session.
 
 ```sh
 go test ./content ./preparation/typography

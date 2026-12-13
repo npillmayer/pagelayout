@@ -1,27 +1,29 @@
-digraph Layout {
-  graph [rankdir=TB, bgcolor="white", pad=0.25, nodesep=0.4, ranksep=0.5,
-         fontname="Helvetica", fontsize=14];
-  node [shape=box, style="rounded,filled", fillcolor="#f1f5f9", color="#64748b",
-        fontname="Helvetica", fontsize=12, margin="0.18,0.12"];
-  edge [color="#475569", fontname="Helvetica", fontsize=10];
-  graph [label="Production responsibilities and service boundaries", labelloc=t];
-  caller [label="Caller\nFonts, shaping, eligibility, renderer"];
-  root [label="pagelayout\nOwnership, page construction, search, delivery", fillcolor="#dbeafe"];
-  content [label="content\nSource, boxes, neutral preparation/fitting"];
-  template [label="template\nCSS collection + compiled receivers"];
-  bridge [label="preparation/typography\nExplicit backend + frozen paragraphs", fillcolor="#dcfce7"];
-  boxes [label="css-box-layout\nNormalization, registers, geometry, fragments"];
-  dom [label="w3c-dom\nCSS inspection, source styling, checked values"];
-  typography [label="typography / khipu\nReusable paragraphs + exact continuations"];
-  caller -> root;
-  caller -> bridge [label="injected services"];
-  root -> content;
-  root -> template;
-  bridge -> content [label="implements neutral protocols"];
-  bridge -> typography;
-  content -> boxes;
-  content -> dom;
-  template -> boxes;
-  template -> dom;
-  { rank=same; content; template; bridge; }
+digraph design_packages {
+  graph [rankdir=TB, bgcolor="white", pad=0.16, nodesep=0.38, ranksep=0.48]
+  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=12,
+        penwidth=1.1, color="#396477", fillcolor="#edf5f8", fontcolor="#123745", margin="0.14,0.10"]
+  edge [arrowsize=0.72, color="#456779", fontname="Helvetica", fontsize=10, fontcolor="#123745"]
+  caller [label="Host application", fillcolor="#fff3db"]
+  cli [label="pgtmpl"]
+  root [label="pagelayout"]
+  content [label="content"]
+  tpl [label="template"]
+  dsl [label="template/dsl"]
+  ext [label="extension"]
+  prep [label="preparation/typography"]
+  paint [label="paint"]
+  typed [label="paint/typography"]
+  style [label="internal/generatedstyle"]
+  caller -> {ext typed root prep} [style=dashed]
+  typed -> {paint root content prep}
+  paint -> {root tpl content}
+  root -> {content tpl}
+  prep -> {content style}
+  ext -> content
+  content -> style
+  cli -> tpl
+  tpl -> dsl
+  {rank=same; cli; root; ext; prep}
+  {rank=same; tpl; content}
+  {rank=same; style; dsl}
 }

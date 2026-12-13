@@ -375,8 +375,7 @@ becomes a diagnostic-limit failure. Other work-limit failures keep their origina
 limit identity when occupying that slot. A limit diagnostic's `Limit` and
 `Maximum` identify the field and its configured cap.
 
-The defaults remain adjustable working hypotheses. Only authored adjacent
-equalities consume the equation budget; generated CSS anchors and internal box
-alignment do not. For HTML loading, set `template.LoadOptions.ConstraintLimits`
-to apply these budgets independently to each block. Exceeding a work limit is
-an error, not evidence that the page geometry is impossible.
+For HTML loading, set `template.LoadOptions.ConstraintLimits` to apply
+the budgets independently to each block. Count one equation per authored
+equals sign. For example, `a.top = b.top = c.top` uses two. Handle a work
+limit separately from an unsatisfiable layout.

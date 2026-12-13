@@ -9,6 +9,8 @@ import (
 	"github.com/npillmayer/pagelayout/content"
 )
 
+// ErrBlockFlowSelection indicates invalid entries, a malformed request or
+// a selection applied to a different flow version.
 var ErrBlockFlowSelection = errors.New("invalid or foreign block-flow selection")
 
 // BlockFlow is a persistent FIFO of explicitly admitted entries.
@@ -31,7 +33,11 @@ func NewBlockFlow(queue registers.Register[content.Block]) (BlockFlow, error) {
 	}
 	return BlockFlow{&blockFlowData{queue}}, nil
 }
+
+// Valid reports whether s is an initialized flow, including a drained one.
 func (s BlockFlow) Valid() bool { return s.data != nil }
+
+// Register returns the persistent FIFO for this version, including any partial head.
 func (s BlockFlow) Register() registers.Register[content.Block] {
 	if !s.Valid() {
 		return registers.Register[content.Block]{}
@@ -49,12 +55,16 @@ type BlockFlowSelection struct {
 	progress bool
 }
 
-func (s BlockFlowSelection) Valid() bool     { return s.from != nil }
+// Valid reports whether the trial completed, including a no-fit result.
+func (s BlockFlowSelection) Valid() bool { return s.from != nil }
+
+// Box returns frozen output, or a zero box when the trial made no progress.
 func (s BlockFlowSelection) Box() layout.Box { return s.output }
 
 // Count reports fully consumed entries; use Progress to include partial entries.
 func (s BlockFlowSelection) Count() int { return s.count }
 
+// Progress includes partial entries and completed entries of zero height.
 func (s BlockFlowSelection) Progress() bool { return s.progress }
 
 // Accept returns the selected suffix only for the exact input version. Applying
@@ -91,6 +101,7 @@ func EnumerateBlockFlow(ctx context.Context, from BlockFlow, req content.BlockRe
 	}
 	return content.EnumerateBlocks(ctx, blockFlowInputs(from), req, executor, func(a content.BlockSelection) bool { return yield(blockFlowSelection(from, a)) })
 }
+
 func blockFlowInputs(from BlockFlow) []content.Block {
 	var inputs []content.Block
 	for b, rest, ok := from.data.queue.Take(); ok; b, rest, ok = rest.Take() {
@@ -98,6 +109,7 @@ func blockFlowInputs(from BlockFlow) []content.Block {
 	}
 	return inputs
 }
+
 func blockFlowSelection(from BlockFlow, selected content.BlockSelection) BlockFlowSelection {
 	to := from.data
 	if selected.Progress() {

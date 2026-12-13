@@ -1,0 +1,460 @@
+# Extension API design
+
+The extension API lets application code try several placements of the same
+prepared material and keep one result. A trial leaves its input reusable. Its
+result separates **what to paint** from **where to resume**. A formatter can
+arrange children without gaining authority to advance a page register.
+
+The [Go package guide](../extension/README.md) contains client examples. The
+contracts below apply to the Go API. [Open design questions](#open-design-questions)
+describe capabilities outside that API.
+
+## Current package dependencies
+
+The only direct imports of [`pagelayout/extension`](../extension/) outside the
+standard library are `pagelayout/content` and `css-box-layout/layout`. Each
+arrow points to a direct production dependency among the selected packages.
+The two green arrows are the extension's imports.
+
+![Extension, pagination, painting and typography share content and core geometry](diagrams/api-dependencies.svg)
+
+[Graphviz source](diagrams/api-dependencies.dot)
+
+| Package | Contract at the extension boundary |
+| --- | --- |
+| `css-box-layout/layout` | Owns geometry, immutable finished boxes, composition, capability identities, exact cuts and neutral container and fragmentation interfaces. |
+| [`content`](../content/) | Connects core boxes and continuations to source identity, preparation, fitting, logical coverage, paint and retained paragraph payloads. Uses core `text` and `registers`, the DOM and style packages and `internal/generatedstyle`. |
+| [`extension`](../extension/) | Presents immutable values and scoped Go services, checks associations and binds application callbacks for a run. |
+| [`preparation/typography`](../preparation/typography/) | Supplies implementations of the paragraph services through `content` interfaces. Concrete typography and khipu stay on this side of the interface. |
+| [`pagelayout`](../block_flow.go) | Owns persistent block flows using `content.Block` and core registers. Separately owns source pagination and frame trials against `template` catalogs. |
+| [`paint`](../paint/) and [`paint/typography`](../paint/typography/) | Traverse frozen output. The typography bridge interprets retained paragraphs and submits glyphs. |
+
+**Runtime calls can go in the opposite direction.** The application supplies
+[`*extension.Execution`](../extension/execution.go) through interfaces owned
+by the engines. No production engine imports `extension`. The host chooses
+the concrete backends, bindings and lifetime of external resources.
+
+| Engine interface | Entry points on the injected execution | What crosses the boundary |
+| --- | --- | --- |
+| [`content.ProducerExecutor`](../content/extension.go) | `ProduceContent` | `content.PreparedInput` qualifies a prepared snapshot, root and exact available continuation. |
+| `layout.ContainerExecutor` | `MeasureContainer` and `ComposeContainer` | Capability and containing geometry in, intrinsic widths or a finished Box out. |
+| `layout.FragmenterExecutor` | [`EnumerateFragments`](../extension/fragmentation.go) | Capability, finished input, local budget and checked split alternatives. |
+
+`content.NewPreparedInput` checks the native association without advancing it.
+Private fitter state, DOM nodes, callback registries and mutable session handles
+stay with their owners. Formatting has no dependency on script bindings or a
+rendering service.
+
+## Content and boxes
+
+A prepared paragraph already has resolved source styles, font choices and reusable
+base shaping. The receiver supplies geometry. Line breaks and page positions
+remain undecided. Manual discretionary alternatives can require lazy shaping.
+Assembly and painting of a finished result never run shaping or layout.
+
+| Value | Meaning | What a copy preserves |
+| --- | --- | --- |
+| `content.Box` | A source box in a particular snapshot and normalized tree | Qualified identity. A local numeric box ID alone is insufficient. |
+| [`extension.Content`](../extension/content.go) | Whole prepared material, an available suffix, an exhausted scope or an admitted custom block | Source, preparation and scope associations, including any exact checkpoint. |
+| [`extension.Item`](../extension/items.go) | One remaining immediate child | Exact parent value, kind and original ordinal. |
+| `extension.Selection` | One completed trial | Exact input, progress, output and `Rest()`. |
+| `extension.Box` | Finished, immutable geometry with optional retained output | A `layout.Box` with local placements, paint and coverage. It carries no authority to resume. |
+| `content.SelectedBox` | A structural occurrence in a selected native fragment | Inspection of the selected structure, including retained paragraph facts. |
+
+`NewContent` admits a covered normal-flow block. Construction needs no live
+session and consumes nothing. A zero Content is invalid and reports
+`Empty() == false`. A valid whole block with no visible text can still owe
+an opening, an event or a closing edge. Only logical exhaustion makes
+`Empty()` true. The same distinction applies to a paragraph with no child items.
+
+### Exact scopes and remainders
+
+Suppose a parent has immediate children A, B and C. A frame consumes A and
+part of B. The parent's rest exposes B at ordinal 1 with `Continued` set and
+C at ordinal 2 with `Continued` clear. A cut between two grandchildren of B
+still continues B. Starting the parent alone does not start C.
+
+- `Content.Items` reads the normalized structure without a backend call.
+  A `BlockItem` can be an anonymous wrapper. A `ParagraphItem` covers one
+  inline group, including its runs and atomic objects. The paragraph is a leaf.
+  Returned slices and inspection facts are copies. `ItemInfo.Box` describes
+  the original source, even on a suffix.
+- `Item.Content` projects exactly the available child. Filling the extracted
+  B stops at B's end. It cannot consume C or advance the parent. Constructing
+  fresh Content from the source box would instead replay the whole B.
+- `PreparedSnapshot.Children`, `BlockChild` and `ParagraphChild` inspect and
+  project core traversal state. `NewFitterFrom` binds a retained program to its
+  matching preparation. Separate extractions have independent scope identities.
+  The service keeps their fitters separate even for identical source roots.
+- A continued block keeps pending edges, inherited source font context,
+  discretionary carry and already selected atomic interiors. Unconsumed
+  interiors can resolve at another width. The child has its own receiver,
+  excluding ancestor decoration. Top edges occur on the first fragment, side
+  edges throughout and bottom edges on completion. Margins do not collapse
+  across receivers.
+- An extracted paragraph uses the offered line measure and keeps inline styles
+  and selected objects. The owner's width, margins, padding, borders and
+  background stay outside it.
+
+A logical endpoint compares progress. Equal positions can hide different
+discretionary choices. Consuming a leading marker can advance a step at byte
+offset zero. Only the exact returned continuation can resume a trial.
+
+### Supplied paragraphs and identity
+
+[Supplied text](../extension/text.go) enters the same preparation boundary as
+source text. A text service owns the resulting preparations.
+
+| Input | Admission and identity |
+| --- | --- |
+| `PrepareText` | Literal UTF-8 string, resolved `textstyle.Style` and `GeneratedOrigin` with a nonblank name and optional template association. A fresh generated identity has no invented HTML ranges. Markup, U+FFFC and placeholders are literal text. |
+| `content.NewGeneratedGroup` | A fresh paragraph with owner defaults or explicit nonempty, contiguous, UTF-8-aligned byte runs covering the original string. Runs agree with the owner on direction, bidi, whitespace and hyphenation. |
+| `preparation/typography.GroupFromStyledText` | Converts concrete typography styles and a supplied owner, including for empty input. Keeps paint separate. The supported mapping uses normal bidi and line height and disabled hyphenation. |
+| `PrepareGroup` | Reuses a whole, unmodified `content.GroupInput`. It preserves original source or generated identity, mixed styles and paint while creating a fresh preparation. The original session can be closed. |
+
+The resolved text profile admits matching color and foreground, normal line
+height, normal or preformatted whitespace, LTR or RTL, normal or isolate bidi,
+and none or manual hyphenation with explicit services. Normalization preserves
+the contributors to a collapsed space and the original byte of a four-space
+preformatted tab. The first contributor supplies collapsed styling.
+
+`content.AdmitGroup` checks against original extraction. Inline objects and
+their interiors, list markers and owning events, including empty links, require
+the original context. The supplied group must be the owner's only child
+for isolated preparation. Extension extraction requires a normal-flow owner,
+excluding table cells. Neutral `PrepareText` and `PrepareGroup` publish a
+snapshot/session pair with no document. The generated tree includes its
+source leaves, while isolated group preparation keeps just the required
+owner and group. [Preparation](PREPARATION.md) defines the shared backend boundary.
+
+## Measurement, layout and filling
+
+Requests use finite nonnegative CSS pixels. Zero is a definite width. Width
+supplies containing space. Source sizing still determines the block's used
+dimensions. For a 200 px receiver with zero margins and borders, the following
+border widths illustrate why a complete result can overflow.
+
+| Authored content width | Horizontal padding | Border width |
+| --- | --- | ---: |
+| auto | none | 200 |
+| 50% | none | 100 |
+| 300 px or 150% | none | 300 |
+| 100% | 10 px on each side | 220 |
+
+[`Intrinsic`](../extension/intrinsic.go) reports finite contributions with
+`0 ≤ MinContent ≤ MaxContent`. Block bounds include border and padding,
+exclude root margins and include child and atomic margins once. Detached
+paragraphs contribute natural inline widths. The request width resolves
+containing dimensions. A percentage inside an indefinite auto scope can
+remain unresolved, including inside a pending atomic. That is an error.
+Exact suffix measurement skips consumed children and objects and retains
+pending carry. A pending marker's width and gap impose a minimum once.
+Exhausted inputs measure zero after validation. Measurement neither binds
+the input to a service nor guarantees fit.
+
+[`Layout` and `Fill`](../extension/layout.go) both honor source sizing.
+`Layout` completes the available scope without a height cut and retains finite
+overflow. `Fill` takes a finite receiver and an explicit policy. `MostProgress`
+requires complete enumeration, chooses the furthest logical endpoint and retains
+the first exact checkpoint at a tie. Fit checks allocation and descendant bounds.
+Only authorized text can overrun its exact owner's horizontal allocation.
+Structural, atomic, marker and vertical checks remain in force.
+
+| Trial outcome | `Progress()` | `Box()` | `Rest()` |
+| --- | --- | --- | --- |
+| Proper fitting prefix | true | Frozen prefix | Exact suffix |
+| Complete, including zero-height consumption | true | Frozen result | Valid exhausted value |
+| Exhaustive no-fit | false | Invalid | Original input |
+| Already exhausted | false | Invalid | Same exhausted value |
+| Invalid request, unavailable execution, cancellation, work limit or backend failure | false | Invalid | Invalid |
+
+The last row returns an error and an invalid Selection. All successful trials
+return valid rest. `MaxSteps` on layout and fill limits core work, with zero
+for no such cap. Intrinsic measurement has no step parameter. Interrupted
+enumeration cannot publish an interim choice. `*extension.Error` records the
+operation, available root and wrapped cause. Earlier results remain usable.
+
+## Finished geometry and logical coverage
+
+[`Box` and its geometry types](../extension/box.go) alias the core values.
+`Info` and `Children` return independent inspection results. A present
+baseline is finite and lies in `[0, Height]`. An absent baseline has canonical
+zero ordinate. A zero-size box can be valid. Invalid children, invalid
+dimensions, nonfinite offsets and arithmetic overflow fail construction
+with a core `BoxError` and no partial result.
+
+`Compose` keeps the declared allocation and child order. Origins are relative
+to the parent. Signed offsets, overlaps in physical space and finite overflow
+are representable. `HBox` aligns tops and `VBox` aligns left edges. Packing
+advances by each allocation, rounding the running sum outward, and takes the
+maximum cross dimension. Neither operation infers a baseline or flattens groups.
+`EmptyBox`, `HSpace`, `VSpace` and empty packs are ordinary geometry.
+
+Native width and height come from `FitFragment.Extent`. They include positive
+endpoints and root margin advances. `AllocationBounds` and `ContentBounds`
+retain signed extents, including negative origins. Authorized text overflow
+remains associated with its owner. A small wrapper cannot conceal an oversized
+descendant. Packing applies no extra margins or sibling collapse. For example,
+stacking allocations 30×26 and 38×27 gives 38×53. A second border at local
+(2, 4) starts at (2, 30) in the stack. Native `content.ComposeFragments` has
+separate rules for flow siblings and their margins.
+
+### Ownership and repetition
+
+`layout.NewRetainedBox` attaches neutral allocation and paragraph facts and
+cloneable payloads. [`content.FitAlternative.Box`](../content/finished_box.go)
+adapts a native selection. `BoxOutputRetainer` lets the paragraph backend
+detach source associations. Frozen output keeps copied facts or immutable
+storage, including consumed atomics, without retaining source trees, callbacks,
+fitting checkpoints or sessions.
+
+`content.ValidateBox` checks coverage through nested attachments, including
+structural edges, paragraph completion, markers and images. A placement path
+identifies an occurrence within an assembly. Qualified source identity and
+logical ranges determine whether two occurrences claim the same material.
+
+- Disjoint selected prefixes and suffixes can coexist. Equal local IDs in
+  independent documents are harmless. Source-less spacers can be reused.
+- Preparing one original paragraph twice leaves its source identity intact.
+  Two complete copies conflict even at different coordinates or zero height.
+  `content.ErrOverlappingContent` and `*content.CoverageError` identify the
+  conflict and path. Flow admission checks lower-level assemblies again.
+- Repeating a table header requires permission for the exact fragment sequence.
+  Repeated presentation confers no extra source consumption or ownership events.
+
+`content.BoxFragment` exposes a detached native attachment. A manual parent has
+none. Its children remain inspectable through `layout.WalkBox`. Detached handles
+join to source facts by `SourceIdentity()`. `content.NewImageBox` associates
+explicit dimensions and a fresh generated identity with a named, cloneable
+immutable image resource. `BoxImage` provides inspection. The host supplies
+the decoded resource.
+
+[`paint.WalkBox`](../paint/README.md) and its
+[typography counterpart](../paint/typography/README.md) preflight coverage,
+attachment kinds and required callbacks. They traverse occurrences in
+declaration order, including atomic interiors. Box, marker and image rectangles
+use CSS pixels. Typed glyph origins use big points. A callback failure can
+leave external effects. [Frozen output examples](../extension/testdata/proof/README.md)
+show what survives closure.
+
+## Scoped execution
+
+[`NewLayoutService`](../extension/service.go) borrows a matching prepared
+snapshot, session and compatible `content.GroupFitter`. It owns a lazy fitter
+cache. A whole native scope can use any compatible service for that preparation.
+A selected native remainder, even exhausted, belongs to its originating
+service. Descendants extracted from a bound parent inherit that qualification,
+including untouched siblings. Inspection and extraction remain possible after
+closure. New execution validates availability even on exhausted input.
+
+`NewTextService` borrows preparation and fitting backends and owns the sessions
+it creates. Close releases those sessions in reverse order and preserves cleanup
+errors. A document service drops its cache and references, leaving the borrowed
+session with its host. Copies share closure. All use of shared resources,
+including idempotent close, is serialized. Keeping just `Selection.Box()`
+releases the need for resumption state. Borrowed fonts and images must remain
+available through painting.
+
+### Capabilities and callbacks
+
+[`NewProducer` and `NewContainer`](../extension/hooks.go) capture ordered,
+valid, unexhausted values. Empty paragraphs still count. A declaration can
+have no inputs. Each declaration owns a unique `layout.Capability`. Copies
+preserve identity and names are diagnostic. `NewExecution` binds capabilities
+to callbacks for one run and borrows configured services, including the text
+service. There is no global registry.
+
+| Callback | Scope and obligations |
+| --- | --- |
+| `ContentProducer` | Receives copied inputs and string parameters. Returns admitted prepared material, an extracted scope, a newly prepared paragraph or another bound producer's result. `Producer()` records the capability. Layout never regenerates the result. |
+| `IntrinsicFormatter` | Optional measurement callback. May measure admitted children and nested containers. Returns ordered finite bounds. Missing measurement support gives `layout.ErrUnsupportedCapability`. `layout.FixedBoxIntrinsic` uses allocation width at both endpoints. |
+| `ContainerFormatter` | May measure, lay out complete children and compose nested containers. Receives the available width. Returns finished geometry. No page registers, production or partial child consumption are exposed. |
+| `Fragmenter` | Receives an exact finished sequence and local budget. Enumerates checked fitting choices from that input. |
+
+`content.ValidateComposition` requires a distinct placed occurrence of an
+intact, issued complete trial for every required input, including empty ones.
+A formatter can discard alternative trials and add source-less wrappers or
+spacers. Copying an attachment, omitting a child or substituting foreign
+output fails validation. `content.CompositionCoverageError` locates a missing
+input or unissued output. Ordinary overlap checks still apply.
+
+[Callback services](../extension/hook_run.go) expire on return. Only admitted
+inputs and derived scopes are usable. Reentry into reserved services, recursive
+capability cycles and foreign values fail. Nested calls share cancellation and
+`MaxWork`, with zero meaning unlimited. `Check` lets callback loops cooperate.
+Synchronous preparation is checked around the call. A failed service operation
+aborts the invocation even if the callback ignores its error. Newly created
+preparations roll back on failure, preserving earlier values and cleanup causes.
+`*layout.ExtensionError` associates the cause with the capability.
+
+## Custom blocks and persistent flows
+
+[`NewBoxContent`](../extension/block.go) admits fixed geometry.
+`NewContainerContent` preserves a responsive formatter and its logical
+children. `BlockOptions` copies outer style and paint, defaulting to auto width
+and zero edges. Inner margins stay inside. CSS resolves the responsive
+interior width and the returned allocation must match it. These are explicit
+custom entries with no fabricated DOM element.
+
+`Execution.Layout` and `Execution.Fill` accept native scopes through matching
+services and custom entries through their capabilities. A fixed entry needs
+no formatter. `Content.FlowBlock` exposes an available custom `content.Block`.
+An original paragraph can be a formatter input or become a finished box first.
+
+[`NewBlockFlow`](../block_flow.go) holds a persistent FIFO of uniquely identified
+entries. `FillBlockFlow` selects a prefix. `Count()` counts completed entries,
+while `Progress()` includes a partial entry or zero-height completion. Accepting
+against the exact tried flow returns a new version with any partial suffix at
+the front. The original remains reusable. `EnumerateBlockFlow` and the native
+[`EnumerateBlocks`](../content/block.go) distinguish exhaustion, caller stop
+and failure. `MeasureBlock` and `FitBlocks` operate at the native boundary.
+A flow selection has no power to advance a source pagination state.
+
+### Declared cuts and repeated headers
+
+Ordinary finished entries are indivisible. `WithVerticalBreaks` admits a
+nonempty vertical assembly without an outer native payload or baseline.
+Only immediate boundaries away from spacers are eligible. Nesting preserves
+keep-together groups. No spacer is discarded. For heights 20, 30 and 40
+in a 55 px budget, both 50 and 20 are legal prefixes. The furthest wins only
+after exhaustive enumeration.
+
+A split freezes interior geometry, even for formatter output. The suffix keeps
+its width and requires no fresh formatting or preparation. A wider receiver can
+change the outer wrapper. A narrower one can fail. The first and last fragments
+own the respective opening and closing edges.
+
+[`NewTableContent`](../extension/fragmentation.go) admits a completely laid-out
+native table with a header and body rows. [`content.BoxTable`](../content/table_box.go)
+exposes the fixed tracks, spacing and rows. `TableBreakSpec` declares a capability
+and optional positive group sizes partitioning the body. A fragment contains
+the header and at least one group. Every occurrence pays for header geometry,
+spacing and decoration. Only body groups advance. Headers with owning events
+are excluded. Cells remain intact, preserving the completed layout and column
+widths across receivers.
+
+A matching fragmenter binding is required on each call, including through
+`content.BlockRequest.Fragments` in a flow. A fresh execution can resume with
+that capability. `layout.SplitCuts` gives exact-input handles for `SplitAt`.
+`EnumerateSplits` enumerates the declared alternatives. The engine requires all
+fitting choices, including shorter prefixes, and rejects duplicate, stale,
+foreign or missing results. An arbitrary box pair cannot describe a split.
+
+## Open design questions
+
+These are design constraints and unresolved choices. They confer no additional
+CSS support, page-editing rights or callable methods.
+
+### Semantic content, transformation and context
+
+- **Construction and realization.** Where should semantic wrappers and
+  transformation rules run? Prepared values commit to source style and base
+  typography. A more general semantic input could admit transformations before
+  those choices. The distinction between constructing content and realizing it
+  under styles motivates a separate boundary for such rules.
+- **Composition of inputs.** Sequencing whole blocks preserves paragraph
+  boundaries. Joining text can require fresh whitespace processing, bidi
+  resolution and shaping. Repeated insertion needs explicit occurrence
+  identities and a rule for anchors and ownership. Which operations warrant
+  separate contracts?
+- **Placement-dependent text.** Can a page number be shaped independently
+  while preserving surrounding shaping and bidi assumptions? Matching direction
+  alone is insufficient. A change from 9 to 10 can change line breaks. Reserved
+  width needs an overflow policy. Trial-dependent width needs a way to handle
+  feedback into pagination.
+- **Introspection.** Locations, counters and references may need distinct
+  capabilities. Queries and updates would follow document order, isolated
+  from speculative evaluation order. What can observe a tentative page, and
+  how should cyclic or nonconverging dependencies be bounded and reported?
+  [Typst's content model](https://typst.app/docs/reference/foundations/content/)
+  and [context](https://typst.app/docs/reference/context/) are useful comparisons.
+
+### Geometry, measurement and selection
+
+- Which checked helpers for translation, inset, containment, intersection,
+  coordinate parents and enclosing bounds belong in the core? Local CSS
+  coordinates, touching edges and stricter page acceptance must stay explicit.
+- How should a natural-size query for an arbitrary styled subtree handle
+  fixed widths and cyclic percentages? Existing border-box contributions
+  cannot substitute for general flex base sizes or outer contributions.
+- Should extensions inspect all legal native fitting alternatives? Exact
+  checkpoints, tie order, work limits and stop versus exhaustion must survive
+  the boundary. Filling an occupied receiver also needs an origin, a remaining
+  area and a rule for interaction with previous margins and exclusions.
+
+### Deriving a parent selection from child selections
+
+Assembling finished child boxes leaves the parent unchanged. A distinct
+operation could produce a parent Selection only if the engine can account for
+every accepted child and construct an executable parent remainder.
+
+A candidate part consists of an exact remaining Item, its progressing Selection
+and a finite origin. The engine needs the parent scope, original ordinal,
+preparation, service, child input and checkpoint to agree. Each item contributes
+at most once. Logical order determines the suffix, even if supplied coordinates
+place the children in another visual order. No implicit trimming, sorting,
+completion, relayout or margin collapse is admissible.
+
+| Child choices from A, B, C | Required parent outcome under a prefix rule |
+| --- | --- |
+| Complete A | B then C |
+| Complete A and part of B | Exact B rest then untouched C |
+| Complete all three and the parent's obligations | Exhausted |
+| Partial A followed by B, or B without A | Reject the gap |
+
+A complete-only rule would require every remaining item, including structural
+ones. An empty prefix cannot establish progress. For a continued parent the
+same rule starts at its first remaining item. A paragraph leaf still needs
+native execution.
+
+The unresolved operation is a checked join of the child's exact state with
+open ancestors, siblings, consumed atomics and parent edge and event obligations.
+A child checkpoint alone belongs to a different program. The parent must count
+closing decoration in the final bounds, apply translations once and publish only
+factual events. A logically complete result can still fail physical acceptance.
+Several parallel partial children would need a more general remainder than a
+single ordered suffix.
+
+### Container formatting and page arrangements
+
+An indivisible row anchored to main text illustrates the boundary between two
+independent policies.
+
+**Formatting.** For three auto-width, zero-edge text items on one LTR line,
+a client could measure the items, distribute the available width after gaps,
+lay each out completely, align tops and use the maximum height. The host
+supplies measurement and placement primitives. The client owns the arithmetic.
+General flex formatting would require checked properties, flex item generation
+(including anonymous text), alternate sizing rules and explicit admission before
+ordinary block normalization. A channel named `flex` alone selects no formatter.
+
+**Page placement.** A proposed private page draft could expose copied frame
+geometry and the exact current-span FIFO head with read-only activation facts.
+For example, reserve a row above main with a 12 px gap and reduce main's height.
+Any new receiver would need a trial-qualified identity. Attaching material
+requires the target's exact selection and remainder. The catalog and registers
+stay immutable. Freezing a proposal alone cannot select a page.
+
+The host would have to validate positive in-page nonoverlapping geometry,
+permitted constraint edits, complete row coverage, physical fit and source order.
+It must refit main at the final geometry. If the reduced main loses the owning
+anchor, the row is ineligible unless already activated on entry. The unchanged
+template can still defer an eligible row at the normal carry cost. The host
+owns scoring, work accounting and successor construction. Declining to propose
+an arrangement proves no global infeasibility. Invalid proposals, unsupported
+input and interrupted work need separate outcomes. The
+[bounded frame solver](FRAME-CONSTRAINTS.md) does not admit this family.
+
+### Language and host boundaries
+
+A possible Starlark binding belongs above native Go services. The host would
+convert values, preserve capability and continuation identity, enforce callback
+scope and propagate errors. Client scripts could implement policies without
+implementing Go interfaces. Print rewriting acts on completed operations and
+needs no access to live layout. A shared language namespace need not introduce
+a rendering dependency into either engine.
+
+Open choices include which operations merit a common binding, the long-term
+home of the facade, and whether a page-arrangement protocol belongs at the root
+or in a lower-level package. In either case, template inspection stays with
+`template` and the private page trial and its acceptance stay with `pagelayout`.

@@ -4,6 +4,10 @@ A collection describes available page designs, their receiving frames and channe
 bindings. It is separate from the content document. Use the [template package](../template/README.md)
 to load it or [pgtmpl](../pgtmpl/README.md) to inspect it before pagination.
 
+The [complete two-template collection](SKETCH.md) shows a two-column page
+and a chapter opener. For pagination with main text and an owned note, use
+[the document examples](../testdata/pagination/README.md).
+
 ## Page definitions
 
 Store each definition in a direct body child `<template data-type="page" id="…">`.
@@ -18,7 +22,14 @@ An explicit eligibility callback can constrain which definitions search tries.
 
 ## Receiving frames
 
-Give each frame a `flow-from` name, absolute position and positive receiving size.
+A **channel** names a queue of material. A **frame** is a rectangle receiving
+one channel. A **chain** is the ordered sequence of that channel's frames on
+one page. This distinction follows the linked-region idea in
+[CSS Regions](https://www.w3.org/TR/css-regions-1/). Here a cut carries an
+exact continuation and oversize material can fail to fit. Clipping never
+counts as consumption. Source identity and reading order survive placement.
+
+Give each frame a `flow-from` name, `position: fixed` and positive receiving size.
 The default content channel is `main`. Multiple frames with the same name form
 a region chain in source order; their widths may differ. Do not reorder the DOM
 merely to make its order follow screen coordinates unless that is the intended

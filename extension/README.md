@@ -1,14 +1,9 @@
 # extension
 
-Use `extension` to lay out prepared content at a containing width, or fill finite
-receivers while retaining exact, reusable remainders. Whole material and remaining material both use
-`Content`. A `Selection` couples a finished `Box` with the exact unconsumed
-`Content`. Native results and manual assemblies share `layout.Box`.
-
-The [shared Content/Box contract](../doc/EXTENSION_API.md#box-ext-00-contract)
-defines ownership and [acceptance evidence](testdata/README.md). The facade
-currently lives in this module; that location remains provisional. Production
-pagelayout packages and core never import the facade.
+Use `extension` to measure, lay out and fill prepared paragraphs or blocks.
+A `Selection` pairs the finished `Box` with the exact remaining `Content`.
+Start with a [prepared document](#host-setup), a [string](#prepare-supplied-text)
+or a [mixed-style paragraph](#prepare-an-existing-paragraph).
 
 ```go
 import "github.com/npillmayer/pagelayout/extension"
@@ -41,11 +36,9 @@ requires a covered normal-flow block root, such as a channel's first `Box` or
 no live session. Empty text can still carry structural or decoration obligations;
 newly constructed whole material is never marked exhausted.
 
-The service owns a lazy fitter cache for its preparation and extracted scopes. It borrows the session
-and backend, and copies their public preparation/session wrappers. `Close` drops
-the cache and borrowed references; it never closes the session or backend. The
-host closes the preparation session separately. Copies of `LayoutService` share
-closure. Serialize all use, including closure, with other uses of shared services.
+Close the service and its borrowed preparation session separately. Copies
+of `LayoutService` share closure. Serialize all use, including closure,
+with other uses of shared services.
 
 ## Prepare supplied text
 
@@ -77,38 +70,20 @@ if err != nil {
 labelBox := selected.Box() // ordinary Box for HBox/VBox/Compose and painting
 ```
 
-The host supplies a compatible neutral `content.Preparer` and `GroupFitter`; for
-the typography adapter use the configured backend and `prep.FittingAdapter()`.
-There is no font discovery, extension registration or fabricated DOM. The input
-is a Go string, not a Cord or `styled.Text`; the existing preparation pipeline
-creates its internal representation. `"Page {pageNumber}"` would remain literal.
-Application code resolves placeholders before calling this API.
+Use a compatible `content.Preparer` and `content.GroupFitter`. For the
+typography adapter, pass the configured backend and `prep.FittingAdapter()`.
+Choose `normal` or `pre` whitespace and normal line height. For manual
+hyphenation configure an explicit-marker hyphenator. When changing the color,
+set both `Color` and `Foreground`.
 
-`PrepareText` takes one resolved style with explicit font family, size, weight,
-foreground, language and direction. It supports normal/isolate bidi, normal/pre
-whitespace, normal line height and none/manual hyphenation. Manual hyphenation requires the
-existing explicit-marker backend. Start from `textstyle.Initial()` and update
-resolved values together (including `Color`/`Foreground`). Invalid text/style and
-unavailable configured resources fail without publishing Content.
+`PrepareText` treats markup and placeholders literally. Resolve page numbers
+before preparing a label. Supply a nonblank origin name. Ranges refer to
+the original UTF-8 bytes, including any tab expanded to four spaces in `pre`.
 
-The neutral content adapter validates UTF-8 and processes whitespace with the
-same core path as source content; pre tabs expand to four spaces. It does not
-perform HTML parser preprocessing such as dropping an initial pre LF.
-Generated origin includes a name and optional template `BoxSourceRef`. Ranges
-refer to supplied bytes.
-Equal names/strings do not identify the same preparation or permit repetition.
-
-`PrepareText` returns reusable paragraph Content, including for an empty string.
-`Intrinsic`, `Layout` and `Fill` work as for an extracted source paragraph; widths
-can change and exact remainders retain their preparation. The text service owns
-its preparations, releases them in reverse creation order on `Close`, and retains
-cleanup errors. It borrows the injected engines and fonts; it never closes them.
-Content metadata and finished Boxes survive closure, but execution requires the
-owning live service. Serialize all shared service use. Context cancellation is
-checked before and after the synchronous preparation call; failed/canceled calls
-release newly acquired preparation and preserve earlier input/output.
-
-See the [retained supplied-text proof](testdata/proof/README.md#supplied-text-proof).
+Keep the same text service for `Intrinsic`, `Layout` and `Fill`, including
+remainders at other widths. Its `Close` releases the sessions it created.
+You may still inspect and paint finished boxes while keeping the borrowed
+fonts available. See the [label assembly example](testdata/proof/supplied-text.svg).
 
 ## Prepare an existing paragraph
 
@@ -118,6 +93,8 @@ To author a new paragraph with multiple styles, use
 and pass the result to `textService.PrepareGroup(ctx, input)`.
 You can also reuse an existing input from a prepared snapshot.
 The session that supplied the input may already be closed.
+See the [executable example](example_test.go) for a paragraph resumed at
+twice the initial width.
 
 ```go
 input, ok := prepared.Input(group)
@@ -148,9 +125,9 @@ if !prefix.Rest().Empty() {
 checks the unedited input and prepares just that group. The result is a
 paragraph leaf with its original source or generated origin, mixed styles
 and paint. It uses the receiving width and omits the owner's decoration.
-The owner must support normal-flow paragraph extraction. Table cells,
-inline objects and their interiors, markers and owning events are outside
-this path.
+Choose the only paragraph of a normal-flow owner. Keep table cells,
+inline objects and their interiors, markers and owning events in their
+original document layout.
 
 Each call creates a fresh preparation owned by `textService`. Use that
 service for `Intrinsic`, `Layout` and `Fill`, including exact remainders.
@@ -158,7 +135,7 @@ Preparing the same source again preserves its identity. You can compose disjoint
 fragments, while placing two complete copies still fails the overlap check.
 Each call to `GroupFromStyledText` creates a fresh generated source identity.
 
-The [side-by-side proof](testdata/proof/README.md#supplied-group-proof)
+The [side-by-side example](testdata/proof/supplied-group.svg)
 compares an HTML paragraph, its supplied `GroupInput` and independently authored
 `styled.Text` at two widths and on continuation into a wider receiver.
 
@@ -245,36 +222,18 @@ are application data: there is no placeholder syntax, interpolation or page cont
 Production precedes formatting; formatter callbacks receive already prepared
 Content. See the [executable example](hook_example_test.go).
 
-Serialize execution and all shared resources. While a callback runs, configured
-LayoutServices are reserved; use the scoped services instead of re-entering their
-public methods. No preparation-session borrow spans a user callback. Exact input
-handles and extracted scopes are admitted; reobtaining a separate whole Content
-handle does not grant authority. Services expire when their callback returns,
-including after failure. Keeping one does not keep its execution/input references
-or permit use from a later callback. Concurrent use is unsupported.
+Use `r.Services` during the callback. These services expire when the
+callback returns. Use the supplied inputs or children extracted from them.
+Reentering a reserved service fails. Serialize shared services and execution.
 
-Nested callbacks share cancellation and one MaxWork budget per top-level call.
-The budget counts callback/service calls (including `Check()`), structural fitting
-steps and intrinsic traversal checkpoints; local LayoutRequest.MaxSteps still
-applies. Zero is unlimited. Call Check in long callback loops. Callbacks and
-backends must cooperate: this is not CPU-time preemption or a bound on internal
-shaping work. Cycles, re-entry and scoped service failures abort publication even
-when a callback ignores the error. Original causes and capability identity remain
-available through `errors.Is/As` and `layout.ExtensionError`.
+Call `r.Services.Check()` in long loops. Nested calls share cancellation and
+`MaxWork`. Zero means unlimited. Use `LayoutRequest.MaxSteps` to limit an
+individual layout. Return errors promptly. A failed service call aborts the
+invocation even if the callback ignores its error. Inspect the cause with
+`errors.Is` and the capability with `errors.As` and `*layout.ExtensionError`.
 
-Failed/canceled producer trees release only preparations created during that
-invocation, in reverse order, preserving cleanup errors. Earlier Content stays
-usable. Successful preparation belongs to TextService until it closes.
-`Execution.Close` only drops its bindings and borrowed references; it never closes
-LayoutServices or their sessions/fonts. Copies share closure. Finished Boxes
-remain inspectable/paintable after all execution closes under ordinary borrowed
-font/resource lifetimes.
-
-For engine integration, Execution implements `layout.ContainerExecutor` and
-`content.ProducerExecutor`. The latter returns engine-owned `content.PreparedInput`
-(snapshot/root/exact checkpoint); no engine API imports facade types. The host
-injects the executor through these interfaces. Explicit CSS/flow admission is
-implemented through the custom block bridge below. Placeholder support remains deferred to the broader future concept.
+A failed producer releases sessions created during that call. Earlier values
+remain usable. Close `execution` and the borrowed services separately.
 
 ## Measure whole or remaining content
 
@@ -378,15 +337,12 @@ Repeated placement of the same source obligation fails with
 `content.ErrOverlappingContent`; `*content.CoverageError` reports the qualified
 source and placement path. Disjoint exact prefixes/suffixes and independently
 loaded documents can compose. Ordinary spacers have no source claim and can be
-reused. Core geometry helpers alone do not certify content coverage; downstream
-`paint.WalkBox` validates nested coverage too.
+reused.
 
-Use [neutral or typography WalkBox](../paint/typography/README.md#finished-box-assemblies)
-for retained painting after service closure. `content.NewImageBox` accepts an
-explicitly sized, already supplied image resource; loading/decoding and borrowed
-resource lifetime belong to the host. This adds no HTML image admission. See the
-[reproducible text/image proof](testdata/proof/README.md). Custom block flow and
-shallow vertical splitting and repeated table headers are described below; append remains deferred.
+Use [`WalkBox`](../paint/typography/README.md#finished-box-assemblies)
+after service closure. For images, pass an explicitly sized, decoded resource
+to `content.NewImageBox` and keep it available through painting.
+See the [text and image example](testdata/proof/box-composition.svg).
 
 ## Fill and carry exact remainders
 
@@ -504,7 +460,7 @@ contain copied source/paint facts, never source/layout trees or checkpoints.
 attachment; manual parents return nil, so inspect their `Children()` or use
 `layout.WalkBox`. Detached `content.Box` handles have source facts but no execution
 authority. Join them to original inputs with `SourceIdentity()`, not raw handle
-equality. There is no obsolete `Selection.Fragment` alias.
+equality.
 
 `*extension.Error` supplies `Op`, the source `Root` when available, and the original
 cause through `Unwrap`. Use `errors.Is` for extension validation/lifecycle errors,
@@ -512,11 +468,6 @@ cause through `Unwrap`. Use `errors.Is` for extension validation/lifecycle error
 `errors.As` for preparation and backend diagnostics. Failures publish no
 provisional best, advance no input and leave earlier selections reusable.
 
-The package uses the existing preparation and fitting profiles. Parent-selection
-composition, frame editing, broader source-document hooks and Starlark bindings remain proposals in the
-[design discussion](../doc/EXTENSION_API.md).
-
-<a id="custom-block-flow"></a>
 ## Custom block flow
 
 `NewBoxContent` admits a finished Box at its fixed size. `NewContainerContent`
@@ -544,12 +495,12 @@ return unchanged Content. Completion of a zero-height entry still advances.
 `Execution.Layout` retains a complete result even when it overflows; it does not
 certify fit. These methods also accept native Content through compatible configured
 LayoutServices. Fixed Content can use LayoutService directly; responsive Content
-requires an executor with the bound capability. `Content.Info().Block` identifies
-custom input; its Root/Preparation fields remain absent. Items preserves the
-formatter's logical children; fixed finished Boxes are leaves.
+requires an executor with the bound capability. Read `info, ok := panel.Info()`
+and check `ok && info.Block.Valid()` to identify a custom entry. Use `panel.Items()`
+to inspect a formatter's children. Fixed finished boxes are leaves.
 
-The host can bridge the same entry into the root package without reversing the
-module dependencies:
+To try the same entry in a persistent queue, use `pagelayout.NewBlockFlow`
+with `github.com/npillmayer/css-box-layout/registers`.
 
 ```go
 entry, err := panel.FlowBlock()
@@ -568,22 +519,14 @@ if choice.Progress() {
 }
 ```
 
-Core fits FIFO prefixes, possibly ending inside a declared vertical assembly,
-with prior entries, adjoining outer margins and wrapper edges included.
-`Progress()` includes partial and zero-height units; `Count()` counts only fully
-consumed entries. Accept keeps an exact partial remainder at the queue head. Rejection changes no register; acceptance checks the
-exact input version. Applying a selection to an advanced version fails. Branching
-again from the original persistent state remains legal. Keep only the Box when
-resumption authority is no longer needed; painting calls no execution service.
+Check `Progress()` for partial and zero-height entries. `Count()` counts
+only fully consumed entries. Call `Accept` with the exact flow you tried.
+It returns a new queue with any partial remainder at the front. To reject a
+trial, keep the old flow. For painting alone, retain `choice.Box()`.
 
-This bounded bridge does not change source-document `Pagination`, span activation,
-search or dynamic templates. To admit native Content, either give it to a custom
-formatter or explicitly finish it and use `NewBoxContent`. Original native
-paragraph/block fragmentation remains available through its existing Content path.
-New custom blocks exclude inline, positioned, table and list-marker ancestry.
-Placeholders and repeated headers remain future work.
-See the [acceptance tests](../block_flow_test.go) and
-[retained proof](testdata/proof/custom-flow.svg).
+For a native paragraph or block, use `service.Fill` directly. To place it
+inside a custom entry, supply it as a formatter input or finish it first
+and call `NewBoxContent`. See the [custom flow example](testdata/proof/custom-flow.svg).
 
 ## Declare shallow vertical breaks
 
@@ -624,9 +567,8 @@ Cuts are exact-input qualified: stale/foreign handles fail. No arbitrary prefix
 and remainder pair can be submitted. Complete alternatives have no remainder.
 No selecting API publishes a provisional best after interruption or failure.
 
-See the [three-region acceptance tests](../block_split_test.go) and the
-[retained split proof](testdata/proof/split-flow.svg). Repeated table headers use
-the explicit capability below; penalties and spacer disposal remain deferred.
+See [a stack split across three regions](testdata/proof/split-flow.svg).
+For tables use [repeated headers](#repeated-table-headers).
 
 ## Extract and fill a block item
 
@@ -657,11 +599,8 @@ The original parent still contains `B`'s suffix and `C`; neither extraction nor
 individual filling advances it. Recursive block extraction works through
 `child.Items()` and through items of a child's remainder.
 
-Each extraction has an independent execution scope. Copies and successive
-remainders keep that scope, so trying a fresh whole subtree or another extraction
-with the same source box cannot replace an earlier remainder's fitter. The view
-retains its exact parent association for future composition. Checkpoints and
-scope boundaries remain private to the extension API.
+Keep the exact remainder for the next receiver. A second extraction of
+the same child starts an independent trial.
 
 Geometry is relative to the child's own receiver. Its source styling remains
 unchanged, used widths resolve at the new allocation, and ancestor decoration is
@@ -676,8 +615,8 @@ filled. Every extracted child of a service-bound parent inherits its service
 qualification, including untouched later siblings. Actual filling requires that
 live service and its matching preparation session.
 
-Invalid items return `ErrInvalidContent` and invalid content. Parent composition
-is not implemented. See the [executable examples](example_test.go) for independent
+Invalid items return `ErrInvalidContent` and invalid content.
+See the [executable examples](example_test.go) for independent
 child completion and an unchanged parent remainder.
 
 ## Extract and fill a paragraph item
@@ -688,27 +627,17 @@ Extract it and use `LayoutService.Fill` exactly as for a block. Partial fills re
 the exact paragraph checkpoint; they do not reconstruct it from a text offset.
 Completion stops at the paragraph's end and leaves the parent unchanged.
 
-`Content.Info().Root` and the detached native `BoxFragment` root share the original
-paragraph group's `SourceIdentity`. Its `SelectedRoot().Paragraph()` exposes the selected
-occurrence, retaining the original source `Group` and `Owner`. Paragraph content
-is a leaf: `Items()` returns no children even when material remains. Use `Empty()`
-to test exhaustion. An empty prepared paragraph is still available until filled;
-its completion can make progress at zero height.
+Read `info, ok := paragraph.Info()` and compare `info.Root.SourceIdentity()`
+with the detached fragment root's identity. Use
+`fragment.SelectedRoot().Paragraph()` to inspect the selected occurrence.
+A paragraph has no child items. Check `paragraph.Empty()` to distinguish
+exhaustion from an empty paragraph that still needs a first layout.
 
-The receiving width is the line measure. The owner's width, margins, padding,
-borders and paint are excluded from paragraph output. Its source typography and
-inline styles remain unchanged. The paragraph starts at the receiver origin;
-selected atomic roots use receiver-relative geometry, with their own interiors
-and decoration preserved. The fitted extent includes the offered line width and
-selected physical bounds. Used values supplied to the backend include a private
-undecorated source-owner context, which is absent from published used values and
-geometry. No source owner is fabricated or restyled.
-
-Manual discretionary carry and accepted atomic interiors survive extraction and
-further partial fills. Unconsumed atomics can resolve at new widths. Extraction
-calls no backend, requires no live session, and follows the same scope, service
-qualification and lifetime rules as block extraction. `NewContent` remains the
-factory for whole block subtrees; obtain paragraph content through its item.
+The receiver supplies the line measure. The paragraph keeps its typography
+and inline styles and starts at the receiver origin. The owner's margins,
+borders, padding and background are excluded. Selected inline objects keep
+their interiors and decoration. Objects in the remaining text can resolve
+at a new width. Resume using the same service and `selection.Rest()`.
 
 ## Repeated table headers
 
@@ -722,7 +651,7 @@ key, err := layout.NewCapability("report table")
 if err != nil { return err }
 table, err := extension.NewTableContent(finishedTable, extension.TableBreakSpec{
     Capability: key,
-    // Groups: []int{2, 1, 2}, // optional whole groups for five body rows
+    // Groups: []int{2, 1, 2}, // optionally group five body rows
 })
 if err != nil { return err }
 execution, err := extension.NewExecution(extension.ExecutionConfig{
@@ -741,7 +670,9 @@ selected, err := execution.Fill(ctx, table, extension.FillRequest{
     Width: 220, Height: 160, Policy: extension.MostProgress,
 })
 if err != nil { return err }
-// Retain selected.Box(); carry selected.Rest() to the next receiver.
+if selected.Progress() {
+    // Place selected.Box() and carry selected.Rest() to the next receiver.
+}
 ```
 
 The callback receives only the exact finished input and usable local budget. It
@@ -767,9 +698,6 @@ consumption, and headers with owning events are rejected. Plain tables remain
 indivisible. No header-only table, span, collapsed border or cell splitting is
 added by this capability.
 
-Preparation/layout can close before splitting; a fresh execution with the same
-capability can resume exact fixed remainders. Boxes retain no callbacks and paint
-after all execution closes. Source-document Pagination/activation/search remains
-a separate integration. See the [direct/flow tests](table_test.go),
-[real-font test](../paint/typography/table_test.go) and
-[inspected proof](testdata/proof/table-fragments.svg).
+You can close preparation before splitting. Resume with the same capability
+in a fresh execution and keep borrowed fonts alive through painting.
+See [the report laid out in three receivers](testdata/proof/table-fragments.svg).

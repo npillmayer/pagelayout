@@ -12,9 +12,12 @@ import (
 	"golang.org/x/text/language"
 )
 
-// Resolve validates a complete generated style and derives Foreground from
-// Color. Callers accepting both fields must check the supplied foreground
-// against the result. No inherited values or implicit defaults are applied.
+// Resolve validates a complete paragraph or run style. On success it returns
+// a copy with Foreground derived from Color. Callers accepting both fields
+// must compare the original Foreground with the returned value. Resolve
+// requires a concrete family, size, language and color. It performs no
+// inheritance or font selection. Failure returns a zero style and preserves
+// the underlying color, family or language error when available.
 func Resolve(s textstyle.Style) (textstyle.Style, error) {
 	if s.FontSize <= 0 || s.FontSize >= dimen.Fil {
 		return textstyle.Style{}, errors.New("positive finite resolved font size required")

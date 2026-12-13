@@ -28,6 +28,8 @@
 // owning executable handles. Source boxes and banks are unchanged. Failure
 // releases acquired handles in reverse order and publishes neither result.
 //
+// # Supplied paragraphs
+//
 // [NewGeneratedGroup] constructs a [GroupInput] from plain UTF-8 and resolved
 // style runs. [PrepareText] uses the same constructor for single-style text.
 // [AdmitGroup] checks and snapshots one supplied text paragraph without any
@@ -35,6 +37,8 @@
 // [PrepareGroup] performs that check and prepares only the selected paragraph.
 // Its snapshot covers the group and its owner, with a separate session even
 // when the input came from a previously prepared document.
+//
+// # Measurement and fitting
 //
 // Use the matching source/snapshot/session for [MeasureIntrinsic], [Layout] and
 // [Fit]. These operations reserve the session, borrow backend handles only for
@@ -54,6 +58,12 @@
 // box subtrees. [SelectedBox.Children] follows normalized structural order,
 // keeping ordinary inline/text material within its existing paragraph output.
 // This inspection view does not define paint order or a display list.
+//
+// [FitAlternative.Box] returns a finished layout.Box for composition or
+// painting. Use [BoxFragment] to inspect detached source facts. Keep the
+// original continuation separately for resumption. For a completed table,
+// [BoxTable] exposes rows and header geometry. [NewTableBlock] explicitly
+// enables row-group breaks and header repetition for [FitBlocks].
 //
 // Serialize all execution and [PreparationSession.Close], including shared
 // borrowed services. Close releases owned handles, never borrowed font resources.

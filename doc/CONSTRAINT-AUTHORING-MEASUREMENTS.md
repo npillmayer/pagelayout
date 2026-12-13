@@ -2,7 +2,8 @@
 
 These measurements separate authored input, generated equations and loading
 costs. The collections use the ordinary HTML loader and its default parser limits.
-The numerical limits remain working hypotheses; none are changed by these results.
+See the [per-block limits](CONSTRAINT-AUTHORING.md#work-limits) for what counts
+toward each budget. Counts are deterministic. Timings and allocations are observations.
 
 ## Inputs and deterministic counts
 
@@ -55,10 +56,9 @@ per frame. These counts describe construction submissions, not elimination work,
 solver rank or default/runtime height equalities. Only authored adjacent
 equalities consume the parser's equation budget.
 
-The ten-frame page needs **11 statements / 16 equalities**, below the design
-estimate of forty authored rules. Its CSS anchors provide the remaining fixed
-geometry. No redundant equations are added to meet that estimate. Forty internal
-alignment equations happen to arise from ten boxes; those are not authored rules.
+The ten-frame page has **11 statements and 16 authored equalities**. The
+23 CSS anchors and 40 internal alignment equations explain why the solver
+receives 79 equations while the parser charges only 16.
 
 ## Benchmark method and environment
 
@@ -138,8 +138,8 @@ of the 4 KiB line cap, its tokens use 1.48% of 8,192, and its 16 equalities use
 6.25% of 256. All four valid inputs produce zero diagnostics, so they do not
 calibrate the 32-diagnostic cap; existing invalid-input tests check that boundary.
 
-The current caps comfortably admit these representative pages. Keep them unchanged
-as working hypotheses. Four examples do not establish worst-case solver cost,
+The caps admit these pages and remain working hypotheses. Four examples
+do not establish worst-case solver cost,
 adversarial-input bounds or the needs of every page designer. In particular,
 authored equality count alone does not capture dependency shape, generated
 anchors or solver elimination cost. The ten-frame example establishes no new

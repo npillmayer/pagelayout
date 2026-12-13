@@ -15,8 +15,8 @@ when using the installed command.
 
 | Command | Result |
 | --- | --- |
-| `load <html>` | Check an explicit local collection and report its template count or errors. |
-| `serve <html> [--addr ADDRESS]` | Check a collection and serve page/frame previews in a browser. |
+| `load <html> [--css FILE]` | Check an explicit local collection and report its template count or errors. |
+| `serve <html> [--addr ADDRESS] [--css FILE]` | Check a collection and serve page/frame previews in a browser. |
 | `find <name>` | Search for and validate a collection, then print its path. |
 
 ## Check a collection

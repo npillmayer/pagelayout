@@ -5,56 +5,20 @@ exceptions to its fixed vertical geometry in an embedded, non-executable data
 block. Unmentioned edges retain their resolved CSS positions. The equations
 replace those defaults only for the edges they mention.
 
-Ordinary reader and file loaders implement the authoring, parsing,
-compilation and immutable publication contracts below. All declarations are
-preflighted before Go callbacks. The standalone
-[template/dsl parser](../template/dsl/README.md) remains available independently.
-Contract fixtures and independent reference checks are available for
-[DSL inputs](../template/dsl/testdata/README.md) and
-[HTML collections](../template/testdata/constraint-authoring/README.md).
-The loader also accepts complete equation systems through a Go `ConstraintLoader`,
-with at most one contributing source per template. Numerical work-limit values
-remain working hypotheses; their configuration and failure behavior are settled.
+All reader and file loaders accept declarations. Try the
+[runnable examples](../examples/constraints/README.md) with `pgtmpl`.
+The [standalone parser](../template/dsl/README.md) accepts just the block text.
+[Parser examples](../template/dsl/testdata/README.md) and
+[collection fixtures](../template/testdata/constraint-authoring/README.md)
+illustrate valid input and located errors.
 
-The [measurement report](CONSTRAINT-AUTHORING-MEASUREMENTS.md) records representative
-work counts, benchmark results and reproducible commands. The
-[implementation checklist](CONSTRAINT-AUTHORING-PLAN.md) links the verification
-evidence. [Runnable examples](../examples/constraints/README.md) show authoring,
-CSS overrides and diagnostics through the ordinary CLI.
+Start with a [complete HTML example](#example-notes-beside-the-first-main-receiver).
+Use the [expression rules](#expression-language) to check an equation and
+the [diagnostic guide](#integration-and-diagnostics) to locate a loading error.
+For large collections, check the [per-block limits](#work-limits).
 
-The [frame-constraints design](FRAME-CONSTRAINTS.md) defines the implemented
-geometry, ownership and pagination contracts. The data block supplies an authoring
-front end to those contracts; it does not broaden the dynamic pagination profile
-or add implicit CSS anchors to programmatic Go-loader systems.
-
-## Design
-
-- CSS defines the complete initial border rectangles, bounds and appearance.
-  A declarative block lists exceptions to fixed vertical edge positions.
-- All horizontal border coordinates stay fixed to resolved CSS geometry. Frame
-  references in the DSL are limited to `top`, `bottom` and `height`.
-- Mentioning a frame's `top` releases its CSS top anchor; mentioning `bottom`
-  releases its bottom anchor; mentioning `height` releases both. Collect
-  mentions from the whole block before generating any CSS anchors.
-- Unmentioned vertical edges remain fixed. Do not separately pin CSS heights,
-  infer further exceptions from solved values, or restore a released CSS
-  position when the equations are incomplete.
-- Equations are simultaneous relationships. References on either side count
-  equally. An equation to a constant replaces the mentioned edge's CSS default
-  and fixes its value through the authored equation.
-- Retain the explicit `data-frame-sizing="content-height"` opt-in per secondary
-  frame. It supplies a height requirement; it does not release edges by itself.
-- Write one constraint per physical line, terminated by a newline or the end of
-  the data block. Keep `#` comments, restricted frame IDs and explicit units.
-- Use flat sums of length terms and literal-scaled quantities. There are no
-  parentheses, unary operators, division, implicit multiplication or nested
-  expressions.
-- Keep a small iterative parser and tokenizer in `template/dsl`, using only the
-  Go standard library. The parent `template` package binds names, selects CSS
-  anchors, converts units, constructs equations and publishes catalogs.
-- Reuse the existing solver, default completion, runtime height resolution and
-  numeric checks. Content selection, activation, deferral and page loss remain
-  paginator concerns. No parser framework or `gorgo/lr` dependency is introduced.
+[Frame constraints](FRAME-CONSTRAINTS.md) covers the alternative Go loader,
+default and trial resolution, and the narrower family admitted to pagination.
 
 ## CSS defaults and explicit exceptions
 
@@ -138,32 +102,16 @@ The MIME type is ASCII-case-insensitive; surrounding HTML whitespace is ignored.
 Only this bare type is accepted, without parameters. The `data-template` value
 is exact: it is neither trimmed nor case-normalized.
 
-This short fragment illustrates the carrier, not a complete constraint system.
-HTML supports inline data blocks using `script` with a valid non-JavaScript MIME
-type. The browser does not execute this block or apply its equations; another
-tool interprets the data. The custom MIME type above names our format rather
-than a standardized layout language. See the
-[HTML Standard's script element](https://html.spec.whatwg.org/multipage/scripting.html#the-script-element).
+The example associates equations with `<template id="article" data-type="page">`.
+Each template accepts at most one nonempty block. A missing or unknown
+association, a duplicate block or a block outside the direct head, even
+inside a storage template, fails loading. Other templates can use fixed
+geometry or a Go loader.
 
-`data-template="article"` selects `<template id="article" data-type="page">`.
-Putting the block in the head keeps it outside the one-page-DIV/direct-frame-DIV
-structure. The template ID must match exactly, including case; a missing or
-unknown association is an error. At most one block is permitted per template.
-Duplicate or empty blocks are errors; blocks do not concatenate or cascade.
-Templates without a block retain their existing fixed or programmatic loading
-behavior.
-
-Required layout information does not belong in comments: tools may remove them,
-and authors should be able to use comments as explanations without changing the
-layout. Equations are also not executable JavaScript. No script execution,
-external `src`, imports or implicit resource fetching is introduced.
-
-Source discovery collects the designated blocks as data and keeps them out of
-active styling and frame discovery. Loading compiles their equations before
-publication; it never ignores a malformed block. Ordinary executable scripts
-remain outside the active
-collection profile. Constraint blocks outside the direct head, including inside
-inert storage templates, are rejected.
+The [script element](https://html.spec.whatwg.org/multipage/scripting.html#the-script-element)
+carries inert data. The custom MIME type identifies this module's language.
+The loader excludes the data from active styling and frame discovery.
+It does not execute scripts, follow `src` or fetch imports.
 
 HTML raw-text rules apply before DSL parsing. A script end tag terminates the
 block, including inside a DSL comment. The HTML parser normalizes newlines and
@@ -264,9 +212,9 @@ Notes retain their independent channel and existing owning-anchor requirements.
 The visual arrangement resembles float-right, but does not introduce CSS float
 layout, exclusion shapes or a different routing mechanism.
 
-No selected notes does not imply a zero-height receiver. The implemented policy
-uses a positive content minimum if present, otherwise the original CSS preferred
-content height. Here the empty selection therefore retains a 190px notes frame.
+With no notes selected, the receiver still has positive height. It uses
+a positive content minimum if present, otherwise its CSS preferred height.
+Here an empty selection retains a 190px notes frame.
 
 ## Expression language
 
@@ -406,115 +354,50 @@ On the example's 510px page, this releases Main2's CSS bottom anchor and replace
 it with the hard coordinate 500px. Omitting that equation instead retains its
 CSS-derived bottom, which can follow a later stylesheet override.
 
-### Existing execution limits
+### Limits of the equations
 
-Language expressiveness does not remove existing execution limits:
-
-- Every horizontal coordinate is fixed from resolved CSS before any
-  content-height requirement is supplied. Height-dependent widths or horizontal
-  positions remain invalid.
-- Default completion supplies only the existing source-ordered marked-secondary
-  height preferences. It preserves implied heights, adds no arbitrary main
-  height or position, and performs no preference backtracking.
-- Frames retain positive receiving sizes, checked content bounds, page
-  containment and nonoverlapping border boxes. Numeric checks and tolerances
-  remain those of the existing geometry adapter.
-- Dynamic pagination still admits only the receiver and content family in the
-  [frame-constraints design](FRAME-CONSTRAINTS.md#supported-scope). A valid
-  equation system alone does not establish that a content family is supported.
-
-The example's two main receivers with different fixed widths and one marked
-secondary receiver fit that geometric family. Notes height moves a horizontal
-boundary; it does not change any receiver's width.
+Horizontal positions and widths stay fixed. Only unknown heights of marked
+secondary frames receive defaults. Bounds, containment and nonoverlap are
+validation checks. A valid system can still fall outside the
+[dynamic pagination profile](FRAME-CONSTRAINTS.md#supported-scope).
 
 ## Integration and diagnostics
 
-### Package boundary
+### Parsing and binding
 
-`template/dsl` is a separate package in this module. The dependency is one-way:
+[`template/dsl.Parse`](../template/dsl/parse.go) takes a string and options.
+The parser uses only the standard library. The [syntax tree](../template/dsl/document.go)
+is independently owned and retains spellings, spans and operators. On error
+the document is nil and `*dsl.Error` exposes diagnostics with original causes.
 
-```text
-template -> template/dsl
-```
-
-| Package | Responsibility |
+| Parser value | Meaning |
 | --- | --- |
-| `template/dsl` | Scan and parse statements into flat sums and terms. Retain identifiers, literal spelling, coefficients, operators, unit tokens and spans. Report syntax errors relative to the block text. |
-| `template` | Discover blocks, validate IDs, bind quantities, collect vertical exceptions, generate fixed CSS anchors, check numeric/unit values, compile linear terms and apply existing catalog and geometry contracts. |
+| `Document.Statements` | Complete lines in source order. |
+| `Statement.Sums` and `Statement.Equals` | Flat sums and spans of the equality signs between them. |
+| `Sum.Terms` | Source-ordered, signed terms. A tagged term contains a literal or a quantity with an optional literal coefficient. |
 
-The parser does not import `template`, the DOM/CSSOM or the solver packages. Its
-parsed document contains independent values rather than `FrameID`, `SourceNode`,
-`ConstraintInput` or private template structures. No template internals need to
-be exported for this separation. The parent package adds the collection and HTML
-source identity to parser diagnostics and preserves their original causes.
+The parser rejects invalid UTF-8 even in comments. Its input is already
+parsed HTML raw text when used by the loader. No HTML node, frame ID
+binding, CSS conversion or solver callback belongs to the parser.
 
-Parsing uses a dedicated tokenizer and small iterative functions for terms,
-sums and equality chains. They retain line boundaries and source spans. Every
-constraint consumes its complete line; trailing tokens, nested expressions and
-unfinished statements are errors. There is no recursive expression parser,
-general algebraic normalization or expression-depth option.
+[The compiler](../template/declaration_compile.go) binds quantities, checks
+units and numbers, and collects all vertical mentions before generating any
+anchors. It submits anchors in frame source order, then left, right, top and
+bottom order with released edges omitted. It submits authored adjacent
+equalities in statement order.
 
-The grammar admits only linear term shapes. Unsupported products and operators
-are syntax errors, rather than input to a later nonlinear-expression evaluator.
-Binding still validates reference names, allowed properties, units and finite
-numeric arithmetic. The parser performs neither CSS conversion nor solving.
-
-### Parser API and ownership
-
-The parser entry point in `template/dsl` is:
-
-```go
-func Parse(source string, options Options) (*Document, error)
-```
-
-Zero options select defaults. Success returns an exclusively owned parsed
-document; failure returns nil and a structured error even if some lines parsed
-successfully. A statement contains a source-ordered list of sums, and each sum
-contains a flat source-ordered list of terms with their add/subtract operations.
-A term is a literal length/zero or a quantity with an optional literal
-coefficient. Preserve original spelling and source spans, including both
-coefficient orders. No nested expression nodes, semantic/solver callbacks or
-parent-package types enter the API.
-
-The public representation uses `Statement.Sums`, `Sum.Terms` and tagged `Term`
-values, with separate quantity/literal fields and an optional literal coefficient.
-`Statement.Equals` retains separator spans. `*dsl.Error` exposes copied
-diagnostics and unwraps syntax, work-limit or option errors. Its locations refer
-only to the supplied string; invalid UTF-8 in that string, including comments,
-is rejected without claiming to recover bytes changed by HTML parsing.
-
-The parsed representation describes syntax, not another solver or catalog policy.
-Compilation preserves term, statement and adjacent-equality order. The existing
-constraint snapshot discards loading-only parsed/source ownership and retains
-the compiled private base.
-
-The private compiler binds one value or frame quantity per syntactic term and
-collects the complete vertical-exception mask before creating solver boxes.
-It keeps the parsed sum structure; `polyn` performs all expression arithmetic.
-CSS anchors are submitted in frame source order, then left/right/top/bottom
-order with released edges omitted. Authored adjacent equalities follow statement
-order. Checked evaluation after each equality detects nonfinite substituted
-values and dependencies, including earlier frame quantities affected by a later
-equation. Unresolved quantities remain valid until default completion.
-
-Compilation returns an exclusively owned `ConstraintSystem` with no DOM, parsed
-document, source mappings or exception masks. The loader selects the sole
-contribution, snapshots it and resolves defaults through the shared geometry
-stages. Catalog publication retains only compiled geometry and the immutable
-private base, independent of temporary default-height equations.
+`polyn` performs expression arithmetic. Checked evaluation after each equality
+detects nonfinite substituted values, including earlier frame quantities
+affected by a later equation. Unknowns can remain until default completion.
+Failure discards the entire construction system. Successful compilation
+produces a `ConstraintSystem` independent of parsed statements, source
+mappings and the temporary set of released anchors.
 
 ### Loading and runtime behavior
 
-Declarative loading is built into ordinary collection loading so that
-`pgtmpl load` and `serve` can use declarations without client Go code. A
-declarative and a programmatic system must not both contribute to the same
-template: competing systems are rejected, not merged or silently overridden.
-
-Declarations are parsed and validated before programmatic loaders run. A
-configured `LoadOptions.Constraints` loader follows its existing lifecycle: a
-nil session or nil finished system is abstention, and callback errors remain
-errors. A nonnil finished system and a data block for the same template are a
-conflict detected before snapshot/publication.
+Ordinary loading preflights every declaration before any programmatic
+loader runs. A nil Go session or result abstains. A callback error aborts
+loading. These rules apply independently to each template.
 
 | Data block | Programmatic contribution | Result |
 | --- | --- | --- |
@@ -523,49 +406,13 @@ conflict detected before snapshot/publication.
 | Present and valid | Nonnil system | Reject the conflicting contributions. |
 | Absent | None or abstention | Use the existing fixed-geometry path, including the error when content-height sizing lacks a system. |
 
-A malformed block is never ignored. A callback error never triggers fallback to
-the declarative system or fixed geometry. This permits declarative and
-programmatic templates in one collection while retaining one equation source per
-template.
-
-The implementation belongs at collection loading, before immutable catalog
-publication:
-
-1. Discover permitted blocks and page definitions, preserving source identity and
-   block-relative locations. Style and resolve the complete CSS preferred border
-   rectangles through the existing template pipeline.
-2. Parse flat statements in `template/dsl`. Bind all frame/page references and
-   validate terms in `template`; collect the entire block's syntactic exception
-   set before submitting CSS or authored equations.
-3. Create one box per frame. In stable frame/edge order, add CSS equalities for
-   every horizontal edge and every unreleased vertical edge. Do not separately
-   pin heights or infer exceptions from intermediate solver state.
-4. Translate sums with checked constants, scaling, addition and subtraction;
-   submit authored adjacent equalities in statement order. Discard construction
-   state after any failure. Do not restore omitted CSS anchors to repair
-   unresolved positions.
-5. Apply the contribution rules above. Snapshot the chosen complete system,
-   resolve defaults on an independent clone using existing marked-height
-   completion, and publish only after every definition succeeds.
-6. At pagination time, resolve selected-height vectors on independent clones.
-   Never reparse, recascade, regenerate the exception set or retain borrowed
-   source objects in the solver base or frozen output.
-
-The implicit CSS-anchor policy belongs only to the declarative compiler.
-A Go `ConstraintLoader` continues to supply a complete system under its existing
-contract; it receives no additional implicit CSS equations.
-
-Unknown templates or frame IDs, malformed terms, inconsistent equations,
-unresolved coordinates and invalid geometry need distinct, useful
-diagnostics. Retain the offending statement location and available frame/source
-identities, and preserve solver causes. A contradiction may involve several
-equations; do not claim that the last submitted equation is its sole cause.
-No malformed block is silently ignored and no partial catalog is published.
-
-Runtime outcomes retain their existing meaning. A valid input vector that
-produces impossible geometry rejects that page alternative. Input, execution,
-cancellation and numeric failures remain errors. Only complete page enumeration
-can establish `NoFit`.
+[Default completion](FRAME-CONSTRAINTS.md#resolving-the-default) fills
+unknown marked secondary heights on a private clone. An unresolved
+position fails loading. On each page trial the paginator submits a
+[complete height vector](FRAME-CONSTRAINTS.md#resolving-selected-heights)
+without reparsing or recascading. An impossible geometric combination
+rejects that candidate. Invalid input, cancellation and numerical errors
+abort the operation.
 
 ### Diagnostic locations and recovery
 
@@ -648,7 +495,7 @@ outcomes retain their existing context and are not classified as authoring error
 
 ## Work limits
 
-Limit configuration and failure behavior are adopted contracts. Parser options
+Parser options
 expose `dsl.Options.Limits`, and collection loading exposes corresponding
 `LoadOptions.ConstraintLimits`. Zero fields select defaults, negative fields are
 invalid, and no value implicitly means unlimited. `dsl.Limits.Normalize` supplies
@@ -663,7 +510,7 @@ box-alignment equations are measured separately. The flat grammar needs no
 expression-depth limit. Work stops on limit exhaustion with a structured error;
 this never means geometry rejection, mathematical infeasibility or `NoFit`.
 
-**Working hypotheses:** the following numerical defaults apply per block. Boundary
+The numerical defaults below apply per block. Boundary
 tests check their enforcement, and [representative measurements](CONSTRAINT-AUTHORING-MEASUREMENTS.md)
 show the work used by two-, three-, four- and ten-frame collections. This sample
 does not establish universal limits; the caps remain adjustable, rather than
@@ -699,11 +546,4 @@ a stylesheet. Bounds remain validators, not optimization constraints.
 There is no general `preferred expression = value` operator, explicit
 read-only CSS-value reference, or equation-block override facility. Semantic
 conveniences, broader term syntax and richer dynamic pagination remain separate
-extensions. The language describes vertical exceptions using the
-existing geometric mechanism and actionable errors.
-
-## Decision status
-
-No authoring-contract decisions remain open for the supported language. The
-numerical work-limit values above remain working hypotheses. Deferred extensions
-are outside this scope; implementing them requires a separate design decision.
+extensions.

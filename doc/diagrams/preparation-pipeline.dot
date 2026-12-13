@@ -1,24 +1,24 @@
-digraph Layout {
-  graph [rankdir=TB, bgcolor="white", pad=0.25, nodesep=0.4, ranksep=0.5,
-         fontname="Helvetica", fontsize=14];
-  node [shape=box, style="rounded,filled", fillcolor="#f1f5f9", color="#64748b",
-        fontname="Helvetica", fontsize=12, margin="0.18,0.12"];
-  edge [color="#475569", fontname="Helvetica", fontsize=10];
-  graph [label="Prepare once; execute under receiving constraints", labelloc=t];
-  source [label="Immutable content.Document\nPrivate unsized trees + Box bank"];
-  extract [label="Extract GroupInput\nText, styles, paint, policy, atomics, source events"];
-  preflight [label="Whole-document Preflight\nValidate policy/services without font work"];
-  prepare [label="Prepare each group\nExplicit font and shaping services"];
-  pair [label="PreparedSnapshot + PreparationSession\nPublish together after full success", fillcolor="#dbeafe"];
-  intrinsic [label="MeasureIntrinsic\nWidth bounds"];
-  layout [label="Layout\nComplete subtree at a width"];
-  fit [label="Fit\nFinite-height alternatives + exact remainder"];
-  output [label="Independent frozen output\nUsable after Close with borrowed fonts live", fillcolor="#dcfce7"];
-  source -> extract -> preflight -> prepare -> pair;
-  pair -> intrinsic;
-  pair -> layout;
-  pair -> fit;
-  layout -> output;
-  fit -> output;
-  { rank=same; intrinsic; layout; fit; }
+digraph preparation_pipeline {
+  graph [rankdir=TB, bgcolor="white", pad=0.16, nodesep=0.38, ranksep=0.48]
+  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=12,
+        penwidth=1.1, color="#396477", fillcolor="#edf5f8", fontcolor="#123745", margin="0.14,0.10"]
+  edge [arrowsize=0.72, color="#456779", fontname="Helvetica", fontsize=10, fontcolor="#123745"]
+  source [label="Loaded document\nResidual and named trees"]
+  supplied [label="Supplied text or group\nResolved styles and origin"]
+  extract [label="Detached group inputs\nText, mappings, styles, markers and events"]
+  check [label="Validate and preflight all inputs\nNo font or shaping work"]
+  prepare [label="PrepareGroup per paragraph\nFont selection and base shaping"]
+  pair [label="Publish snapshot and session together", fillcolor="#dcf6e8"]
+  fail [label="Release acquired handles in reverse\nKeep original and cleanup errors", fillcolor="#fff3db"]
+  measure [label="MeasureIntrinsic\nWidth bounds"]
+  layout [label="Layout\nComplete at a width"]
+  fit [label="Fit\nExact prefix alternatives"]
+  source -> extract
+  supplied -> extract
+  extract -> check -> prepare
+  prepare -> fail [label=" error"]
+  prepare -> pair [label=" all groups ready"]
+  pair -> {measure layout fit}
+  {rank=same; source; supplied}
+  {rank=same; prepare; fail}
 }

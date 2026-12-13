@@ -36,7 +36,11 @@ func (e *Execution) invoke(ctx context.Context, call func(*hookRun) error) (err 
 	}
 	st.busy = true
 	var reserved []*layoutServiceState
-	r := &hookRun{ctx: layout.WithWorkLimit(ctx, st.limit), state: st, active: make(map[layout.Capability]bool), receipts: make(map[*contentData][]Box)}
+	r := &hookRun{
+		ctx: layout.WithWorkLimit(ctx, st.limit), state: st,
+		active:   make(map[layout.Capability]bool),
+		receipts: make(map[*contentData][]Box),
+	}
 	success := false
 	defer func() {
 		if !success {
@@ -101,7 +105,7 @@ func (r *hookRun) service(c Content) (*LayoutService, error) {
 	}
 	for _, s := range r.state.services {
 		p, session := s.state.preparation(c)
-		if p != nil && (c.data.service == nil || c.data.service == s.state.id) {
+		if p != nil {
 			if err := session.Check(p); err != nil {
 				return nil, err
 			}

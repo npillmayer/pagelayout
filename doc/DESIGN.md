@@ -1,186 +1,135 @@
-# Page layout architecture
+# How pagelayout works
 
-Pagelayout composes prepared HTML content into frames from a separate HTML/CSS
-page-template collection. Loading, preparation, pagination and delivery are
-separate phases. Content keeps its source styles throughout; a receiving frame
-supplies geometry, never a replacement CSS ancestry.
+A page designer supplies **receivers** in a template collection. An author
+supplies **material** in a separate content document. The shared channel
+names connect the two. A paragraph receives a width from its frame, keeps
+the style it inherited in the source document and may break differently in
+the next frame. It never becomes a DOM child of the frame.
 
-![Loading, preparation, pagination and delivery](diagrams/design-pipeline.svg)
+![Separate sources meet at pagination, with frozen output and retry state](diagrams/design-pipeline.svg)
 
-## Responsibilities
+[Graphviz source](diagrams/design-pipeline.dot)
 
-| Package or module | Responsibility |
+## Follow a paragraph through the system
+
+Consider a paragraph that points to a note. The page has a main column and a
+notes frame. The note can occupy a rectangle above the text that refers to it.
+
+1. **Compile the receivers.** [`template.Load`](TEMPLATE-LOADING.md)
+   checks the collection and styles each page definition in isolation.
+   The page supplies the viewport. Each empty fixed frame has border and
+   receiving rectangles, paint and a `flow-from` channel. Same-channel
+   frames form a chain in HTML order.
+2. **Load the material.** [`content.Load`](CONTENT-LOADING.md) styles the
+   original document. An aside with `flow-into: notes` becomes an independent
+   branch. The residual body, including the paragraph, is the main branch.
+   Each channel is a persistent first-in, first-out queue of whole roots.
+3. **Determine ownership and prepare text.** [`Plan`](SHIPOUT.md#ownership-and-pagespans)
+   resolves the paragraph's `data-flow-anchor` link to the note root and
+   assigns the note to a main interval. [`content.Prepare`](PREPARATION.md)
+   supplies reusable paragraph material. Both consume the same loaded
+   document and can be called in either order. Neither selects a page.
+4. **Try the page.** [`PageAttempt`](SHIPOUT.md#one-page-attempt) explores
+   legal prefixes at each receiving width. A fitting note is eligible only
+   when its owning link has actually been placed on this or an earlier page.
+   Reserving space for a content-sized note can move the link off this page.
+   [Frame constraints](FRAME-CONSTRAINTS.md#page-construction) explain why
+   the final main fit must be checked again.
+5. **Select the span.** [`PaginationSearch`](SHIPOUT.md#searching-one-pagespan)
+   compares template sequences. It can defer the activated note at a cost.
+   Before main crosses a forced break, the note and any branches it owns
+   must drain. `Paginate` repeats this process for the document.
+6. **Deliver and draw.** [`Sequence.Shipout`](SHIPOUT.md#delivery)
+   delivers a selected span. [`paint.WalkPage`](PAINT.md) visits its frozen
+   decorations and paragraphs. Rendering uses the selected geometry and
+   needs no live preparation session.
+
+The [worked example](SHIPOUT.md#worked-example) adds a figure owned by the
+note and traces the actual successor states over three pages.
+
+## What changes between trials?
+
+| Value | Stable facts | Lifetime or variation |
+| --- | --- | --- |
+| `template.Catalog` | Source order, page sizes, paint, default rectangles and optional private equations | Lookup performs no styling or geometry work. Selected heights resolve on independent clones. |
+| `content.Document` and `content.Box` | Source identity, styles, decoded ranges, normalized structure, initial queues | A source handle retains its snapshot. Percentages, auto sizes and line breaks await a receiver. |
+| `PreparedSnapshot` | Validated group inputs, source coverage and preparation identity | Inspection returns copies. Preparing the same source twice creates different preparation identities. |
+| `PreparationSession` | Access to handles matching that snapshot | Mutable, serialized and explicitly closed by its owner. Services and fonts can be borrowed. |
+| `State` | A version of the queues, exact cursors, page number, span and activation facts | Derived within one pagination context. Rejected trials leave the entry state untouched. |
+| `Candidate` and `Sequence` | Frozen pages, loss and exact successor or final state | Retaining these also retains resumption information. Only a selected sequence can be delivered. |
+| `Page` | Page number, selected frames, ordered fragment occurrences and paint | Can outlive loading, solver and execution state. The caller keeps rendering resources valid. |
+
+A frozen value and an executable checkpoint answer different questions.
+The *same source* may occur in multiple frames. An *occurrence* identifies
+one placement. A *logical position* compares progress. An *exact continuation*
+preserves how to resume, including inside a word or at a structural edge.
+Copying just a source ID or byte offset loses that information.
+
+Publication is atomic for each collection, document, preparation and page
+candidate. Later-span failure preserves earlier selected spans. External
+consumer effects can be partial. These are different failure boundaries.
+
+## Package boundaries
+
+Solid arrows show direct production imports inside this module. Dashed
+arrows show possible application entry points. The command-line tool can
+validate a template without setting up a document or fonts.
+
+![Direct package imports and application entry points](diagrams/design-packages.svg)
+
+[Graphviz source](diagrams/design-packages.dot)
+
+| Responsibility | Where to read the code |
 | --- | --- |
-| `pagelayout/template/dsl` | Parse standalone flat equation text and report byte spans; standard-library-only, without HTML or geometry policy. |
-| `pagelayout/template` | Inspect collections and bind embedded declarations or accept Go systems; compile immutable defaults, paint and channels; resolve explicit height requirements on private constraint clones. |
-| `pagelayout/content` | Style the original content document, validate its profile, partition and normalize boxes, retain source mappings, and mediate preparation and fitting access. |
-| `pagelayout/extension` | Expose immutable prepared content, exact remainders, remaining-item inspection and bounded block/paragraph extraction; select finite fills through a host-configured service using public content APIs. |
-| `pagelayout/preparation/typography` | Adapt explicit typography services to preparation, intrinsic measurement, whole-tree layout and resumable fitting. |
-| `pagelayout` | Validate ownership and forced breaks; construct pages, search template sequences, transition spans and deliver selected output. |
-| `pagelayout/paint` | Traverse frozen pages through fixed frame and ordinary-block phases; attach coordinates and enter selected atomic interiors through paragraph callbacks. |
-| `pagelayout/paint/typography` | Build immutable glyph results from typed frozen paragraphs; submit glyph ranges and enter atomic interiors at existing anchors. |
-| `w3c-dom` | HTML/CSS inspection and cascade, checked values, source text styles and semantics. |
-| `css-box-layout` | Box normalization and provenance, persistent generic registers, used values, geometry, structural fitting and fragment edges. |
-| `typography` and `khipu` | Font-independent service protocols, reusable paragraphs, line breaking, discretionary continuations and frozen paragraph output. |
-| `arithm` | Linear equations, checked expression queries and isolated solver/box cloning for template constraints. |
-| Caller | Font discovery and concrete font/shaping adapters, service lifetime, template eligibility, rendering and export. |
+| Template discovery and compiled geometry | [`template/file.go`](../template/file.go), [`load.go`](../template/load.go), [`compile.go`](../template/compile.go) |
+| Embedded equations and optional Go loaders | [`template/dsl`](../template/dsl/), [binding](../template/declaration_compile.go), [solver snapshot](../template/constraints.go), [height resolution](../template/geometry.go) |
+| Original styling, partition and provenance | [projection](../content/project.go), [routing](../content/route.go), [normalization](../content/normalize.go), [positions](../content/positions.go) |
+| Group extraction, session and fit | [`content/extract.go`](../content/extract.go), [`prepare.go`](../content/prepare.go), [`fit.go`](../content/fit.go), [`compose.go`](../content/compose.go) |
+| Font and paragraph adaptation | [`preparation/typography`](../preparation/typography/), [generated style checks](../internal/generatedstyle/) |
+| Ownership, state and page construction | [`plan.go`](../plan.go), [`state.go`](../state.go), [fixed arrangements](../page_arrangements.go), [content-height arrangements](../page_constraints.go) |
+| Selection and delivery | [`loss.go`](../loss.go), [`search.go`](../search.go), [`document.go`](../document.go), [`shipout.go`](../shipout.go) |
+| Drawing order and glyph submission | [`paint`](../paint/), [`paint/typography`](../paint/typography/) |
+| Application-defined content and layout | [Extension API](API.md), [`extension`](../extension/) and [`block_flow.go`](../block_flow.go) |
+| Template CLI and preview | [`pgtmpl`](../pgtmpl/README.md) |
 
-![Package boundaries](diagrams/design-packages.svg)
+Sibling packages own shared algorithms. `w3c-dom` supplies the cascade,
+checked CSS values and source text semantics. `css-box-layout` owns
+normalization, registers, whitespace transformation, geometry and structural
+fitting. `arithm` supplies linear equations and solver cloning. `typography`
+and `khipu` own paragraph preparation, shaping interfaces, line breaking and
+discretionary carry. The host chooses concrete fonts and shapers. The root,
+template, content and neutral paint packages stay independent of typography.
 
-The root, content, extension, template, paint and CSS core packages do not import the typography
-bridge. The bridge uses abstract font and shaping services; concrete OpenType
-adapters live in tests and client code. A dependency in `go.mod` does not imply a
-production package import. Sibling modules can be adapted when a shared contract
-improves the layout process; reuse their services instead of duplicating layout,
-CSS parsing, shaping or line breaking here.
+## Picking the right boundary
 
-## Data and ownership
+- For a preview, the catalog is enough. Previewing a valid arrangement cannot
+  establish that content drains or that the dynamic pagination profile accepts it.
+- For a paragraph or custom panel, the [extension guide](../extension/README.md)
+  covers layout without a template. A custom block queue is separate from the
+  source document's channel queues. See [the design](API.md#custom-blocks-and-persistent-flows).
+- For complete documents, the [root package guide](../README.md) shows how
+  to bind inputs, check selection and handle delivery.
+- To diagnose layout, compare like units. Catalog geometry and paragraph
+  placements use CSS pixels. [Preparation](PREPARATION.md#unit-conversions)
+  converts paragraph units. [Painting](PAINT.md#coordinate-systems) converts
+  glyph translations to big points.
 
-| Value | Meaning and lifetime |
-| --- | --- |
-| Template catalog | Immutable page/frame defaults in source order, with sizing metadata and optional private equations. Lookup performs no styling or geometry work; explicit height resolution clones the base. |
-| Content document | Immutable source metadata and private unsized normalized trees. Qualified `content.Box` handles retain their source snapshot. |
-| Register bank | Persistent queues of `content.Box`, main first and secondary channels in first-occurrence order. Each queue retains authoring order. |
-| Prepared snapshot | Copied group input and opaque source/preparation identity. Register payloads remain unchanged. |
-| Extension content/selection | Immutable whole material or exact remainder; selections retain input, frozen output and rest. Neither value retains a session, backend or mutable service. |
-| Selected box | Read-only view over a frozen fragment's selected containers, paragraph groups and atomic interiors, reusing normalized source structure and retained placement. |
-| Preparation session | Serialized access to effectful backend handles and borrowed services. It is not stored in a box or register. |
-| Pagination state | Immutable bank version, exact head continuations, activation and span/page facts, qualified by one pagination context. |
-| Page candidate | A frozen page, its assessed loss and exact successor state. Rejecting it consumes nothing. |
-| Selected sequence | Complete pagespan output and final state; eligible for explicit delivery. |
+## Scope limits and open questions
 
-Publication is atomic at each boundary. Invalid collections, failed content loads
-and failed preparations expose no partial results. Page-attempt errors expose no
-candidate. Search or document pagination can report completed work without
-silently selecting an interrupted incumbent. Already selected spans survive a
-failure in a subsequent span.
+The module supports bounded native tables and geometric unordered-list
+markers. A repeated header requires explicit fragmentation of a finished
+table. General table fragmentation, running headings, arbitrary positioned
+content, replaced HTML images, rich background effects and inline decoration
+fragmentation are outside the source profile.
 
-Immutable output may share immutable source data and borrowed font resources.
-It retains no preparation session, mutable trial or discovery factory. Closing a
-session prevents further execution without invalidating frozen output; the
-caller keeps borrowed rendering resources valid for as long as needed.
-Frozen pages also retain no template catalog, solver base, loading source view or
-loader. Exact successor states and selected sequences intentionally retain the
-context and checkpoints needed for resumption; retaining only their `Page` values
-allows that execution state to be released.
+An illustration or table extending into a wide margin is a motivating use
+case for material-specific float receivers. Matching a receiver, anchoring
+the source, excluding text, fitting and deferral need separate rules.
+Ordinary channels supply none of these semantics.
 
-`extension.LayoutService` borrows a preparation/session pair and a fitting backend,
-and owns the exact fitter cache needed by its remainders. Closing it releases those
-references without closing borrowed resources. Content inspection survives closure;
-resumption requires the originating live service. Retaining only a selection's
-`FitFragment` releases its checkpoint association. The [extension guide](../extension/README.md)
-documents finite filling; the package does not participate in page selection.
-
-`content.SelectedBox` exposes structural children, selected container decoration
-and paragraph occurrences. It preserves the existing horizontal output from
-`khipu` and `typography`; ordinary inline spans and text do not become inspection
-nodes. `paint.WalkPage` consumes that view with shared decoration/content phases
-across a frame's ordinary roots. Paragraph callbacks enter immediate selected
-atomic interiors at their existing anchors; the walker applies the same local
-phases inside them. Source styling and effective continuation edges remain intact.
-The [paint guide](../paint/README.md) describes callback ownership and coordinates.
-`paint/typography` supplies the typed paragraph join, using `FragmentResult` and
-existing atomic anchors without changing paragraph painting rules. Its production
-imports exclude concrete font adapters and drawing backends; preparation retains
-no dependency on `typography/render`. Backend drawing and display-list design
-remain separate from both traversal packages.
-
-## Loading and preparation
-
-Template frames are direct fixed-position children of a page DIV. The page is
-their viewport. Fixed geometry is compiled before any content fitting. Border
-and receiving rectangles, paint and source identities are values in the catalog.
-The [template reference](TEMPLATE-LOADING.md) defines the accepted profile.
-
-Embedded data blocks express exceptions to CSS vertical border edges; unmentioned
-edges and horizontal geometry retain CSS anchors. An optional Go constraint
-loader instead supplies a complete system with explicit anchors. The two sources
-cannot both contribute to one definition. Loading snapshots equations and resolves valid
-defaults. During pagination, marked secondary frames supply their selected
-occupied heights; the template resolver returns independent numeric rectangles.
-The immutable catalog's defaults do not change, and no content is restyled.
-See [constraint authoring](CONSTRAINT-AUTHORING.md) for the source contract and
-[representative measurements](CONSTRAINT-AUTHORING-MEASUREMENTS.md) for parser,
-compiler and full-load costs. The authoring path does not broaden pagination's
-bounded receiver/content family.
-
-Content is styled once in its original HTML ancestry. Non-nested named block
-branches are extracted before normalization. Residual content is the sole `main`
-item; a valid `flow-into: main` is redundant after routing validation. Suppressed
-and inert sources retain provenance without owning material. The
-[content reference](CONTENT-LOADING.md) describes admission and source identities.
-
-Preparation extracts normalized horizontal groups and resolves their fonts and
-base shaping through caller-supplied services. It does not fix line breaks or
-inline-block dimensions. Used values, line breaking and atomic interiors depend
-on the receiving width. Whole-tree layout and finite-height fitting reuse the
-same preparation/session pair; [PREPARATION.md](PREPARATION.md) specifies this
-boundary and its policy limits.
-
-## Page construction and pagination
-
-![Immutable state branching and selection](diagrams/design-flows.svg)
-
-A **Page attempt** fits one template from one immutable state and selects its
-best admissible arrangement using current-page loss. Its frames are visited in
-channel-chain order. Exact opaque checkpoints carry unfinished material between
-frames, including frames of different widths. Summed frame heights are not a
-substitute for fitting each receiver.
-
-Constrained content-height pagination admits one or two main receivers and up to
-two secondary channels, each with one receiver. Sizing is opt-in per secondary
-frame. The bounded enumerator explores FIFO prefixes at fixed widths, resolves
-the complete marked-height vector, refits main at the resulting geometry, and
-checks composition and factual transitive activation before selecting a page.
-It accepts flat nonempty ASCII paragraphs, with a sequence of zero-edge direct
-main paragraphs also permitted. Atomics, soft hyphens, additional receiver chains
-and broader block structures remain outside this dynamic profile; fixed-template
-pagination retains its wider content support. The
-[frame-constraints design](FRAME-CONSTRAINTS.md) explains the geometry boundary,
-supported families, enumeration and verification. The
-[client example](../examples/constraints/README.md) shows default and selected
-rectangles, explicit fonts and paint after preparation closure.
-
-A **Pagination search** explores sequences of these locally selected pages for
-one **pagespan**. Forced page breaks delimit spans. Explicit owning links activate
-secondary targets as placement relationships; they permit penalized deferral
-without closing a span. All transitively related material must drain before a
-span closes. Queues never reorder material to match anchor order.
-
-Search retains a configurable beam of unfinished candidates, with deterministic
-ties and a separate best completion. It does not merge states or estimate
-remaining cost. Selected spans are not revisited to improve subsequent spans.
-[SHIPOUT.md](SHIPOUT.md) specifies exact remainders, loss, outcomes and delivery.
-[SHIPOUT-PLAN.md](SHIPOUT-PLAN.md) maps the contracts to validation and open work.
-
-## Deferred direction: floats into designated template frames
-
-HTML-authored image or table floats may need receivers appropriate to their
-material. An illustration frame can extend from the body-text area into a wide
-margin, allowing the template designer to control its placement while the source
-author expresses float intent.
-
-Float support is deferred. Frame-kind syntax, material matching, source anchors,
-text exclusion/overlap, fitting and deferral rules remain open. The current
-content profile rejects floats and replaced images; it does not silently turn
-float intent into ordinary in-flow material.
-
-## Open extensions
-
-The [BOX-EXT-00 contract](EXTENSION_API.md#box-ext-00-contract) freezes the shared
-Content/Box boundary for future composition. `extension.Content` remains prepared
-input; the facade exposes core's canonical `layout.Box` while `content` owns
-retained source/generated payloads and coverage. Native root spacing is retained
-once; manual packing applies no sibling margin collapse. The contract and fixture
-expectations add no runtime API or source-profile admission.
-
-The current restricted profile does not provide general tables, replaced
-content, running headings, arbitrary positioned content, rich backgrounds or
-inline decoration fragmentation. Broader whitespace, line-height and hyphenation
-policies require corresponding preparation and fitting contracts. Execution is
-serialized; concurrency requires explicit guarantees from every shared service.
-
-Scoring coefficients, final-page underfill treatment and numerical work caps are
-working hypotheses. Search-quality evidence informs their tuning and any future
-state-merging or widening policy. These are distinct from the implemented
-ordering, exact-continuation and immutable-publication contracts.
+Shared services require serialized execution. Concurrent execution needs a
+sharing contract from each service. Search weights, final-page underfill and
+work caps remain provisional. [Search measurements](PAGINATION-FIXTURES.md#beam-width-quality-and-work-counts)
+show how beam width affects results. Equal logical positions alone cannot
+justify merging search paths. [Extension-specific questions](API.md#open-design-questions)
+are separate from the document pagination contract.

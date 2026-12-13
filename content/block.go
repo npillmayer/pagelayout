@@ -21,6 +21,8 @@ type blockData struct {
 	source    Box    // detached custom identity and copied inspection facts
 }
 
+// BlockSpec supplies a fixed or responsive interior and the style and paint
+// of the enclosing block. [NewBlock] copies the style on admission.
 type BlockSpec struct {
 	Content layout.CustomBlock
 	Style   layout.ComputedStyle // use layout.DefaultComputedStyle for auto width
@@ -45,19 +47,27 @@ func NewBlock(spec BlockSpec) (Block, error) {
 	owner := &snapshot{trees: []materialTree{{scope: scope}}, retained: map[retainedSourceKey]BoxInfo{{tree: 0, id: 1}: info}}
 	return Block{&blockData{content: spec.Content, style: style, source: Box{owner: owner, tree: 0, id: 1}}}, nil
 }
+
+// Valid reports whether b is an admitted entry, including a partial remainder.
 func (b Block) Valid() bool { return b.data != nil }
+
+// SourceIdentity identifies the original entry across its fragments.
 func (b Block) SourceIdentity() layout.BoxSourceRef {
 	if !b.Valid() {
 		return layout.BoxSourceRef{}
 	}
 	return b.data.source.SourceIdentity()
 }
+
+// Info returns copied inspection data for the outer block.
 func (b Block) Info() (BoxInfo, bool) {
 	if !b.Valid() {
 		return BoxInfo{}, false
 	}
 	return b.data.source.Info()
 }
+
+// Custom returns the available fixed interior or responsive formatter declaration.
 func (b Block) Custom() layout.CustomBlock {
 	if !b.Valid() {
 		return layout.CustomBlock{}
@@ -70,9 +80,10 @@ func (b Block) node(id layout.BoxID) *layout.LayoutNode {
 	return &layout.LayoutNode{BoxID: id, Box: layout.BoxCustom, FC: layout.FCBlock, EstablishesBFC: true, Style: &style, Custom: b.data.content}
 }
 
-// BlockRequest selects a FIFO prefix, possibly ending inside a declared assembly. Complete removes finite bounds and
-// requires all inputs. Finite requests include CSS wrapper edges, margins and
-// every retained descendant. MaxSteps zero imposes no structural work cap.
+// BlockRequest selects a FIFO prefix, possibly ending inside a declared assembly.
+// Width and Height are CSS pixels. Complete requests all inputs and permits
+// overflow. Finite requests check wrapper edges, margins and retained descendants.
+// A zero MaxSteps imposes no structural work cap.
 type BlockRequest struct {
 	Fragments     layout.FragmenterExecutor // borrowed only for this call; never retained
 	Width, Height float32
@@ -90,10 +101,17 @@ type BlockSelection struct {
 	rest  []Block
 }
 
+// Box returns the frozen prefix, or a zero box when nothing fits.
 func (s BlockSelection) Box() layout.Box { return s.box }
-func (s BlockSelection) Count() int      { return s.count }
-func (s BlockSelection) Progress() bool  { return s.box.Valid() }
-func (s BlockSelection) Rest() []Block   { return slices.Clone(s.rest) }
+
+// Count reports the number of fully consumed entries.
+func (s BlockSelection) Count() int { return s.count }
+
+// Progress includes partial entries and zero-height content.
+func (s BlockSelection) Progress() bool { return s.box.Valid() }
+
+// Rest returns a copied suffix beginning with any partially consumed entry.
+func (s BlockSelection) Rest() []Block { return slices.Clone(s.rest) }
 
 // FitBlocks selects most logical progress only after exhaustive enumeration.
 // An error or interruption returns no provisional selection. A no-fit result
@@ -264,6 +282,8 @@ func (b Block) retain(selection layout.CustomSelection, g layout.LayoutGeometry,
 	return layout.NewRetainedBox(layout.CompositionSpec{Width: g.Frame.W, Height: g.Frame.H, Children: []layout.Placement{{Box: interior, X: g.Content.X, Y: g.Content.Y}}}, attachment)
 }
 
+// MeasureBlock returns intrinsic border-box widths in CSS pixels. Width
+// provides the containing width. A responsive block needs a matching executor.
 func MeasureBlock(ctx context.Context, b Block, width float32, executor layout.ContainerExecutor) (layout.IntrinsicWidths, error) {
 	if !b.Valid() {
 		return layout.IntrinsicWidths{}, ErrInvalidPreparation

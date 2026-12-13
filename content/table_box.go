@@ -7,6 +7,7 @@ import (
 	"github.com/npillmayer/css-box-layout/layout"
 )
 
+// ErrUnsupportedRepetition indicates a header with source effects that cannot repeat.
 var ErrUnsupportedRepetition = errors.New("unsupported header presentation repetition")
 
 type retainedTable struct {
@@ -22,19 +23,26 @@ type retainedTable struct {
 // finished subtrees, shared by fragments. Body wrappers imply no grouping.
 type Table struct{ data *retainedTable }
 
+// Valid reports whether t describes a completed native table.
 func (t Table) Valid() bool { return t.data != nil }
+
+// Header returns the complete header group shared by successive fragments.
 func (t Table) Header() layout.Box {
 	if !t.Valid() {
 		return layout.Box{}
 	}
 	return t.data.header
 }
+
+// Rows returns a copy of the body row handles in source order.
 func (t Table) Rows() []layout.Box {
 	if !t.Valid() {
 		return nil
 	}
 	return slices.Clone(t.data.rows)
 }
+
+// Geometry returns the immutable row, cell and column geometry in CSS pixels.
 func (t Table) Geometry() layout.TableSnapshot {
 	if !t.Valid() {
 		return layout.TableSnapshot{}
@@ -55,6 +63,7 @@ func BoxTable(box layout.Box) (Table, error) {
 	}
 	return Table{p.table}, nil
 }
+
 func retainTable(input *FitFragment) (*retainedTable, error) {
 	root := input.root.node()
 	used := layout.UsedValuesTable{}
@@ -71,6 +80,7 @@ func retainTable(input *FitFragment) (*retainedTable, error) {
 	}
 	return retainTableParts(input, shape)
 }
+
 func retainTableParts(input *FitFragment, shape layout.TableSnapshot) (*retainedTable, error) {
 	source := input.root
 	d := sourceDetacher{owners: map[*snapshot]*snapshot{}}
@@ -111,6 +121,7 @@ func retainTableParts(input *FitFragment, shape layout.TableSnapshot) (*retained
 	}
 	return out, nil
 }
+
 func retainedTablePart(input *FitFragment, root Box) (layout.Box, error) {
 	selected, ok := input.Selected(root)
 	if !ok {

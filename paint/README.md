@@ -1,9 +1,9 @@
 # Paint traversal
 
-`paint.WalkPage` visits a frozen `pagelayout.Page` through synchronous decoration
-and paragraph callbacks. It uses `content.SelectedBox` and the existing page,
-frame and fragment snapshots. It needs no live preparation session, typography
-service or PDF backend.
+Use `paint.WalkPage` for a selected page and `paint.WalkBox` for a
+[finished assembly](#finished-box-assemblies). Supply synchronous drawing
+callbacks and keep borrowed rendering resources available. You can close
+the preparation session before painting.
 
 Use this package when you already have a paragraph consumer for your preparation
 backend. For paragraphs produced by `preparation/typography`, use
@@ -37,7 +37,7 @@ func Deliver(ctx context.Context, sequence *pagelayout.Sequence,
 }
 ```
 
-Supply a nonnil context, a successfully selected sequence and all callbacks.
+Supply a nonnil context, a selected sequence and the callbacks listed below.
 Obtain sequences from the selected spans of a completed `Pagination.Paginate`
 result; check its error and `Complete()` before publishing a complete document.
 Call this helper for each span in document order, keeping the output destination
@@ -52,6 +52,7 @@ The required callback arguments are:
 | `Decorations.Page` | `template.PageInfo`: dimensions and page background. |
 | `Decorations.Frame` | `template.FrameInfo`: page-local border rectangle and effective frame paint/edges, including unused frames. |
 | `Decorations.Box` | `content.FitContainer, layout.Rect`: selected decoration/edges and the resolved page-local border rectangle. |
+| `Decorations.Marker` | Draw the selected `content.PlacedMarker` at the supplied rectangle. Required for pages with markers. |
 | `paragraph` | `paint.Paragraph, func(content.Box) error`: replay the matching selected paragraph and enter its immediate selected atomics at existing anchors. |
 
 Each decoration callback draws the supplied background before its borders and
@@ -134,10 +135,6 @@ Calling `Shipout` again starts delivery from the beginning of that sequence; it
 does not resume automatically. Document finalization and retry/discard policy
 remain with the consumer.
 
-The current scope is static normal-flow box painting with the pipeline's existing
-paragraph rules. General stacking levels, effects, semantic text, drawing
-primitives and display-list design remain separate.
-
 ## Run the example
 
 From the pagelayout module directory, with the module's sibling checkouts:
@@ -146,28 +143,21 @@ From the pagelayout module directory, with the module's sibling checkouts:
 go test ./paint -run '^Example' -v
 ```
 
-The example explicitly uses the sibling Gentium Plus font to prepare its input;
-the traversal itself needs no typography dependency or font service. Its one
-ordinary paragraph has no atomic children, so the paragraph callback only reports
-the selected origin. For paragraphs with atomics, provide the established anchor
-playback or use the typography bridge. There is no system/network font discovery.
-Run `go test ./paint` for the full package checks.
+The example uses the sibling Gentium Plus font and reports the origin of
+one paragraph without atomic children. For paragraphs with inline objects,
+enter each object at its anchor or use the [typography bridge](typography/README.md).
 
 ## Retained geometric markers
 
-`Decorations.Marker` receives a copied `content.PlacedMarker` and its page-local
-metric rectangle. It is required only when the selected page contains markers;
-a missing handler fails before any painting callback. Markers are visited once
-in structural order during the contents phase, after ordinary block decorations.
-Outside markers precede their item's contents. Inside markers precede their
-selected paragraph's glyph/atomic playback, keyed by MarkerInfo.Group; a detached
-paragraph scope does not need its source item container. Generated leaves do
-not create a second visit. Atomic interiors enter at their existing
-paragraph anchor. The walker resolves retained `RelativeTo` origins and the frame
-origin once; the drawing adapter offsets the retained local ink within that
-rectangle. It must not infer consumption from source lists or recompute sizing.
-No live preparation, font metric or shaper service is needed. The docrender
-pagelayout adapters provide this callback for neutral capture and PDF output.
+Supply `Decorations.Marker` whenever the page contains markers. The walker
+checks for this callback before any drawing. Use the supplied rectangle in
+CSS pixels and offset the marker's local ink within it. Keep the retained
+size and color.
+
+Outside markers precede their item's contents. Inside markers precede the
+selected paragraph, including a paragraph extracted without its owner.
+Let the walker supply the placements. Iterating over the source list as
+well would draw consumed markers twice.
 
 ## Finished Box assemblies
 

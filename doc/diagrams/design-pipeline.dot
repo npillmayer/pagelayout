@@ -1,27 +1,31 @@
-digraph Layout {
-  graph [rankdir=TB, bgcolor="white", pad=0.25, nodesep=0.4, ranksep=0.5,
-         fontname="Helvetica", fontsize=14];
-  node [shape=box, style="rounded,filled", fillcolor="#f1f5f9", color="#64748b",
-        fontname="Helvetica", fontsize=12, margin="0.18,0.12"];
-  edge [color="#475569", fontname="Helvetica", fontsize=10];
-  graph [label="Separate sources, immutable material, selected pages", labelloc=t];
-  templates [label="Template HTML + author CSS"];
-  content [label="Content HTML + author CSS"];
-  catalog [label="template.Load\nCompiled page/frame catalog", fillcolor="#dbeafe"];
-  material [label="content.Load\nSource-styled boxes + persistent channel bank", fillcolor="#dbeafe"];
-  prep [label="content.Prepare\nImmutable snapshot + serialized session"];
-  plan [label="pagelayout.Plan\nOwnership + forced-break spans"];
-  search [label="Pagination.Paginate\nPage attempts + pagespan beam search", fillcolor="#dcfce7"];
-  selected [label="Selected sequences\nFrozen pages + exact completion/retry state"];
-  delivery [label="Sequence.Shipout\nCaller rendering/export", fillcolor="#dcfce7"];
-  templates -> catalog;
-  content -> material;
-  material -> prep;
-  material -> plan;
-  catalog -> search;
-  prep -> search [label="reusable preparation"];
-  plan -> search;
-  search -> selected -> delivery;
-  { rank=same; templates; content; }
-  { rank=same; prep; plan; }
+digraph design_pipeline {
+  graph [rankdir=TB, bgcolor="white", pad=0.16, nodesep=0.38, ranksep=0.48]
+  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=12,
+        penwidth=1.1, color="#396477", fillcolor="#edf5f8", fontcolor="#123745", margin="0.14,0.10"]
+  edge [arrowsize=0.72, color="#456779", fontname="Helvetica", fontsize=10, fontcolor="#123745"]
+  templates [label="Page template collection\nHTML + CSS"]
+  source [label="Content document\nHTML + CSS"]
+  catalog [label="template.Load\nPage and frame catalog"]
+  content [label="content.Load\nDocument and channel queues"]
+  plan [label="pagelayout.Plan\nOwnership and forced breaks"]
+  prep [label="content.Prepare\nSnapshot + session"]
+  host [label="Host\nFonts and shaping services", fillcolor="#fff3db"]
+  run [label="NewPagination\nBind inputs, fitter and policy",fillcolor="#dce8fa"]
+  selected [label="Paginate\nSelect a sequence per span",fillcolor="#dce8fa"]
+  deliver [label="Sequence.Shipout\nDeliver frozen pages", fillcolor="#dcf6e8"]
+  paint [label="WalkPage\nDrawing callbacks", fillcolor="#dcf6e8"]
+  retry [label="Exact state\nResume while session is live", fillcolor="#fff3db"]
+  templates -> catalog
+  source -> content
+  content -> {plan prep}
+  host -> prep
+  {catalog plan prep} -> run
+  run -> selected [label=" InitialState"]
+  selected -> retry [label=" state"]
+  selected -> deliver [label=" selected spans"]
+  deliver -> paint [label=" optional traversal"]
+  {rank=same; templates; source}
+  {rank=same; content; host}
+  {rank=same; catalog; plan; prep}
+  {rank=same; deliver; retry}
 }

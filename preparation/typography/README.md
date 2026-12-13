@@ -10,43 +10,31 @@ import prep "github.com/npillmayer/pagelayout/preparation/typography"
 
 ## Supplied paragraphs
 
-The same backend accepts `content.PrepareText(content.TextRequest, backend)`.
-The neutral request supplies a string, one resolved `textstyle.Style` and a
-`GeneratedOrigin`; content performs shared whitespace processing before this
-adapter receives ordinary `GroupInput`. Existing itemization, explicit font
-selection, bidi handling, paragraph preparation and unit conversions are reused.
-No alternate compiler, DOM construction or font discovery is involved.
+Choose how to supply the paragraph before calling the backend.
 
-Generated groups and `FragmentSource.Generated` retain origin; mapped `Range`
-addresses supplied bytes and `Source` remains absent. Located backend errors
-preserve this distinction. Frozen output borrows fonts but retains no execution
-session or source tree. Normal/pre whitespace and normal line height match the
-source path; manual hyphenation still needs an explicit-marker hyphenator and may
-prepare alternatives lazily. Merely composing or painting finished Boxes does
-not prepare or shape again.
+| Input | How to prepare it |
+| --- | --- |
+| A string in one style | Use [`content.PrepareText`](../../content/README.md#prepare-supplied-text) with a resolved `textstyle.Style` and a named origin. |
+| A `styled.Text` with several styles | Call [`prep.GroupFromStyledText`](#author-a-paragraph-with-styledtext), then `content.PrepareGroup`. |
+| An existing paragraph | Get `input` from `prepared.Input(group)` and pass it unchanged to [`content.PrepareGroup`](../../content/README.md#prepare-one-supplied-paragraph). |
 
-The [text service example](../../extension/README.md#prepare-supplied-text) exposes
-this path as reusable Content. `text_test.go` compares source and supplied text
-with pinned Gentium/Hebrew fixtures; the
-[retained proof](../../extension/testdata/proof/README.md#supplied-text-proof)
-checks mixed assembly and painting after closure.
+For service-owned sessions use [`extension.NewTextService`](../../extension/README.md#prepare-supplied-text)
+with your configured backend and `prep.FittingAdapter()`. Keep the service
+open while measuring, laying out or fitting its paragraphs.
 
-For an existing mixed-style paragraph, [`PrepareGroup`](../../extension/README.md#prepare-an-existing-paragraph)
-uses the same backend with the original style and paint spans. The
-[supplied group proof](../../extension/testdata/proof/README.md#supplied-group-proof)
-compares it with the original HTML paragraph and independently authored
-`styled.Text` using pinned regular and bold faces. All three share the same
-line breaks and paint, including after a change in receiver width.
-The test reads the regular face from the sibling `opentype` checkout and
-the bold face from `tytui/demo/testdata/tables/fonts`.
+To trace a generated paragraph back to the original string, check
+`FragmentSource.Generated` and read `Range` as UTF-8 byte offsets.
+See [the same paragraph at two widths](../../extension/testdata/proof/supplied-group.svg)
+for examples from HTML, a copied input and authored `styled.Text`.
 
 ## Author a paragraph with styled.Text
 
 Use `prep.GroupFromStyledText` to construct a fresh `content.GroupInput`
 without a document, font or session. Start with
 [`typestyle.Initial()`](../../../typography/style/README.md) and copy the
-style for each variation. This example uses `cords/styled` and imports
-`typography/style` as `typestyle`.
+style for each variation. Import `github.com/npillmayer/cords/styled`,
+`github.com/npillmayer/typography/style` as `typestyle`, and the
+`pagelayout/content` and `pagelayout/extension` packages.
 
 ```go
 regular := typestyle.Initial()
@@ -69,9 +57,18 @@ if err != nil {
     return err
 }
 paragraph, err := textService.PrepareGroup(ctx, input)
+if err != nil {
+    return err
+}
+selection, err := textService.Layout(ctx, paragraph, extension.LayoutRequest{Width: 180})
+if err != nil {
+    return err
+}
+info, _ := selection.Box().Info()
+fmt.Println(info.Width, info.Height)
 ```
 
-The last line uses a [configured text service](../../extension/README.md#prepare-supplied-text).
+The example uses a [configured text service](../../extension/README.md#prepare-supplied-text).
 Inside a producer callback, use `return r.Services.PrepareGroup(input)`.
 For direct backend access use [`content.PrepareGroup(input, backend)`](../../content/README.md#prepare-one-supplied-paragraph).
 
@@ -215,14 +212,10 @@ sets `hyphens:none` to run without a hyphenator.
 | Uniform `manual` | Requires an explicit U+00AD-marker hyphenator, even when the group has no marker. |
 | Mixed policies in one group, or `auto` | Rejected with `khipu.ErrUnsupportedPolicy`. |
 
-Policy and service validation covers the whole document before preparation
-resolves fonts or shapes text. Empty and object-only groups use their owner's policy; processed
-text spans supply policy for other groups. Whitespace supports normal/pre; normal
-line-height is required. Bidi isolates are supported except for coincident
-nested openings or closings at the same processed-text offset. The adapter closes
-and reopens external isolates at Unicode bidi-class-B boundaries without inserting
-source characters. Continuation that creates coincident nested events is rejected
-in preflight as well. Effective pre preserves source LF through the public loader. Markup is evaluated during paragraph construction and is not retained.
+Use normal line height and `normal` or `pre` whitespace. Avoid nested bidi
+isolates with coincident opening or closing offsets, including at paragraph
+breaks. Empty and object-only groups use the owner's hyphenation policy.
+Check preflight errors before attempting layout.
 
 The document, its registers and its `content.Box` handles remain unchanged by
 preparation. All groups are prepared, including residual content, empty groups
@@ -231,24 +224,12 @@ Changing source styles or selected fonts requires a new preparation.
 
 ## Physical conversion policy
 
-The bridge delegates CSS-pixel and big-point conversion into DU to
-[`khipu/dimen`](../../../khipu/dimen/ReadMe.md#checked-physical-conversions).
-Property rules remain here: fonts must be positive, sizes nonnegative and
-margins may be signed. Source font sizes convert from DOM DU through big points.
-
-| Boundary | DU rounding |
-| --- | --- |
-| Physical atomics, markers and margins; source font sizes | `Nearest` |
-| Complete `Layout` paragraph receiving width | `Nearest`, retaining diagnostic overfull output |
-| Finite `Fit` paragraph receiving width | `Floor` |
-| Intrinsic atomic bounds, pending-marker minima and first-line minima | `Ceil` |
-
-Height limits and retained placements stay fractional big points. Existing
-float32 CSS coordinate summaries use nearest conversion; horizontal bounds use
-outward conversion. They do not pass through integer DU just for publication.
-Conversion failures retain `dimen.ErrConversion` alongside the bridge error
-category, stage and source location. [Integration regressions](conversion_test.go)
-check the layout/fit distinction, error causes, retry and frozen lifetime.
+Supply positive font sizes, nonnegative dimensions and signed margins.
+Use CSS pixels for receivers and big points for frozen paragraph coordinates.
+A complete layout may retain a line that overflows a fractional receiver.
+Use finite `Fit` to test placement. Inspect `dimen.ErrConversion` with
+`errors.Is` and `*content.PreparationError` with `errors.As` to locate a
+conversion failure.
 
 ## Measure intrinsic widths
 
@@ -257,16 +238,10 @@ check the layout/fit distinction, error causes, retry and frozen lifetime.
 and borders but exclude its own margins. The root must be a covered block
 container from the prepared document.
 
-Incoming atomic border-box bounds round outward to DU before paragraph
-measurement; nearest conversion could otherwise erase a conservative CSS bound
-after fractional edges were added. Signed margins keep checked nearest primitive
-conversion and are added once. Realized atomic sizes and coordinates also retain
-their existing physical conversion. CSS core owns edge aggregation and auto-width
-reconstruction; no marker-specific padding adjustment belongs in this adapter.
-Returned paragraph bounds round outward to CSS float32 as well. Repeated
-aggregation can conservatively widen a bound; it is not an exact frozen advance.
-Use `Fit` to check physical enclosure and height: signed margins, outside markers
-or overflowing descendants of an explicitly sized box can still prevent a fit.
+Use the reported bounds directly. They already include pending inside
+markers and atomic margins. Allow for outward rounding at fractional sizes.
+Check the actual receiver with `Fit`, since outside markers, signed margins
+or overflowing descendants can still prevent placement.
 
 Use `layout.ResolveContext{ContainingBlock: layout.Rect{W: 600}}` when root
 percentage lengths need a containing width. This context resolves constraints;
@@ -279,14 +254,10 @@ return an unsupported-policy error. Such a failure leaves the preparation
 usable. Manual alternatives can be shaped lazily during measurement or layout,
 so reuse does not guarantee zero later service calls.
 
-`FittingAdapter()` also supports `extension.LayoutService.Intrinsic` and
-`content.Fitter.MeasureIntrinsic` for exact whole/continued block and paragraph
-scopes. The adapter forwards its retained paragraph checkpoint through
-`paragraph.MeasureRequest.Prefix`. Consumed atomic occurrences are excluded;
-remaining ranges include their margins once. Measurement uses no final layout,
-atomic heights or vertical metrics. Empty and silent discretionary carry remain
-part of the suffix's trimming state. Existing unsupported-policy and percentage
-limits apply without changing input or earlier output.
+For a partially filled paragraph, use `prep.FittingAdapter()` with
+`extension.LayoutService.Intrinsic` or `content.Fitter.MeasureIntrinsic`
+to measure just the exact remainder. Keep the original checkpoint so the
+measurement accounts for discretionary carry and skips consumed atomics.
 
 ## Lay out and inspect results
 
@@ -426,128 +397,53 @@ underlying font, policy, shaping and cleanup errors.
 
 ## Outside marker line constraints
 
-The content adapter supplies `FirstLineMinimum` for a selected outside marker's
-target paragraph. This bridge converts minima outward to DU (ceil after checked
-CSS-pixel scaling), passes `paragraph.LayoutRequest.FirstLine`, and reports
-`Top/Baseline/Bottom` from the assembled VList or selected Fragment. Active targets
-cannot collapse margins. Empty targets retain a glyph-free owner-strut line;
-nonempty targets keep their existing shaping, advances and break positions.
-
-Core chooses the target, consumes the occurrence once and removes the requirement
-on continuation. Typography checkpoints retain the accepted first-line geometry;
-changed-width suffixes do not repeat it. No marker text, paint or bullet font
-enters paragraph preparation. `Result.Markers()` delegates copied retained
-records for whole layout; fitted fragments retain their selected records through
-content. Tests in [marker_test.go](marker_test.go) cover real fonts, mixed bidi,
-empty targets, signed margins, fallback barriers, atomic interiors, continuation,
-physical overflow, source-scope extraction and painting after session closure.
+Allow room for the marker beside the item. Inspect `result.Markers()`
+after whole layout or `fragment.Markers()` on a `content.FitFragment`.
+An empty target can have a first line with no glyphs. Draw the marker at
+its selected rectangle with [the marker callback](../../paint/README.md#retained-geometric-markers).
+No bullet font is required.
 
 ## Inside generated markers
 
-`GroupInput.Markers` maps to one copied `paragraph.Input.Leading` with generated
-ID 1, separately qualified back to the core occurrence. The source item's fixed
-metric width, height, baseline and gap are converted once per primitive into DU.
-No bullet, space or U+FFFC is inserted; color and ink stay in retained content
-records. All later pending metric requests must match the preparation snapshot.
+An inside marker takes space on the first line. Both intrinsic widths
+include its width and gap while it is pending. Use the reported widths
+without adding the marker a second time.
 
-Khipu measures and breaks that same material. A marker-only prefix advances
-`ParagraphPosition.Step` with `Offset=0`; opaque checkpoints also retain the
-accepted marker IDs. Suffix measurement/fitting cross-check pending and consumed
-IDs, excluding the advance after consumption. Generated placements come from the
-selected VList/Fragment. Intrinsic and layout width summaries round outward to
-representable CSS values; fitting quantizes receiving widths inward. Coordinates
-and physical marker primitives retain their existing conversion.
-
-For a pending leading marker, both intrinsic bounds also contain its retained
-CSS width-plus-gap. This minimum rounds outward to DU before publication, so
-subsequent auto-width atomic conversion cannot erase it. Khipu already includes
-the advance: the adapter takes the maximum of these bounds, never adds it twice.
-Consumed markers impose no suffix minimum. Core remains the placement/consumption
-validator; actual overflow is neither clamped nor admitted by a tolerance.
-
-Inside markers paint at the selected paragraph occurrence before glyphs/atomics,
-including independent paragraph scopes and accepted atomic interiors. Current
-FirstFit and none/manual policy remain unchanged; marker-only, block-first,
-real-font, scope, intrinsic and continuation tests are in
-[inside_numeric_test.go](inside_numeric_test.go) and
-[inside_marker_test.go](inside_marker_test.go). The numeric control is min/max
-24/69 before the 17px marker prefix and 24/52 afterward; marker-only is 17/17.
-
-[Fractional sizing regressions](marker_fractional_test.go) cover measured min/max
-receivers, two levels of auto-width atomic nesting, sub-DU overflow rejection,
-marker-only continuation and pinned-font retained output. The same outward-bound
-conversion applies to ordinary paragraph widths; it does not move retained glyph
-or marker coordinates. [Box-bound regressions](width_bounds_test.go) additionally
-cover fractional padding/borders and margins, markerless controls, two levels of
-atomic nesting, and an atomic suffix after a marker-only prefix. Measured min/max
-bounds must be usable finite receivers for these admitted cases.
-Visible RTL list-item admission belongs to content; generic
-paragraph bidi and leading-box support remain unchanged.
+A marker can fill a line by itself. Check `Progress()` and carry the exact
+continuation even when the text offset is still zero. The next receiver
+starts with the remaining text and the marker stays consumed.
 
 ## Whitespace admission and retained output
 
-Public `Preflight` and `PrepareGroup` admit normal/pre and reject other modes
-before font/shaper work. Overflow permission must match the exact pre owner;
-an inline pre span in a normal owner does not grant permission. The bridge
-projects `GroupInput.Whitespace` into `khipu.WhitespacePolicy` and supplies it to
-`paragraph.Prepare`. No paint enters shaping styles. Spaces retain their shaper
-advances and optional wrapping permissions remain independent of mandatory LF.
-The generated inside-marker gap takes its wrapping permission from the exact
-paragraph owner (`LeadingBox.NoWrapAfter` for pre), not its first source run.
-Intrinsic sizing, both upstream breakers and continuation share that compiled fact.
-Markers retain strict physical bounds; permission applies only to text overflow.
+Use `white-space:pre` on the paragraph owner to preserve spaces and LF and
+allow horizontal text overflow. Each tab becomes four spaces. An inline
+`normal` override can collapse and wrap within a preformatted paragraph.
+An inline `pre` span alone cannot grant overflow to a normal owner.
 
-This document profile explicitly left-aligns **all pre lines**, including RTL,
-with zero left skip and zero `ParFillSkip`. A physical right skip with zero
-natural/minimum width and `fil` stretch absorbs positive slack before source
-spaces, including normal-whitespace inline overrides. Bidi glyph ordering is unchanged.
-Without this explicit EOF policy, default fill would shift only an RTL paragraph's
-last unterminated line to the right. LF and EOF now have identical horizontal
-placement, including at changed widths and after continuation. This is the agreed
-ragged-right code-block policy, not CSS text-align support or a generic change to
-khipu's default paragraph fill. Normal owners retain their existing policy.
-Layout and fitting/continuation share the same owner-selected skips. Preserved
-spaces stay fixed, normal spans remain collapsible/wrappable, and overflowing
-fixed text has no skip shrink capacity. Frozen line widths include the realized
-right skip; text bounds exclude it. See [mixed-mode alignment tests](pre_alignment_test.go).
+Preformatted lines start at the physical left, including RTL lines. Keep
+the supplied glyph order and positions. Frozen line widths include trailing
+alignment space. For the actual text extent use `TextBounds` from
+`result.ParagraphBounds()`. For a fitted fragment, compare
 
-For permitted overflow, allocated width is the receiver width while `TextBounds`
-is computed from frozen knot advances, including preserved spaces. Atomics and
-generated markers retain separate strict geometry. No font query, reshaping or
-ink measurement is used to report bounds. Ordinary groups retain existing extent
-behavior. `Result.ParagraphBounds()` and fitted `Fragment.AllocationBounds()` /
-`ContentBounds()` expose copies through the neutral content results.
+```go
+fmt.Println("allocation", fragment.AllocationBounds())
+fmt.Println("including text", fragment.ContentBounds())
+```
 
-Height-fitting reuses Trial/FitPrefixes. Continuation uses first-fit as before;
-no additional breaker profile is admitted. Source maps retain tab expansion and
-blank/terminal LF consumption. Events on LF belong to the terminating line,
-including blank lines, using retained HardBreak ranges rather than fabricated
-glyph coverage. Such FragmentEvents have a nonnegative Line and HasCoverage=false.
-Retained proof tests close preparation and seal font/shaper preparation services
-before rendering, preserving the separate paint input.
+Markers, atomics and vertical bounds must fit. When inspecting a
+`FragmentEvent` on a consumed LF, use its `Line` even when `HasCoverage`
+is false. A blank line can carry an event without a glyph.
 
 ## Retained finished Boxes
 
-The shared `layout.Box` path uses the existing frozen typography output. Its
-`BoxOutputRetainer` implementation replaces every original source handle with
-detached inspection facts, including atomics, markers, text sources and coverage.
-It retains no source/layout tree, preparation handle, session or checkpoint.
-Paragraph geometry and borrowed font instances remain unchanged. Inspection and
-`paint/typography.WalkBox` work after execution closes while those resources stay
-valid; assembly and painting perform no shaping, fitting or preparation.
-See the [text/image proof](../../extension/testdata/proof/README.md).
+Pass finished boxes to [`paint/typography.WalkBox`](../../paint/typography/README.md#finished-box-assemblies).
+You may close preparation before painting. Keep the borrowed fonts and
+images alive until rendering finishes. See the [text and image example](../../extension/testdata/proof/box-composition.svg).
 
 ## Native table cells
 
-The content adapter admits a bounded native table profile with inline-only,
-top-aligned cells. The core table algorithm selects whole-table columns before
-cell layout. Cell owner `GroupInfo.CellAlignment` supplies left/right/center
-paragraph skip policy, shared by intrinsic, layout and fitting paths; paint does
-not move or realign retained text. Ordinary paragraph alignment is unchanged.
-
-Completed native table header/row subtrees can be retained as shared Boxes through
-`content.BoxTable` and explicitly admitted for repeated-header fragmentation. That
-process reuses frozen paragraphs and fixed cell geometry, without preparation or
-paragraph fitting. The [real-font proof](../../paint/typography/table_test.go)
-closes preparation before splitting and paints three fragments after all execution
-closes. Borrowed font resources remain valid under the usual contract.
+For [native tables](../../content/README.md#native-tables-and-repeated-headers),
+set `vertical-align:top` on cells and choose left, right or center text
+alignment. Inspect `GroupInfo.CellAlignment` and use the frozen positions
+when painting. To keep column widths fixed and repeat the header across
+receivers, follow the [table splitting example](../../extension/README.md#repeated-table-headers).

@@ -5,16 +5,29 @@ import (
 	"github.com/npillmayer/pagelayout/content"
 )
 
-// These aliases expose the one canonical finished value. Engines depend on
-// layout/content, never this facade or its provisional containing module.
+// Box is a finished, immutable layout.Box. Reuse it for composition or painting.
+// Check the fitting result separately before placing it in a finite receiver.
 type Box = layout.Box
+
+// BoxInfo describes allocation, baseline and retained bounds in CSS pixels.
 type BoxInfo = layout.BoxInfo
+
+// OptionalBaseline gives a baseline offset from the top of a box when present.
 type OptionalBaseline = layout.OptionalBaseline
+
+// Placement locates a child in parent-local CSS pixels.
 type Placement = layout.Placement
+
+// CompositionSpec defines the allocation and ordered children for [Compose].
 type CompositionSpec = layout.CompositionSpec
+
+// BoxError reports invalid geometry and the affected child when available.
 type BoxError = layout.BoxError
 
+// ErrInvalidBox identifies invalid box construction or retention.
 var ErrInvalidBox = layout.ErrInvalidBox
+
+// ErrOverlappingContent identifies duplicate logical source coverage.
 var ErrOverlappingContent = content.ErrOverlappingContent
 
 func checkedBox(op string, box Box, err error) (Box, error) {
@@ -36,8 +49,12 @@ func Compose(spec CompositionSpec) (Box, error) {
 
 // EmptyBox makes a source-less ordinary spacer allocation.
 func EmptyBox(width, height float32) (Box, error) { return layout.EmptyBox(width, height) }
-func HSpace(width float32) (Box, error)           { return layout.HSpace(width) }
-func VSpace(height float32) (Box, error)          { return layout.VSpace(height) }
+
+// HSpace returns a zero-height horizontal spacer of the given width in CSS pixels.
+func HSpace(width float32) (Box, error) { return layout.HSpace(width) }
+
+// VSpace returns a zero-width vertical spacer of the given height in CSS pixels.
+func VSpace(height float32) (Box, error) { return layout.VSpace(height) }
 
 // HBox packs fixed allocations with top alignment and rejects duplicate native
 // coverage. Existing source margins are already part of each child's allocation.

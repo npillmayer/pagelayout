@@ -15,10 +15,19 @@ import "github.com/npillmayer/pagelayout"
 | --- | --- |
 | `pagelayout` | Validate owning links and page spans, paginate prepared content, and deliver selected pages. |
 | [`template`](template/README.md) | Load collections and inspect compiled page sizes, frames, paint and flow chains. |
+| [`template/dsl`](template/dsl/README.md) | Parse frame equations and report syntax errors with source locations. |
 | [`content`](content/README.md) | Load styled HTML, inspect boxes and channels, and prepare or fit material with a supplied backend. |
-| [`extension`](extension/README.md) | Lay out prepared Content, retain exact remainders and compose shared finished Boxes. |
-| [`preparation/typography`](preparation/typography/README.md) | Supply fonts and shaping services; measure, lay out and fit prepared paragraphs. |
+| [`extension`](extension/README.md) | Prepare captions and labels, fill regions, and compose finished boxes. |
+| [`preparation/typography`](preparation/typography/README.md) | Supply fonts and shapers, adapt `styled.Text`, and fit prepared paragraphs. |
+| [`paint`](paint/README.md) | Visit selected pages or finished boxes with your own drawing callbacks. |
+| [`paint/typography`](paint/typography/README.md) | Draw glyph ranges and inline objects from frozen typography output. |
 | [`pgtmpl`](pgtmpl/README.md) | Check, find and preview template collections from the command line. |
+
+For one paragraph, start with [plain text or resolved style runs](content/README.md#prepare-supplied-text)
+or [`styled.Text`](preparation/typography/README.md#author-a-paragraph-with-styledtext).
+Use a [text service](extension/README.md#prepare-supplied-text) to lay it out
+without a page template. For an explicit queue of finished blocks, see
+[custom block flow](extension/README.md#custom-block-flow).
 
 ## Prepare the inputs
 
@@ -263,7 +272,7 @@ time. It does not reconsider selected spans to improve subsequent ones.
 a separate blocked flag. One point is `UnitsPerPoint` (1,000,000 units). Use
 `Compare` and checked `Add` when comparing or combining losses. To assess your own
 occupancy facts, use `AssessPage`; a score alone does not establish that content
-fits. See the [loss reference](doc/SHIPOUT.md#loss-algebra) for component meanings.
+fits. See the [loss reference](doc/SHIPOUT.md#loss-algebra-settled) for component meanings.
 
 ## Handle incomplete pagination and errors
 

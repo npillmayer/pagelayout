@@ -25,6 +25,12 @@ inline precedence and importance rules apply. A later low-specificity declaratio
 does not override a stronger earlier one. Caller-provided CSS does not trigger
 resource fetching.
 
+[`pgtmpl`](../pgtmpl/README.md) exposes three common workflows. `load` validates
+an explicit file, `find` uses discovery, and `serve` validates the collection and
+renders every template before listening. The viewer shows a startup snapshot
+of default frame geometry with flow-colored outlines. Reloading the browser
+does not rerun styling or paginate content.
+
 ## Collection structure
 
 Each direct body child `<template id="…" data-type="page">` stores one definition.
@@ -47,8 +53,8 @@ CSSOM state is fresh per definition. The input collection is never mutated.
 ## CSS inspection and cascade
 
 Head CSS is inspected once. Inline styles and additional sheets are inspected
-with source locations. Syntax, unsupported rules, selectors and declarations are
-reported even when they lose the cascade or match no element. Validation uses
+with source locations. Syntax errors, unsupported rules and invalid selectors or
+declarations are reported even when they lose the cascade or match no element. Validation uses
 `w3c-dom` parsed declarations and checked values, not a second CSS parser.
 
 The cascade supplies effective values for html/body, page and frames. Context
@@ -81,13 +87,13 @@ to a harmless reset. Transforms, clipping, images and generated content are not
 supported.
 
 CSS inspection and template-profile validation have separate responsibilities.
-Current w3c-dom accepts syntactically valid custom declarations such as
+`w3c-dom` accepts syntactically valid custom declarations such as
 `--size:12px`; the template loader rejects them at stage `profile`, with code
 `profile.property`, rather than treating them as CSS syntax failures. This audit
 includes inline styles, losing declarations and nonmatching rules, retaining
 source locations and causes and publishing no validated collection on failure.
 Malformed selectors, unsupported at-rules and invalid named-flow values still
-fail at stage `css`. The stage regression and custom-property cases in
+fail at stage `css`. The custom-property cases in
 [`template/profile_test.go`](../template/profile_test.go) cover this boundary.
 
 Absolute units are px, pt, in, cm, mm, pc and Q. Sizes/insets and minima may be auto;
@@ -137,71 +143,25 @@ chains filter frames in source order, without sorting by geometry or selector.
 
 ## Constraint loading and defaults
 
-Direct-head inline data blocks with type `application/x-pagelayout-constraints`
-and an exact `data-template` association contribute linear equations. One block
-is allowed per template. The compiler pins resolved CSS border edges except for
-explicitly mentioned vertical edges; a height mention releases top and bottom.
-Horizontal frame coordinates remain fixed. See
-[CONSTRAINT-AUTHORING.md](CONSTRAINT-AUTHORING.md) for grammar and anchor rules.
+Ordinary loading checks every CSS preference and every embedded
+[declaration](CONSTRAINT-AUTHORING.md) before calling a Go loader. A template
+can have at most one contributing equation system. A nil Go session or result
+abstains. A callback error stops loading. A marked secondary receiver requires
+a system. Only declarations receive implicit CSS anchors.
 
-`LoadOptions.Constraints` optionally supplies a `ConstraintLoader` to reader and
-options-aware file APIs. The lifecycle receives copied CSS preferences and
-borrowed original-source access, creates one box per frame, runs source-ordered
-hooks and snapshots the completed system. Callbacks stop on the first error;
-original causes survive. Nil sessions/results abstain. A declaration and a
-nonnil Go system conflict; neither overrides or merges with the other. Without
-either contribution, fixed geometry applies unless a content-height directive
-requires a system. Only declarative systems receive implicit CSS anchors.
+Each definition has three distinguishable views.
 
-Loading resolves all CSS preferences and preflights all declarations before any
-Go callback, including declarations for later templates. `ConstraintLimits` uses
-`dsl.Limits`, copied and normalized for the load with fresh per-block counters.
-Negative fields fail even without a block; zero fields select defaults. Work caps
-do not apply to Go systems. Selected systems share association validation,
-Clone/Rebind, default completion and whole-collection publication.
+| View | Access | Use |
+| --- | --- | --- |
+| CSS preferences and bounds | `Template.Sizing()` | Inspect the cascade before equation solving. |
+| Validated defaults | `Template.Frames()` | Preview, fixed-template fitting and lookup. |
+| Trial geometry | `Template.ResolveHeights` | Resolve a complete marked-height vector on a private clone. |
 
-The parser in `template/dsl` depends only on the Go standard library. The parent
-package uses checked `w3c-dom/dimen.ParseAbsolute` conversion and `arithm` for
-linear arithmetic, construction and snapshotting. No parsed statements or
-compiler workspace survive publication. Per-block defaults are 64 KiB input,
-4 KiB per physical line, 8,192 tokens, 256 expanded authored equalities and
-32 diagnostics. These numerical work caps remain provisional; the
-[representative measurements](CONSTRAINT-AUTHORING-MEASUREMENTS.md) separate
-authoring counts, generated equations and loading costs.
-
-The contributed base must fix all horizontal coordinates before default heights
-are inserted. On a private clone, `Expr.Evaluate()` checks each declared secondary
-height in source order. Known heights are preserved; unknown heights receive the
-CSS preferred content height plus effective vertical edges. Equations must resolve
-all remaining geometry. Main heights and arbitrary positions are never supplied.
-
-Both raw solver geometry and published float32 rectangles are validated. Content
-bounds are exact, without clamping. Corner conversion is certified against the
-page-scale tolerance; published widths must match the base's fixed receiving
-widths, and published heights must meet their default requirements without a
-downward allowance. Invalid defaults use `constraints.default`; numerical
-publication failures use `constraints.numeric`. See the
-[frame-constraints design](FRAME-CONSTRAINTS.md#geometry-validation-and-numerical-policy)
-for the full policy.
-
-Catalogs retain an immutable base independent of the completed default, with no
-source, loader or construction-state ownership. `Template.Sizing()` returns
-source-ordered copied preferences and optional bounds; `Frames()` exposes the
-validated default. `Template.ResolveHeights` accepts one occupied-content height
-per declared receiver and returns detached resolved geometry or a structured
-rejection. Input, cancellation, system and numeric errors publish no geometry.
-It uses independent clones, enforces every target and preserves defaults. See
-the [usage guide](../template/README.md#resolve-selected-heights).
-
-Root pagination uses this operation for its bounded main/secondary family: one
-or two main receivers, up to two secondary channels with one receiver each, and
-content-height sizing opted into per secondary frame. Its flat ASCII content
-profile is narrower than this numeric API. The paginator supplies the complete
-marked-height vector, checks actual composed fit and factual activation, and
-freezes the selected rectangles into `Page.Frames()`. Painting uses those values;
-`Template.Frames()` remains the validated default arrangement. See the
-[end-to-end example](../examples/constraints/README.md). Arbitrary Go loaders are
-not selectable from `pgtmpl`.
+The [geometry reference](FRAME-CONSTRAINTS.md#resolving-the-default) explains
+fixed horizontal coordinates, implied heights, default completion, numerical
+checks and rejections. Neither parsed statements nor borrowed loader sessions
+survive publication. For a selected page use `Page.Frames()`, which records
+the actual rectangles used for fitting and paint.
 
 ## Publication and diagnostics
 

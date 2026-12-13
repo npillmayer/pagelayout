@@ -1,11 +1,9 @@
 # content
 
-`content` loads styled HTML into immutable, unsized box material. Use
-`flow-into` to route block branches into named channels, inspect their source
-styles and groups, and derive register banks without changing the document.
-Use an explicit backend for preparation, intrinsic measurement, whole-tree
-layout or finite-height fitting. For automatic page selection and delivery, use
-the [root package](../README.md).
+Use `content` to load styled HTML, route blocks into channels, and measure or
+fit paragraphs with an explicit backend. For a caption or label, you can
+[prepare supplied text](#prepare-supplied-text) without loading a document.
+Use [pagelayout](../README.md) to select and deliver pages.
 
 ```go
 import "github.com/npillmayer/pagelayout/content"
@@ -134,14 +132,10 @@ Inspection returns copies and is safe concurrently. `SourceInfo.Children`
 describes original DOM ancestry, including routed and excluded descendants;
 it is not a paragraph's text sequence. No mutable box tree is exposed.
 
-Source text ranges use byte offsets in decoded UTF-8 text, not HTML offsets or
-rune indices. Source font sizes use DOM `dimen.DU`; box lengths use CSS pixels
-or typed auto/percentage constraints. Do not treat the numeric font size as a
-pixel value. Source-font `em`/`rem` lengths are resolved during loading; receiving
-widths and line breaks are supplied separately during layout. Absolute font,
-border and box values use DOM `DU.CSSPixels()`, narrowing to float32 only at the
-typed CSS geometry boundary. Relative lengths still multiply the source DU font
-by their magnitude before division into pixels, preserving rounding order.
+Source ranges count UTF-8 bytes in the decoded text. Use
+`info.TextStyle.FontSize.CSSPixels()` to convert a source font size to CSS
+pixels. Box constraints can still contain percentages or auto sizes. Supply
+the containing width when you measure or lay out a box.
 
 ## Supply additional CSS
 
@@ -171,47 +165,19 @@ preserved as authored. Floats, image content, constrained heights and unsupporte
 resource requirements produce errors.
 Scripts do not execute and no resources are fetched.
 
-Unordered lists support static block-flow items with `disc`, `circle`
-and `square` markers in either position, or `none`. Indentation is authored
-padding; layout does not invent a gutter:
+For unordered lists, choose `disc`, `circle`, `square` or `none` and set the
+indentation explicitly. For example, to leave room for outside markers, use
 
 ```html
 <style>ul { padding-left:24px } li { margin-bottom:4px }</style>
 <ul><li>First item</li><li>Second item<ul><li>Nested item</li></ul></li></ul>
 ```
 
-`<ul>` is an ordinary block; `<li>` defaults to list-item display. The item role
-follows resolved display, including `display:list-item` on supported ordinary
-elements and `display:block` on a `<li>`. Typed `BoxInfo.Constraints.List` is present
-only on item principal boxes and is copied on inspection. Markerless items keep
-ordinary block geometry, intrinsic sizing, margins and empty-line behavior.
-
-w3c-dom resolves shorthand/longhands, inheritance, overrides and nested HTML
-defaults before routing. Ordered lists, custom counters/strings, marker
-images, inline/flow-root items and RTL outer layout remain unsupported.
-Visible markers require the source item's effective direction to be LTR. Loading
-rejects RTL items with `profile.list-marker`, source location, effective
-`direction:rtl`, and `layout.ErrUnsupportedList`. This uses the shared resolved
-text-style snapshot, including inherited CSS/HTML direction and `dir=auto`.
-Markerless RTL items and RTL text/isolates inside LTR items remain supported.
-
-Visible markers are geometric material, not text or a font glyph. The source
-item's resolved size `F` and color produce diameter `0.35F`, gap `0.5F`, metric
-height/baseline `0.5F`, and ink centered `0.25F` above the baseline. Circle stroke
-is `0.06F`, inset to keep the same outer diameter. `MarkerInfo` contains copied
-CSS-pixel drawing values; its qualified `Item` plus `ID` identifies the occurrence.
-An outside marker ID is not a `Box`. A pure per-tree service supplies metrics to
-CSS core, which owns target selection, placement, fitting and consumption.
-
-`InlineLayoutRequest.FirstLine` / `GroupFitRequest.FirstLine` carry the core's
-minimum to paragraph backends. Return the actual `FirstLineAnchor` and disable
-margin collapse for active requests. `LayoutResult.Markers()` and
-`FitFragment.Markers()` copy only successfully selected placements, including
-atomic interiors. Continuations never recreate consumed markers; `EmptyRange`
-cannot skip a pending marker. No generated source bytes or paint enter text.
-The retained records are sufficient for painting after preparation closes.
-See [marker regressions](marker_test.go) and the
-[typography adapter](../preparation/typography/README.md).
+Visible markers require LTR list items. Use `list-style-type:none` for RTL
+items. An LTR item can contain RTL text. To inspect a marker, read
+`BoxInfo.Constraints.List` on the item and `LayoutResult.Markers()` or
+`FitFragment.Markers()` on the result. Draw the selected placements with
+[paint.Decorations.Marker](../paint/README.md#retained-geometric-markers).
 
 Losing and nonmatching active CSS declarations are checked too. `display:none`
 removes material but does not exempt its declarations from validation. Inert
@@ -241,29 +207,42 @@ access to original reader, parser and other underlying causes.
 
 ## Prepare supplied text
 
-`PrepareText(TextRequest, Preparer)` uses the same validated preparation lifecycle
-as a loaded document. The request has `Text string`, a resolved `textstyle.Style`
-and a named `GeneratedOrigin` with an optional template identity token. No DOM or
-HTML source is constructed. `PreparedSnapshot.Document()` returns nil for this
-path; inspect `Groups()`/`Input()` and their `Generated` origin instead. Pass the
-single group's owner to native layout or extract its paragraph scope.
+Choose the entry point that matches your input.
 
-Whitespace processing belongs to content through core `text.PrepareInline`,
-including four-space pre tabs. Input is decoded UTF-8; there is no HTML parser
-preprocessing, markup evaluation or substitution. The initial supported style
-profile is normal/pre whitespace, normal line height, LTR/RTL, normal/isolate
-bidi and none/manual hyphenation, with explicit resolved font/color/language
-values and configured backend resources. The backend still validates its own
-capabilities, including an explicit-marker hyphenator when needed.
+| Starting point | Call |
+| --- | --- |
+| A string in one style | `content.PrepareText(request, backend)` |
+| A string with resolved runs | [`content.NewGeneratedGroup`](#author-a-paragraph-with-multiple-styles), then `content.PrepareGroup` |
+| A `styled.Text` value | [`prep.GroupFromStyledText`](../preparation/typography/README.md#author-a-paragraph-with-styledtext), then `content.PrepareGroup` |
+| A paragraph from a prepared snapshot | [`content.PrepareGroup`](#prepare-one-supplied-paragraph) on a copy from `prepared.Input(group)` |
+| An entire loaded document | [`content.Prepare`](#prepare-material) |
 
-`GroupInfo.Generated`, `BoxInfo.Generated` and `PreparationError.Generated`
-distinguish supplied text from HTML source data. SourceRef/NodeID remain absent;
-text/error ranges address bytes in the original supplied string. Template
-association retains only a qualified identity, not a document or substituted
-HTML ranges. Preparation, rollback and Close preserve existing ownership rules;
-finished Box output retains detached origin/paint facts and borrowed fonts.
-For service-owned sessions and ordinary paragraph Content, see the
-[facade text service](../extension/README.md#prepare-supplied-text).
+For a single label, import `github.com/npillmayer/w3c-dom/style/textstyle`.
+The initial style requests manual hyphenation. Set `Hyphens` to `"none"` if
+your typography backend has no hyphenator.
+
+```go
+style := textstyle.Initial()
+style.Hyphens = "none"
+prepared, session, err := content.PrepareText(content.TextRequest{
+    Text: "Page 7", Style: style,
+    Origin: content.GeneratedOrigin{Name: "folio"},
+}, backend)
+if err != nil {
+    return err
+}
+defer session.Close()
+group := prepared.Groups()[0]
+fmt.Println(group.Generated.Name) // folio
+```
+
+Pass `group.Owner` to layout or extract its paragraph. Supply literal UTF-8
+and a nonblank origin name. Resolve placeholders yourself. With `"pre"`,
+the initial newline is preserved and each tab expands to four spaces.
+`prepared.Document()` returns nil. Inspect `group.Generated` or
+`PreparationError.Generated` for the origin and use the original string
+for source ranges. To let a service manage sessions, see
+[extension.NewTextService](../extension/README.md#prepare-supplied-text).
 
 ## Author a paragraph with multiple styles
 
@@ -276,23 +255,31 @@ regular := textstyle.Initial()
 regular.Hyphens = "none"
 bold := regular
 bold.Weight = 700
+
+const first, second = "Café ", " noir"
 input, err := content.NewGeneratedGroup(content.TextRequest{
-    Text: "Hello  world", Style: regular,
-    Origin: content.GeneratedOrigin{Name: "greeting"},
+    Text: first + second, Style: regular,
+    Origin: content.GeneratedOrigin{Name: "menu"},
 }, []content.GeneratedRun{
-    {Start: 0, End: 6, Style: regular},
-    {Start: 6, End: 12, Style: bold},
+    {Start: 0, End: uint64(len(first)), Style: regular},
+    {Start: uint64(len(first)), End: uint64(len(first + second)), Style: bold},
 })
 if err != nil {
     return err
 }
-prepared, session, err := content.PrepareGroup(input, backend)
+for _, span := range input.Styles {
+    fmt.Printf("%q weight %d\n", input.Text[span.Start:span.End], span.Style.Weight)
+}
 ```
 
-The two spaces in the original string collapse into one regular space.
-`input.Text` contains `"Hello world"` and the bold span covers bytes
-`[6,11)`. Both original spaces remain in `input.TextSources`. Even when
-all text disappears, the owner supplies the paragraph defaults.
+The two spaces collapse into a single regular space. The bold span starts
+at byte 6 of `input.Text`. Both original spaces remain in `input.TextSources`.
+The [executable example](generated_group_example_test.go) prints their ranges.
+
+```text
+"Café " weight 400
+"noir" weight 700
+```
 
 Use half-open UTF-8 byte ranges in the original string. Explicit runs must
 be nonempty, ordered, contiguous and cover the whole string. Pass `nil` for
@@ -334,9 +321,10 @@ Admission alone performs no font selection, shaping or layout.
 
 ## Prepare one supplied paragraph
 
-Pass the complete `GroupInput` to `PrepareGroup`. It calls `AdmitGroup` itself.
-For a normal-flow paragraph, use the group's original handles to obtain a
-fitter that uses the receiving width and omits the owner's decoration.
+Pass the complete, unchanged `GroupInput` to `PrepareGroup`. It checks
+admission and requires the group to be its owner's only child. For a
+normal-flow paragraph, use the original handles to fit at the receiving
+width without the owner's decoration.
 
 ```go
 paragraph, session, err := content.PrepareGroup(input, backend)
@@ -360,12 +348,10 @@ if err != nil {
 fmt.Println(widths.MinContent, widths.MaxContent)
 ```
 
-Each successful `PrepareGroup` call runs one preflight and prepares one group.
-Measurement and fitting reuse that preparation. Even if the source document
-contains only this paragraph, `Covers` accepts just its group and owner, and
-`Document()` returns nil. The original source handles remain valid. Sessions
-and checkpoints belong to their own preparation. Closing one session leaves
-the other preparations usable.
+Keep the session with its snapshot and reuse them for measurement and fitting.
+`PrepareGroup` covers only the group and owner, even for a one-paragraph
+document. Each call creates an independent session. Closing the original
+session leaves the [copied input and its source handles usable](generated_group_example_test.go).
 
 ## Prepare material
 
@@ -550,82 +536,72 @@ Derivation is immutable and needs no session or backend. Binding with
 `NewFitterFrom` checks the live pair and borrows no services between calls. Always
 pass the intended checkpoint to `Fit`; zero requests that program's beginning.
 
-The child program includes only its subtree. It preserves pending edges, inherited
-source-font context, discretionary state and accepted atomics, while excluding
-parent/sibling geometry. Completion means the child's own end. The parent stays
-unchanged. Existing
-independent `NewFitter` calls still have distinct identities; `NewFitterFrom`
-explicitly binds the exact retained program rather than recreating it from a root.
+The child keeps its pending edges, inherited typography, discretionary carry
+and accepted atomic interiors. It excludes parent and sibling geometry. A
+completed child leaves the parent unchanged.
 
 For an immediate paragraph group use
-`prepared.ParagraphChild(parentRoot, parentFrom, groupBox)`. Both whole and
-continued groups return a valid checkpoint for `NewFitterFrom`; pass it to `Fit`.
-The original group/owner preparation association is preserved. The receiving
-width is the line measure, independent of the source owner's width and decoration.
-Exact paragraph carry and accepted atomics remain qualified by the new program.
+`prepared.ParagraphChild(parentRoot, parentFrom, groupBox)`. Pass the
+returned checkpoint to `NewFitterFrom` and `Fit` for both whole and continued
+paragraphs. The receiver supplies the line measure. The group retains its
+owner identity and typography and omits the owner's decoration.
 
-A paragraph fragment's `Root()` names the group, and `SelectedRoot().Paragraph()`
-inspects its selected occurrence. It has no enclosing container paint/geometry;
-selected atomic roots are relative to the receiver, with valid interior geometry.
-The original paragraph `Owner` is source identity, not a published coordinate
-parent. Empty groups can complete at zero height. `Children` returns no items
-for paragraph roots, whether whole, continued or complete. `NewFitter` still
-requires a block root; paragraph binding uses the checked extracted program.
+A paragraph fragment's `Root()` names the group. Inspect its selected
+occurrence with `fragment.SelectedRoot().Paragraph()`. Atomic roots use
+receiver-relative coordinates. An empty group can complete at zero height.
+Use the continuation to track progress because a paragraph has no child
+items even when text remains.
 
 ## Inspect selected box subtrees
 
 Start with `fragment.SelectedRoot()` or look up a source box with
-`fragment.Selected(box)`. Both return a read-only `SelectedBox` tied to that
-fragment's selection. A nil or material-empty fragment has no selected root;
-selected zero-height material and empty decorated boxes are still included.
+`fragment.Selected(box)`. Check `Valid()` before inspecting an empty
+fragment. Even at zero height, selected material can have visible decoration.
 
-`Box().Info()` gives the existing source description. `Children()` returns a
-copied slice in normalized structural order: containers expose selected block
-and paragraph-group children, and groups expose their selected immediate
-inline-blocks. Ordinary inline spans and text stay inside paragraph output.
-Unselected suffixes and foreign boxes are excluded. This is structural inspection,
-not paint order; existing paragraph glyph and atomic traversal stays authoritative.
+```go
+root := fragment.SelectedRoot()
+if root.Valid() {
+    for _, child := range root.Children() {
+        if paragraph, ok := child.Paragraph(); ok {
+            fmt.Println(paragraph.Group.SourceIdentity(), paragraph.X, paragraph.Y)
+        }
+    }
+}
+```
 
-Use `Container()` for copied geometry, effective edges and paint. It preserves
-split `First`/`Last` flags and also covers complete atomic interior containers
-absent from `fragment.Containers()`. Use `Paragraph()` for the selected
-`FitParagraph`, with cloned payload and unchanged occurrence ID, owner and
-`ParentAtomic`. A typography consumer can match that ID through the existing
-`preparation/typography.InspectFragment(fragment)` and `bundle.Group(id)`.
+`Children()` lists selected immediate children in structural order. Paragraph
+groups expose their selected inline blocks. Use [paint](../paint/README.md)
+for drawing order. For a container, inspect `Container()` for effective edges,
+paint, geometry and the `First` and `Last` flags. For a paragraph, pass its
+occurrence ID to `bundle.Group(id)` after calling
+`prep.InspectFragment(fragment)`.
 
-Container geometry remains relative to `Geometry.RelativeTo`'s content origin,
-which need not be the inspection parent. Paragraph `X/Y` already use receiver
-coordinates; do not add the containing box or atomic origin again. For page
-placement inspect the composed fragments from `PageFrame.Fragments()` and retain
-the matching frame descriptor separately.
-
-Handles retain frozen backing data even if the public fragment wrapper is replaced
-or preparation closes. Composition creates new placement without retargeting old
-handles. Caller-owned font resources keep their existing lifetime requirements.
-Source `Box` identity and paragraph `FragmentID` distinguish the relevant records;
-equality of selected handles is not an occurrence identity contract.
+Container geometry uses the content origin named by `Geometry.RelativeTo`.
+Paragraph `X` and `Y` are already receiver-relative. Add the frame's content
+origin once when placing the result on a page. Keep borrowed fonts valid
+for as long as you need the selected output.
 
 ## Compose branches in one receiver
 
-Call `ComposeFragments(width, height, fragments)` with fragments fitted at the
-receiver's width and ordered as they should appear. It returns positioned fragments,
-combined allocated `Extent`, separate `AllocationBounds`/`ContentBounds`, and `Fits`, without needing a session or paragraph backend.
-Inputs remain unchanged. Use the composition's extent for occupied receiver space;
-individual fragments retain their standalone `Extent`. Their receiver-relative
-bounds are rebuilt from translated placements and each fragment's standalone
-margin envelope, with outward rounding. The aggregate uses the composed margin
-geometry; it does not add each standalone margin envelope again.
+Pass fragments from distinct branches of the same snapshot in placement
+order. Fit them at the receiver width. Check `Fits` before accepting the
+arrangement, even if each branch completed.
 
-Composition checks each paragraph's allocation against its retained owner's
-content width, including paragraphs inside completed atomics. Unpermitted text
-must also fit that owner and the receiver. Only explicitly permitted horizontal
-text may extend beyond either; allocation and vertical bounds remain strict.
-This applies to `Complete` results too: completion alone never certifies fit.
+```go
+frame, err := content.ComposeFragments(width, height, fragments)
+if err != nil {
+    return err
+}
+if frame.Fits {
+    fmt.Println(frame.Extent, len(frame.Fragments))
+}
+```
 
-For intermediate branches whose trailing margins may collapse with a following
-negative leading margin, fit with `DeferVerticalBounds: true`. Such choices have
-not passed final vertical bounds checks: compose them and require `Fits` before
-accepting the arrangement. Use the default bounds checks for standalone fragments.
+Use `frame.Fragments` for positioned output and `frame.Extent` for occupied
+space. The original fragments keep their standalone geometry. If a trailing
+margin may collapse with a negative margin on the next branch, set
+`DeferVerticalBounds: true` for intermediate fits and check the final
+composition before placing it.
 
 ## Inspect pagination source facts
 
@@ -687,171 +663,123 @@ Use `errors.As` with `*PreparationError` for stage, group/owner and source/range
 details. `errors.Is` also reaches original causes and lifecycle sentinels such as
 `ErrInvalidPreparation`, `ErrClosedSession` and `ErrSessionBusy`.
 
-### Inside occurrences
-
-`GroupInfo.Markers` copies the immediate inside occurrence, retaining source-item
-size/color and its paragraph `Group`. Principal metadata and the nil-style,
-zero-NodeID `BoxMarker` leaf register once. Extraction appends no characters,
-styles, paint spans or atomic placeholders; normal whitespace and all byte maps
-are unchanged. Block-first items keep core's preceding marker-only anonymous
-paragraph. Markers have no independent selectable source boundary.
-
-Layout/measurement/fitting requests forward pending `Markers`; suffix requests
-also forward `ConsumedMarkers`. Backends must validate the exact checkpoint and
-source-order prefix, not infer consumption from text offsets. At 20px font size,
-advance is 17px. Empty items retain an owner-strut line; subsequent text lines use
-the full width. Actual inline placements and selected drawing records publish
-atomically. Detached paragraph scopes retain their inside marker even when the
-source item container is not selected. Outside placement and `none` are unchanged.
-See [source regressions](inside_marker_test.go) and the bridge's
-[numeric and continuation controls](../preparation/typography/inside_numeric_test.go).
+For an inside marker, use the request's pending `Markers` and
+`ConsumedMarkers` together with its exact checkpoint. A marker can advance
+the paragraph step while the text offset stays at zero. Include the advance
+once and remove it from suffix measurements after consumption. For outside
+markers, honor `FirstLine` and return the actual first-line anchor.
 
 ## Prepared whitespace and retained overflow
 
-The public source and typography profiles admit **normal/pre**, including the
-HTML pre hint, explicit/inherited pre, highlighting spans, inline normal/pre
-mixtures and independently styled nested block/atomic owners. A normal override
-of the hint removes preservation and the owner's overflow permission. No loader
-option or private preparation path is needed. No monospace font is inferred.
-The typography adapter selects physical-left alignment for every pre owner,
-including RTL; direction still controls glyph order. Pre owners also prohibit
-a soft break after generated inside markers, even when the first inline span
-overrides whitespace to normal. Normal owners retain the ordinary marker break.
+Choose `white-space:normal` for collapsing and wrapping or `pre` to preserve
+spaces and line feeds. You can mix them in one paragraph.
 
-Other whitespace modes and `tab-size` remain unsupported. All authored `overflow`,
-`overflow-x` and `overflow-y` declarations (including visible) are rejected with
-source locations; the application profile supplies visible horizontal text
-overflow for pre owners, without implementing CSS clipping or scrolling.
+```html
+<pre>total   42
+<span style="white-space:normal">This explanation can wrap.</span></pre>
+```
 
-Extraction uses core `text.PrepareInline` with normalized owner/inline ancestry,
-source-identified atomic occurrences and explicit four-space tab expansion.
-`GroupInput.Whitespace` carries copied scopes, processed runs and join permissions;
-its validation checks coverage and computed normal/pre facts. Style, paint, source
-maps and events remain separate. Expanded spans map all four output spaces to one
-decoded tab; LF keeps its original source. Processing errors retain a located
-source range. Preserved spaces/LF count as event material; collapsed whitespace
-keeps its existing affinity rules.
+Use `input.Whitespace` for processed runs and break permissions. Inspect
+`input.TextSources` to trace four expanded spaces back to one tab.
+The block owner controls `AllowTextOverflow`. An inline `pre` span inside a
+normal block cannot grant that permission. Omit `tab-size` and authored
+`overflow` properties. Use normal whitespace for dynamic-height pagination.
 
-`GroupInput.AllowTextOverflow` and execution requests carry permission from the
-exact normalized block owner. Anonymous blocks use their source owner context;
-an inline pre span cannot grant its normal owner permission. Nested owners remain
-independent. Core Build never infers this policy itself.
-
-Whole layout exposes copied `ParagraphBounds` through `LayoutResult.Paragraphs()`.
-Fitted paragraphs retain `Extent`, `TextBounds` and `AllowTextOverflow` with qualified
-source identity. `FitFragment.AllocationBounds()` and `ContentBounds()` distinguish
-allocation/structural material from actual text bounds, including signed overflow.
-`ComposeFragments` returns both aggregate bounds, checks all structural/atomic/
-marker geometry, owner-local widths and vertical bounds, and exempts only permitted
-horizontal text. Completed nested paragraphs keep their own policy. Individual
-fragment bounds are recomputed after translation and enclose the retained
-placements without rounding tolerances; repeated composition does not inflate them.
-It invokes no paragraph service and leaves earlier fragments unchanged. Extension
-Fill and detached paragraph/block scopes carry the same copied facts and exact
-continuations. Closing execution leaves selected geometry/paint/source data valid.
-
-Constrained dynamic-height enumeration rejects non-normal effective scopes/runs
-or text-overflow permission before exploratory fitting. This implementation does
-not broaden that family's ceiling/exhaustive proof or its public admission.
+Compare `fragment.AllocationBounds()` with `fragment.ContentBounds()` to
+check how far text extends beyond the allocated space. Only preformatted
+owners allow horizontal text overflow. Atomics, markers and vertical bounds
+must still fit. For complete layout use `result.Paragraphs()`.
 
 ## Finished Box adaptation
 
-`FitAlternative.Box()` adapts a native result to `layout.Box`, preserving its
-published extent, geometry, paint, source identity and paragraph owner bounds.
-`BoxFragment` inspects a detached native attachment; it contains no source tree or
-resumption state. Detached `content.Box` handles have copied `Info` and the same
-`SourceIdentity()` as the original source, but different handle equality and no
-execution authority. Custom paragraph outputs containing source handles implement
-`BoxOutputRetainer`; already detached outputs need only `layout.FitPayload`.
+Convert a selected alternative to a finished `layout.Box` for
+[composition](../extension/README.md#compose-finished-results) or
+[painting](../paint/README.md#finished-box-assemblies).
 
-`ValidateBox` checks qualified coverage throughout nested compositions, including
-zero-size source obligations. `CoverageError` preserves the qualified source and
-placement path. These checks do not advance input or infer repetition authority.
-`NewImageBox(ImageSpec)` constructs the same finished Box from a named, explicitly
-sized, cloneable image resource; `BoxImage` inspects it. The host owns decoding,
-fetching and borrowed-resource lifetime. This does not admit HTML images.
-See [composition usage](../extension/README.md#compose-finished-results) and the
-[retained proof](../extension/testdata/proof/README.md).
+```go
+box, err := selected.Box()
+if err != nil {
+    return err
+}
+frozen, err := content.BoxFragment(box)
+if err != nil {
+    return err
+}
+fmt.Println(frozen.Root().SourceIdentity() == selected.Fragment().Root().SourceIdentity())
+```
+
+Compare detached and original handles by `SourceIdentity()`. Keep the
+original continuation separately to resume. For an image supply a named,
+explicitly sized resource with `content.NewImageBox` and keep borrowed
+resources available through painting.
 
 ## Native extension boundary
 
-`ProducerExecutor` accepts a core capability identity and returns `PreparedInput`:
-an immutable prepared snapshot, source root and exact checkpoint, without a
-facade or execution service. `NewPreparedInput` validates their association;
-inspection returns copied wrappers. This is the native adapter boundary for a
-producer result, not a second public Content abstraction or a live session.
-
-`ValidateComposition` checks a formatter's output against alternative complete
-Boxes issued for each required input and any explicitly optional output. Every
-required input needs a distinct intact occurrence, including empty input; copying
-an attachment is not an issued trial. Source overlap checks remain authoritative.
-`CompositionCoverageError` identifies missing input or unissued retained output.
-There is no parent Selection, register advancement, placeholder binding or CSS
-custom-node admission in these interfaces. Hosts inject implementations without
-making engine packages import the extension facade.
+When connecting a `ProducerExecutor`, call `NewPreparedInput` with the
+matching snapshot, root and exact checkpoint. For a custom formatter, pass
+one slice of complete alternatives per required input to `ValidateComposition`.
+Include empty inputs. Inspect `*CompositionCoverageError` with `errors.As`
+for a missing input or an output that did not come from those trials.
+See the [producer and formatter examples](../extension/README.md#scoped-producers-and-formatters).
 
 ## Explicit custom blocks
 
-`NewBlock(BlockSpec)` admits a `layout.CustomBlock`, copied outer ComputedStyle
-and Paint. The immutable Block has detached inspection identity, no fabricated
-DOM node or execution service. `EnumerateBlocks` exposes all fitting FIFO prefixes
-through the core structural fitter, including explicitly declared shallow cuts.
-`FitBlocks` selects only after exhaustive success. `BlockSelection.Count` records
-completed entries; `Progress` also includes partial and zero-height units, and
-`Rest` returns copied exact remaining entries. A rejected trial leaves
-all inputs reusable. Complete mode retains overflow and is not a fit certificate.
-`MeasureBlock` uses the ordinary intrinsic pass plus an optional ContainerExecutor.
+Wrap a fixed or responsive interior in `NewBlock`. Start with
+`layout.DefaultComputedStyle()` for auto width and zero edges.
+Use `MeasureBlock` for intrinsic widths and `FitBlocks` for a finite receiver.
 
-Fixed geometry stays fixed at another receiving width; responsive formatters
-receive the CSS-resolved interior width. An annotated finished VBox can break
-between immediate non-spacer children; nested groups stay intact. Its fixed
-remainder retains width and child geometry, needing no formatter. Opening wrapper
-edges occur only on the first fragment, closing edges on the last, and inner
-margins stay contained. Detached custom-unit coverage rejects duplicate middle
-fragments while permitting disjoint fragments of the same source. Returned Boxes retain detached wrapper paint and existing
-child payloads; painting needs no formatter or preparation session. HTML loading,
-source ownership and native paragraph continuation remain unchanged. Root
-pagelayout's bounded BlockFlow owns persistent-register acceptance; the facade
-adapts Content to these engine-owned entries without a reverse import.
+```go
+selected, err := content.FitBlocks(ctx, blocks, content.BlockRequest{
+    Width: 240, Height: 160,
+}, executor)
+if err != nil {
+    return err
+}
+if selected.Progress() {
+    fmt.Println("complete entries", selected.Count())
+    blocks = selected.Rest()
+}
+```
+
+Place `selected.Box()` only on progress. A partially consumed entry remains
+at the front of `Rest()`. A zero-height entry can also advance. Use
+[custom block flow](../extension/README.md#custom-block-flow) to try a
+selection against a persistent queue and
+[declare vertical breaks](../extension/README.md#declare-shallow-vertical-breaks)
+to split a vertical stack between children.
 
 ## Native tables and repeated headers
 
-The loader admits the initial GFM table shape: a block `table`, one `thead` with
-one header row and an optional `tbody` with rectangular data rows. Cells contain
-inline content; nested tables, block cells, spans, captions/columns/footers and
-inline tables are unsupported. Styles must use auto table/participant widths,
-`table-layout:auto`, `border-collapse:separate`, `empty-cells:show`, LTR table
-structure and `vertical-align:top` on cells. Border spacing uses nonnegative
-absolute lengths. Row/group backgrounds must be transparent and their edges zero.
-Table/cell solid borders, backgrounds and padding retain original source paint.
-Cell text alignment may be left, right or center (start/end resolve in LTR).
-Declare cell alignment explicitly where needed; no extra UA stylesheet is added:
+Use one header row in `thead` and an optional rectangular `tbody`. Put inline
+content in each cell and specify top alignment. For example, to show a report
+with separate borders and right-aligned quantities, use
 
-```css
-table { border-collapse: separate; border-spacing: 3px 4px; }
-th, td { vertical-align: top; }
+```html
+<style>
+  table { border-collapse: separate; border-spacing: 3px 4px; }
+  th, td { vertical-align: top; }
+  .qty { text-align: right; }
+</style>
+<table>
+  <thead><tr><th>Item</th><th class="qty">Qty</th></tr></thead>
+  <tbody>
+    <tr><td>Paper</td><td class="qty">10</td></tr>
+    <tr><td>Ink</td><td class="qty">2</td></tr>
+  </tbody>
+</table>
 ```
 
-Whole-table layout computes the column vector once. Native finite fitting remains
-indivisible unless the caller explicitly constructs `NewTableBlock` from the
-finished table-root Box. `BoxTable` exposes its retained header and body-row Boxes,
-and `Geometry()` returns copied row/cell identities, column allocations and spacing.
-An enclosing block is not implicitly converted; select the table scope before
-completing it. No DOM reparenting or recascade occurs.
+Keep the table LTR and widths automatic. Use solid borders and backgrounds
+on the table or cells. Omit spans, captions, footers, column elements,
+nested tables and block content in cells.
 
-`TableBreakSpec{Capability: key, Groups: []int{2, 1, 2}}` declares five body rows
-with only whole-group cuts. Omit Groups for individual row cuts. `thead`/`tbody`
-wrappers do not keep all rows together. Supply a call-local
-`BlockRequest.Fragments` executor; the same request works with direct fitting and
-`pagelayout.FillBlockFlow`. No executor is retained in the Block or remainder.
+To repeat the header, complete the table itself and pass its finished root
+box to `content.NewTableBlock`. Inspect the header, body rows and column
+allocations with `content.BoxTable`. Ordinary table fitting keeps the table
+together. Use at least one body row and keep owning anchors out of the header.
 
-Each continuation reuses the same immutable header and completed cell layouts.
-Root/path occurrences distinguish presentation from logical consumption. The
-adapter authorizes only its exact sequence/header association; undeclared duplicate
-coverage and headers with owning events fail. At least one data row is required
-for this capability; a header alone cannot advance. Width, spacing and header
-height stay fixed across receivers, and CSS opening/closing edges follow first/last
-fragments. Preparation may close before splitting; retained painting needs no
-execution. See the [client example](../extension/README.md#repeated-table-headers).
-This bounded block-flow path does not expand source-document Pagination, span
-activation or constrained-template search.
+Leave `TableBreakSpec.Groups` empty to allow a break after each row. For
+five rows, `[]int{2, 1, 2}` keeps each pair together. Supply a matching
+fragmenter in `BlockRequest.Fragments` on every call. The continuation keeps
+the original column widths and needs space for the header plus a row group.
+See the [repeated header example](../extension/README.md#repeated-table-headers).

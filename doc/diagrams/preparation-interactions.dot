@@ -1,20 +1,17 @@
-digraph Layout {
-  graph [rankdir=TB, bgcolor="white", pad=0.25, nodesep=0.4, ranksep=0.5,
-         fontname="Helvetica", fontsize=14];
-  node [shape=box, style="rounded,filled", fillcolor="#f1f5f9", color="#64748b",
-        fontname="Helvetica", fontsize=12, margin="0.18,0.12"];
-  edge [color="#475569", fontname="Helvetica", fontsize=10];
-  graph [label="Geometry and typography cooperate under one session reservation", labelloc=t];
-  call [label="MeasureIntrinsic / Layout / Fit\nQualified source + preparation + receiver"];
-  reserve [label="content\nCheck coverage and reserve serialized session", fillcolor="#dbeafe"];
-  core [label="CSS core\nFresh used values, margins, atomic interiors, edges"];
-  bridge [label="Typography bridge\nBorrow retained paragraph handle\nMeasure, lay out or enumerate prefixes"];
-  paragraph [label="typography / khipu\nExact checkpoint, manual carry, frozen glyph output"];
-  result [label="Atomic result publication\nCopied geometry + immutable paragraphs + source coverage", fillcolor="#dcfce7"];
-  call -> reserve -> core;
-  core -> bridge [label="group + realized atomics"];
-  bridge -> paragraph;
-  paragraph -> bridge [label="prefixes and exact continuations", style=dashed];
-  bridge -> core [label="bounds, placements, coverage", style=dashed];
-  core -> result [label="successful checked composition"];
+digraph preparation_interactions {
+  graph [rankdir=TB, bgcolor="white", pad=0.16, nodesep=0.38, ranksep=0.48]
+  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=12,
+        penwidth=1.1, color="#396477", fillcolor="#edf5f8", fontcolor="#123745", margin="0.14,0.10"]
+  edge [arrowsize=0.72, color="#456779", fontname="Helvetica", fontsize=10, fontcolor="#123745"]
+  input [label="Measure, lay out or fit\nSource, preparation and geometry"]
+  session [label="content\nCheck scope and reserve session"]
+  core [label="CSS layout core\nResolve edges, margins and atomic interiors"]
+  bridge [label="preparation/typography\nBorrow the matching paragraph handle"]
+  backend [label="typography and khipu\nMeasure, break lines and preserve carry"]
+  result [label="Checked result\nRelease the session reservation", fillcolor="#dcf6e8"]
+  input -> session -> core
+  core -> bridge [dir=both, label="  Group and atomic geometry out\n  Placements and coverage back"]
+  bridge -> backend [dir=both, label="  Paragraph request out\n  Bounds, lines or exact choices back"]
+  core -> result [label="  publish"]
+  {rank=same; core; result}
 }

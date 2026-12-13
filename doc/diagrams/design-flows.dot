@@ -1,25 +1,20 @@
-digraph Layout {
-  graph [rankdir=TB, bgcolor="white", pad=0.25, nodesep=0.4, ranksep=0.5,
-         fontname="Helvetica", fontsize=14];
-  node [shape=box, style="rounded,filled", fillcolor="#f1f5f9", color="#64748b",
-        fontname="Helvetica", fontsize=12, margin="0.18,0.12"];
-  edge [color="#475569", fontname="Helvetica", fontsize=10];
-  graph [label="Speculation preserves input; selection publishes a sequence", labelloc=t];
-  state [label="Immutable entry State\nFIFO banks + exact head continuations", fillcolor="#dbeafe"];
-  a [label="PageAttempt(template A)\nEnumerate and select local arrangement"];
-  b [label="PageAttempt(template B)\nEnumerate and select local arrangement"];
-  ca [label="Frozen page A + successor A"];
-  cb [label="Frozen page B + successor B"];
-  round [label="Complete depth round\nRank loss, then template ordinals"];
-  beam [label="Unfinished beam\n32 paths by default"];
-  best [label="Best complete span\nRetained outside beam", fillcolor="#dcfce7"];
-  select [label="Selected span\nAdvanceSpan or explicit Shipout", fillcolor="#dcfce7"];
-  state -> a -> ca -> round;
-  state -> b -> cb -> round;
-  round -> beam [label="reported heuristic width cuts"];
-  beam -> round [label="extend through eligible templates"];
-  round -> best [label="all related material drained"];
-  best -> select [label="successful search completion"];
-  { rank=same; a; b; }
-  { rank=same; ca; cb; }
+digraph design_flows {
+  graph [rankdir=TB, bgcolor="white", pad=0.16, nodesep=0.38, ranksep=0.48]
+  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=12,
+        penwidth=1.1, color="#396477", fillcolor="#edf5f8", fontcolor="#123745", margin="0.14,0.10"]
+  edge [arrowsize=0.72, color="#456779", fontname="Helvetica", fontsize=10, fontcolor="#123745"]
+  start [label="Span entry\nExact heads, activation and page number"]
+  parents [label="Unfinished paths at this depth"]
+  trials [label="Try every eligible template per path\nKeep one local winner per template"]
+  round [label="Finish the round\nRank by loss, then template ordinals"]
+  best [label="Best complete path so far\nOutside the beam", fillcolor="#dcf6e8"]
+  prune [label="Unfinished paths\nStrict lower bound, then beam width", fillcolor="#fff3db"]
+  outcome [label="No remaining paths\nReport the span outcome", fillcolor="#dce8fa"]
+  start -> parents -> trials -> round
+  round -> best [label=" completions"]
+  round -> prune [label=" unfinished"]
+  best -> prune [style=dashed, label=" bound"]
+  prune -> parents [label=" survivors"]
+  prune -> outcome [label=" none"]
+  best -> outcome [style=dashed, label=" select on success"]
 }

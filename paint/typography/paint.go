@@ -5,12 +5,12 @@
 //
 // # Delivering selected pages
 //
-// Import this package as paintty. Call [WalkPage] from a
-// pagelayout.Sequence.Shipout consumer, using pages produced by
-// preparation/typography. Supply the pipeline's explicit render.GlyphOrderer,
-// all three paint.Decorations callbacks and a glyph callback. The preparation
-// session may be closed, but borrowed fonts must remain usable during the walk
-// and longer if the consumer retains results. No font backend is selected here.
+// Call [WalkPage] from a pagelayout.Sequence.Shipout consumer for pages
+// produced with preparation/typography. For a finished assembly use [WalkBox].
+// Both take an explicit render.GlyphOrderer, paint.Decorations and a glyph
+// callback. Supply Box for both walks, Page and Frame for pages, and Marker
+// and Image whenever the corresponding material occurs. Keep borrowed fonts
+// usable during the walk and while the consumer retains results.
 //
 // Each glyph callback receives a nonempty half-open range in one immutable
 // render.FragmentResult. Consume only that range. The bridge enters atomic
@@ -70,12 +70,12 @@ import (
 // must not add baseline, ancestor or atomic-anchor offsets again. Decoration
 // callbacks retain the neutral API's CSS-pixel coordinates.
 //
-// All callbacks and orderer are required and borrowed synchronously. The glyph
-// callback may retain its immutable result while keeping borrowed font resources
-// valid. Each call gets an independent result wrapper; replacing it cannot
-// retarget subsequent submissions. No preparation session is needed. Construction,
-// association, cancellation and output failures retain their causes in paint.Error;
-// previous output is not rolled back. Page lifecycle belongs to the caller.
+// Supply the orderer, glyph callback and the decoration callbacks required
+// by [paint.WalkPage]. The glyph callback may retain its immutable result
+// while keeping borrowed font resources valid. Each call gets an independent
+// result wrapper. Replacing it cannot affect later calls. Failures stop
+// playback and preserve their causes in [paint.Error]. The caller owns page
+// finalization and any recovery from partial output.
 func WalkPage(ctx context.Context, page *pagelayout.Page, orderer render.GlyphOrderer,
 	decorations paint.Decorations,
 	glyphs func(result *render.FragmentResult, span render.IndexRange, xBP, yBP float64) error,

@@ -76,12 +76,20 @@ func (c Content) FlowBlock() (content.Block, error) {
 func (e *Execution) Fill(ctx context.Context, c Content, q FillRequest) (Selection, error) {
 	return e.selectContent(ctx, c, q, false)
 }
+
+// Layout completes native or custom content at the requested width. The
+// result may overflow. Use [Execution.Fill] to select a fitting prefix.
 func (e *Execution) Layout(ctx context.Context, c Content, q LayoutRequest) (Selection, error) {
 	return e.selectContent(ctx, c, FillRequest{Width: q.Width, Policy: MostProgress, MaxSteps: q.MaxSteps}, true)
 }
+
 func (e *Execution) selectContent(ctx context.Context, c Content, q FillRequest, complete bool) (Selection, error) {
 	var out Selection
-	err := e.invoke(ctx, func(r *hookRun) error { var err error; out, err = r.selectContent(c, q, complete); return err })
+	err := e.invoke(ctx, func(r *hookRun) error {
+		var err error
+		out, err = r.selectContent(c, q, complete)
+		return err
+	})
 	if err != nil {
 		return Selection{}, err
 	}
@@ -93,6 +101,7 @@ type hookContainers struct{ run *hookRun }
 func (h hookContainers) ComposeContainer(ctx context.Context, k layout.Capability, q layout.ContainerRequest) (Box, error) {
 	return h.run.compose(k, q)
 }
+
 func (h hookContainers) MeasureContainer(ctx context.Context, k layout.Capability, q layout.ContainerRequest) (layout.IntrinsicWidths, error) {
 	return h.run.measure(k, q)
 }
@@ -139,20 +148,4 @@ func selectBlock(ctx context.Context, c Content, q FillRequest, complete bool, e
 		out.data.box = s.Box()
 	}
 	return out, nil
-}
-
-// Fixed content needs no paragraph work, but use through a LayoutService still
-// observes that service's borrowed/owned preparation lifecycle.
-func (st *layoutServiceState) checkPreparations() error {
-	if st.prepared.ID().Valid() {
-		if err := st.session.Check(&st.prepared); err != nil {
-			return err
-		}
-	}
-	for _, pair := range st.textOrder {
-		if err := pair.session.Check(&pair.prepared); err != nil {
-			return err
-		}
-	}
-	return nil
 }

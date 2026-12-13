@@ -9,6 +9,56 @@ import (
 	"github.com/npillmayer/pagelayout/extension"
 )
 
+func ExampleLayoutService_PrepareGroup() {
+	// The example backend lays out ASCII in ten-pixel cells.
+	backend := &cellBackend{}
+	doc, err := content.Load(strings.NewReader(`<body style="hyphens:none">AB<b>CD</b>EF</body>`), content.LoadOptions{})
+	if err != nil {
+		panic(err)
+	}
+	prepared, session, err := content.Prepare(doc, backend)
+	if err != nil {
+		panic(err)
+	}
+	if err := session.Close(); err != nil {
+		panic(err)
+	}
+
+	// The source snapshot keeps the mixed-style paragraph available.
+	input, ok := prepared.Input(prepared.Groups()[0].Group)
+	if !ok {
+		panic("missing paragraph")
+	}
+	service, err := extension.NewTextService(backend, backend)
+	if err != nil {
+		panic(err)
+	}
+	defer service.Close()
+	ctx := context.Background()
+	paragraph, err := service.PrepareGroup(ctx, input)
+	if err != nil {
+		panic(err)
+	}
+	first, err := service.Fill(ctx, paragraph, extension.FillRequest{
+		Width: 20, Height: 10, Policy: extension.MostProgress,
+	})
+	if err != nil {
+		panic(err)
+	}
+	if !first.Progress() {
+		return
+	}
+	last, err := service.Layout(ctx, first.Rest(), extension.LayoutRequest{Width: 40})
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(fragmentText(first), fragmentText(last))
+	fmt.Println("exhausted:", last.Rest().Empty())
+	// Output:
+	// AB CDEF
+	// exhausted: true
+}
+
 func ExampleLayoutService_Fill() {
 	// The host supplies explicit preparation and fitting services. This example
 	// uses the test's ASCII backend: ten-pixel cells in ten-pixel lines.

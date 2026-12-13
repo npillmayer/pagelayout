@@ -31,15 +31,11 @@ func (s *LayoutService) intrinsicBound(ctx context.Context, input Content, reque
 	fail := func(err error) (layout.IntrinsicWidths, error) {
 		return layout.IntrinsicWidths{}, failure("intrinsic", info.Root, err)
 	}
-	if s == nil || s.state == nil || s.state.closed {
-		return fail(ErrClosedService)
+	st, err := s.begin(permit)
+	if err != nil {
+		return fail(err)
 	}
-	st := s.state
-	if st.busy || st.reserved != nil && st.reserved != permit {
-		return fail(ErrServiceBusy)
-	}
-	st.busy = true
-	defer func() { st.busy = false }()
+	defer st.end()
 	if input.Valid() && input.data.block.Valid() {
 		if err := st.checkPreparations(); err != nil {
 			return fail(err)
@@ -56,7 +52,7 @@ func (s *LayoutService) intrinsicBound(ctx context.Context, input Content, reque
 		return content.MeasureBlock(ctx, input.data.block, request.Width, nil)
 	}
 	prepared, session := st.preparation(input)
-	if prepared == nil || input.data.service != nil && input.data.service != st.id {
+	if prepared == nil {
 		return fail(ErrInvalidContent)
 	}
 	if ctx == nil || !finiteNonnegative(request.Width) {
@@ -71,7 +67,7 @@ func (s *LayoutService) intrinsicBound(ctx context.Context, input Content, reque
 	if input.Empty() {
 		return layout.IntrinsicWidths{}, nil
 	}
-	fitter, err := st.fitter(input)
+	fitter, err := st.fitter(input, prepared, session)
 	if err != nil {
 		return fail(err)
 	}
@@ -80,29 +76,4 @@ func (s *LayoutService) intrinsicBound(ctx context.Context, input Content, reque
 		return fail(err)
 	}
 	return out, nil
-}
-
-func (st *layoutServiceState) fitter(input Content) (*content.Fitter, error) {
-	prepared, session := st.preparation(input)
-	if prepared == nil {
-		return nil, ErrInvalidContent
-	}
-	key := fitterKey{preparation: prepared.ID(), root: input.data.root, scope: input.data.scope}
-	fitter := st.fitters[key]
-	if fitter == nil {
-		var err error
-		if input.data.continuation.Valid() {
-			fitter, err = content.NewFitterFrom(prepared, session, input.data.continuation)
-		} else {
-			fitter, err = content.NewFitter(prepared, session, input.data.root)
-		}
-		if err != nil {
-			return nil, err
-		}
-		st.fitters[key] = fitter
-	}
-	if input.data.service != nil && !fitter.Owns(input.data.continuation) {
-		return nil, ErrInvalidContent
-	}
-	return fitter, nil
 }

@@ -1,10 +1,9 @@
 # Frame constraints
 
 Frame constraints let a template designer express relationships between receiving
-frames. A common arrangement places main text above notes: short notes release
-space to main, while longer notes reduce it. The page size and each frame's
-receiving width stay fixed; authored equations determine vertical positions and
-heights from selected content.
+frames. When main text sits above notes, shorter notes leave more space for
+the main text. The page size and each frame's receiving width stay fixed.
+Authored equations determine vertical positions and heights from selected content.
 
 The design combines two operations. The template package resolves linear
 relationships into numeric rectangles. The paginator chooses content prefixes,
@@ -12,25 +11,28 @@ checks that they fit those rectangles and that their owners are placed, then
 ranks valid pages. The solver has no knowledge of text, ownership or page quality.
 It does not choose which notes to defer or search for a preferred completion.
 
-This document describes the contracts and mechanics of that combination. For
-client code, start with the [content-sized notes example](../examples/constraints/README.md)
+For client code, start with the [content-sized notes example](../examples/constraints/README.md)
 and the [template API guide](../template/README.md#supply-frame-relationships).
-The general template profile is in [TEMPLATE-LOADING.md](TEMPLATE-LOADING.md), and
-pagination state, scoring and delivery are defined in [SHIPOUT.md](SHIPOUT.md).
+Check the [supported scope](#supported-scope) before using a loaded template
+for pagination. To trace a page trial, follow [height resolution](#resolving-selected-heights),
+[page construction](#page-construction) and [diagnostics](#outcomes-and-diagnostics).
+See [template loading](TEMPLATE-LOADING.md) for the general CSS profile and
+[pagination](SHIPOUT.md) for scoring and delivery.
 
 ## A main/notes example
 
-Consider a 100px-high page with zero frame padding, borders and gap. The loader
-fixes horizontal geometry and contributes these border-edge equations:
+Consider a 100px-high page with zero frame padding, borders and gap.
+Main starts at the top and the notes frame ends at the bottom. The outer
+edges and all horizontal coordinates come from CSS. With frame IDs
+`main` and `notes`, the [embedded equation](CONSTRAINT-AUTHORING.md)
+releases just the adjoining edges.
 
 ```text
-main.top = 0
 main.bottom = notes.top
-notes.bottom = 100
 ```
 
-Notes opts in to content-height sizing. Its CSS preferred height and minimum are
-40px; main's preferred height is 80px.
+The notes frame opts in to content-height sizing. Its CSS preferred height
+and minimum are 40px. Main's preferred height is 80px.
 
 | Input to resolution | Notes height | Main height | Result |
 | --- | ---: | ---: | --- |
@@ -60,6 +62,7 @@ space between columns.
 
 | Component | Responsibility |
 | --- | --- |
+| [Embedded equations](CONSTRAINT-AUTHORING.md) | `template/dsl` parses the text. `template` binds frame IDs, releases mentioned vertical edges and adds the remaining CSS anchors. |
 | Caller-supplied `ConstraintLoader` | Interpret application-specific source annotations and construct border-box equations. |
 | `template` | Inspect CSS and sizing, snapshot equations, resolve defaults and selected heights, validate numeric geometry, and publish immutable catalogs/results. |
 | Root `pagelayout` | Explore content selections, form height requirements, validate activation and fit, advance exact remainders, score pages and search sequences. |
@@ -73,17 +76,9 @@ does not reparent or restyle it. Loading, preparation, pagination and delivery
 are separate phases; a page attempt starts with prepared registers. Constraints
 do not change register payloads or introduce solver objects into content boxes.
 
-```mermaid
-flowchart TD
-    L[Loader construction system] -->|Clone and Rebind| B[Immutable private base]
-    B -->|Independent clone| D[Resolve CSS defaults]
-    D --> C[Catalog default rectangles]
-    B -->|Independent clone per requirement vector| R[Resolve selected heights]
-    S[Selected secondary prefixes] -->|Composed occupied heights| R
-    R --> F[Check secondary fit and refit main]
-    F --> A[Validate activation, advance and score]
-    A --> P[Frozen page with selected rectangles]
-```
+![Default resolution and per-trial height resolution](diagrams/frame-constraints.svg)
+
+[Graphviz source](diagrams/frame-constraints.dot)
 
 A template without content-height receivers uses its compiled rectangles during
 pagination, even if a loader supplied equations to obtain them. Ordinary fixed
@@ -114,16 +109,16 @@ frame is not automatically sized to content merely because it is non-main.
 An unmarked frame follows the authored equations, may move or resize through
 them, and contributes no selected-content height requirement.
 
-Atomics, soft-hyphen text, other non-ASCII text, empty source paragraphs,
-arbitrary nested blocks, negative/relative content edges, additional main or
+Preformatted whitespace, tables, atomics, soft hyphens, other non-ASCII
+text, empty source paragraphs, arbitrary nested blocks, negative or
+relative content edges, additional main or
 secondary receivers, and secondary receiver chains are outside this dynamic
 profile. Unsupported families fail before backend fitting. Fixed-template
 pagination and direct fitting retain their broader content support.
 
 Horizontal geometry is invariant within a template. Different templates and
 receivers may have different widths, but content-height requirements cannot
-change them. Dynamic width exploration is outside this design, not an assumed
-next step toward a general constraint optimizer.
+change them.
 
 ## Authoring and loading
 
@@ -165,7 +160,15 @@ geometry checks. With a contributed system, it is the resolved arrangement that
 must be valid. Without a system, the preferred arrangement itself is validated.
 This distinction allows main's 80px and notes' 40px preferences on a 100px page.
 
-### Loader lifecycle
+### Equation sources
+
+A direct-head [declaration block](CONSTRAINT-AUTHORING.md#html-data-block)
+can supply equations through any ordinary loader, including `pgtmpl`.
+Loading checks all CSS preferences and declarative blocks before invoking
+Go callbacks. A Go system supplies its own anchors. Both sources use the
+same snapshot, default resolution and numeric validation.
+
+### Go loader lifecycle
 
 `LoadOptions.Constraints` accepts these interfaces, shared by `Load`,
 `LoadFSWithOptions` and `LoadFileWithOptions`:
@@ -193,8 +196,10 @@ Errors take precedence over returned values and stop subsequent callbacks.
 The loader must propagate every submission error, including fluent-chain
 `Err()` results: a failed equation submission is not transactional.
 
-A nil loader, a `nil, nil` session, or a `nil, nil` finished system selects fixed
-CSS geometry unless a content-height directive requires a system. A nonnil
+A nil loader, a `nil, nil` session or a `nil, nil` result abstains.
+A declaration remains effective in that case. Two contributions to the
+same template conflict. Without a contribution, CSS geometry applies unless
+a content-height directive requires a system. A nonnil Go
 system explicitly selects constraint resolution, including a system containing
 only box-alignment equations. There must be exactly one distinct box per frame,
 all owned by the supplied initialized solver. Missing, extra, aliased or foreign
@@ -272,7 +277,8 @@ Lookup and inspection never rerun styling, callbacks or resolution.
 
 ## Resolving selected heights
 
-The content-independent runtime boundary is:
+[`Template.ResolveHeights`](../template/geometry.go) takes numeric requirements
+independently of the source content.
 
 ```go
 type HeightRequirement struct {
@@ -291,7 +297,8 @@ frames are invalid. IDs belong to the receiving template. The complete request
 is validated and copied before mutable solver scratch is created; caller order
 does not change source-ordered equation submission.
 
-For each marked receiver:
+The resolver calculates a content target for each marked receiver and then
+converts it to a border height.
 
 ```text
 occupied > 0:  content target = max(occupied, numeric minimum or zero)
@@ -430,7 +437,7 @@ the first column. Physical positions do not reorder either chain or register.
 One `LocalSteps` budget covers reachability, ownership-edge visits, prefix/chain
 exploration, high-level fits, backend measurement/paragraph calls and emitted
 alternatives, compositions, resolutions and final assessments. Each core fit
-also receives the remaining structural-step cap. Input/profile inspection,
+also receives the remaining structural-step cap. Input and profile inspection,
 loading and preparation are outside this budget. Work units are not elapsed time
 or solver-primitive counts. Cancellation is checked between significant operations;
 a synchronous solver primitive is not interruptible midway.
@@ -490,6 +497,7 @@ inflate undersized results or change process-wide `arithm.Epsilon` to make them 
 | `SpanComplete` | The input span is already drained; no page is produced. |
 | Unsupported or interrupted page attempt | An error and no candidate, including when a provisional best existed. Input remains reusable. |
 
+For embedded equations, see [DSL diagnostics](CONSTRAINT-AUTHORING.md#diagnostic-locations-and-recovery).
 Load diagnostics use `profile.frame-sizing` for directive errors,
 `profile.size-bounds` for bound semantics and `profile.value` for unsupported
 values. Constraint-stage codes are:
@@ -519,22 +527,18 @@ are checked in request order, missing entries in source order, and geometry
 reports the first source-ordered failure. Load diagnostics retain deterministic
 source ordering; additional sheets use CSS locations without invented HTML nodes.
 
-## Search, frozen output and lifetime
+## Selected geometry and lifetime
 
-Pagination search chooses sequences of locally selected pages. The default beam
-retains 32 unfinished paths after each complete depth round, ranking accumulated
-loss and then lexicographic template ordinals. The best completion is retained
-separately. Safe lower-bound cuts use strict greater-than so ties remain eligible.
-There is no state merging, remaining-cost heuristic, hidden widening or automatic
-retry. Beam truncation is reported separately from exhaustive infeasibility;
-optimality without truncation is relative to the configured local page policy
-and template eligibility.
+The [search rules](SHIPOUT.md#searching-one-pagespan) apply to constrained
+and fixed templates alike. One complete local winner can extend each path
+for this template.
 
 Scoring uses the same resolved rectangles as physical acceptance and output.
 Released notes space can improve main placement, but changing receiver areas also
 changes underfill weighting. There is no penalty for deviating from CSS preferred
 geometry. Loss coefficients, final-page underfill treatment and numerical work
-caps remain configurable working hypotheses; the equation solver does not tune them.
+caps remain working hypotheses. The host can configure coefficients and
+work limits. The equation solver has no role in scoring.
 
 `Page.Frames()` contains the selected arrangement. Paint callbacks use these
 rectangles and the frozen content's existing offsets, never catalog defaults.
@@ -555,9 +559,8 @@ Frozen pages retain numeric geometry and selected content, not catalogs, solver
 bases/clones, loader source views, preparation sessions or rejected alternatives.
 Selected boxes may retain immutable content snapshots. Exact states, candidates
 and selected sequences also retain context/checkpoints for resumption; retaining
-only `Page` values allows that execution state to be released. Closing preparation
-does not invalidate frozen paint while borrowed font/rendering resources remain
-valid. `Shipout` delivers only selected sequences and has no solver/session access.
+only `Page` values allows that execution state to be released. [Painting](PAINT.md)
+remains available after session closure while borrowed fonts stay valid.
 
 ## Code and verification map
 
@@ -605,5 +608,3 @@ go test . -run '^ExampleNewPagination_constrainedFrames$' -v
 Broader content/receiver families, tighter exploration bounds or local pruning
 need their own coverage and lifetime evidence before admission. Floats into
 designated frames require separate material-matching and placement contracts.
-A standard source notation or CLI-selectable constraint loader is also outside
-the public contract. None of these extensions is implied by numeric solver support.

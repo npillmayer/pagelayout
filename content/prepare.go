@@ -5,16 +5,17 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
-
-	boxtext "github.com/npillmayer/css-box-layout/text"
 )
 
-// Preparer is an explicitly supplied backend. Preflight receives the selected
-// paragraph or all groups in residual-first/global-branch/preorder order. It must
-// validate service and policy requirements without font, shaping or layout work.
-// PrepareGroup is called once per group in that order, including empty groups.
-// Neither call receives receiver geometry. Each call owns independent input
-// slices and may retain them without affecting the source or another call.
+// Preparer supplies the backend for [Prepare], [PrepareGroup] and [PrepareText].
+// Preflight receives one paragraph or a complete document. For a document,
+// groups appear in preorder within each tree, starting with the residual tree
+// and continuing through branches in source order. Preflight validates services
+// and policies without font selection, shaping or layout.
+//
+// After preflight succeeds, PrepareGroup runs once per group in that order,
+// including empty groups. Each call gets independent slices and may retain
+// them. Receiver geometry is supplied later during layout and fitting.
 //
 // A successful PrepareGroup transfers one exclusively owned handle to the
 // session. On failure the backend releases its in-progress work and returns no
@@ -78,8 +79,9 @@ func (p *PreparedSnapshot) Document() *Document {
 	return &Document{material: p.data.source}
 }
 
-// Covers reports whether b belongs to this preparation. Prepare covers the
-// entire source. PrepareGroup covers only the selected group and its owner.
+// Covers reports whether b belongs to this preparation. [Prepare] covers the
+// entire document. [PrepareText] covers the generated paragraph including its
+// text boxes. [PrepareGroup] covers only the selected group and its owner.
 func (p *PreparedSnapshot) Covers(b Box) bool {
 	if p == nil || p.data == nil || b.owner != p.data.source || !b.Valid() {
 		return false
@@ -136,62 +138,6 @@ type ownedGroup struct {
 	handle GroupHandle
 }
 
-// Preparation failures support errors.Is in addition to source diagnostics.
-var (
-	ErrInvalidPreparation  = errors.New("invalid preparation or source identity")
-	ErrPreparationProtocol = errors.New("preparer protocol violation")
-	ErrClosedSession       = errors.New("preparation session is closed")
-	ErrSessionBusy         = errors.New("preparation session is in use")
-)
-
-// PreparationStage locates a failure in the neutral lifecycle or a backend.
-type PreparationStage string
-
-// Stages distinguish input validation, backend execution and lifecycle failures.
-const (
-	StageExtraction  PreparationStage = "extraction"
-	StagePreflight   PreparationStage = "preflight"
-	StagePreparation PreparationStage = "preparation"
-	StageAccess      PreparationStage = "access"
-	StageExecution   PreparationStage = "execution"
-	StageMeasurement PreparationStage = "measurement"
-	StageLayout      PreparationStage = "layout"
-	StageFitting     PreparationStage = "fitting"
-	StageRelease     PreparationStage = "release"
-)
-
-// PreparationError retains qualified group/owner identities and the original
-// cause. Source/Range identify a source span when available, otherwise the owner
-// context. Identity/lifecycle failures may have no source. Backends may return
-// this type to supply a more precise stage/source (such as itemization/layout).
-type PreparationError struct {
-	Generated    GeneratedOrigin
-	Stage        PreparationStage
-	Group, Owner Box
-	Source       SourceRef
-	Range        boxtext.TextRange
-	HasRange     bool
-	Err          error
-}
-
-// Error formats the preparation stage and original cause.
-func (e *PreparationError) Error() string {
-	where := e.Source.Name
-	if e.Generated.Valid() {
-		where = e.Generated.Name
-	}
-	if e.Source.Path != "" {
-		where += ": " + e.Source.Path
-	}
-	if where != "" {
-		where += ": "
-	}
-	return fmt.Sprintf("%scontent %s: %v", where, e.Stage, e.Err)
-}
-
-// Unwrap returns the original cause, including any joined cleanup failures.
-func (e *PreparationError) Unwrap() error { return e.Err }
-
 // Prepare extracts and validates all input, runs backend preflight once, then
 // prepares every group. A failure publishes neither result and releases owned
 // handles in reverse creation order, continuing after release failures. Causes
@@ -226,11 +172,14 @@ func Prepare(d *Document, backend Preparer) (*PreparedSnapshot, *PreparationSess
 	return prepareGroups(preparedData{source: source, inputs: inputs}, backend)
 }
 
-// PrepareGroup checks input with AdmitGroup before invoking backend. It prepares
-// just that paragraph with its original group and owner identities. The returned
-// pair has its own lifetime, even when input came from another preparation.
-// Use PreparedSnapshot.ParagraphChild for a normal-flow paragraph without its
-// owner's decoration. Failure releases acquired handles and returns nil results.
+// PrepareGroup checks input with [AdmitGroup] and requires the group to be
+// its owner's only child. It prepares just that paragraph with its original
+// group and owner identities. Input can come from [NewGeneratedGroup] or
+// [PreparedSnapshot.Input], even after the original session closes.
+//
+// Close the new session independently. Use [PreparedSnapshot.ParagraphChild]
+// to fit a normal-flow paragraph without its owner's decoration. Failure
+// releases acquired handles and returns nil results.
 func PrepareGroup(input GroupInput, backend Preparer) (*PreparedSnapshot, *PreparationSession, error) {
 	admitted, err := AdmitGroup(input)
 	if err != nil {
@@ -250,9 +199,9 @@ func PrepareGroup(input GroupInput, backend Preparer) (*PreparedSnapshot, *Prepa
 	return prepareGroups(preparedData{source: g.Group.owner, inputs: []GroupInput{*g}, singleGroup: true}, backend)
 }
 
-// All entry points supply private, fully validated inputs. Only the completed
-// pair shares the resulting immutable data and index.
-func prepareGroups(data preparedData, backend Preparer) (*PreparedSnapshot, *PreparationSession, error) {
+// preflight gives the backend private copies. A single supplied paragraph
+// identifies the failing group even when the backend returns a plain error.
+func (data *preparedData) preflight(backend Preparer) error {
 	inputs := data.inputs
 	preflight := make([]GroupInput, len(inputs))
 	for i, g := range inputs {
@@ -260,18 +209,28 @@ func prepareGroups(data preparedData, backend Preparer) (*PreparedSnapshot, *Pre
 	}
 	if err := backend.Preflight(preflight); err != nil {
 		if data.singleGroup || data.source.generated != nil {
-			return nil, nil, preparationFailure(StagePreflight, inputs[0].GroupInfo, err)
+			return preparationFailure(StagePreflight, inputs[0].GroupInfo, err)
 		}
 		var detail *PreparationError
 		if errors.As(err, &detail) {
 			for _, g := range inputs {
 				if detail.Group == g.Group {
-					return nil, nil, preparationFailure(StagePreflight, g.GroupInfo, err)
+					return preparationFailure(StagePreflight, g.GroupInfo, err)
 				}
 			}
 		}
-		return nil, nil, &PreparationError{Stage: StagePreflight, Err: err}
+		return &PreparationError{Stage: StagePreflight, Err: err}
 	}
+	return nil
+}
+
+// All entry points supply private, fully validated inputs. Only the completed
+// pair shares the resulting immutable data and index.
+func prepareGroups(data preparedData, backend Preparer) (*PreparedSnapshot, *PreparationSession, error) {
+	if err := data.preflight(backend); err != nil {
+		return nil, nil, err
+	}
+	inputs := data.inputs
 	var owned []ownedGroup
 	fail := func(err error) (*PreparedSnapshot, *PreparationSession, error) {
 		return nil, nil, errors.Join(err, releaseGroups(owned))
@@ -382,20 +341,6 @@ func releaseGroups(owned []ownedGroup) error {
 	return errors.Join(failures...)
 }
 
-func cloneGroupInput(g GroupInput) GroupInput {
-	g.Whitespace = g.Whitespace.Clone()
-	g.Events = slices.Clone(g.Events)
-	g.Atomics = slices.Clone(g.Atomics)
-	g.Markers = slices.Clone(g.Markers)
-	g.Styles = slices.Clone(g.Styles)
-	g.Paint = slices.Clone(g.Paint)
-	g.Hyphens = slices.Clone(g.Hyphens)
-	g.Isolates = slices.Clone(g.Isolates)
-	g.TextSources = slices.Clone(g.TextSources)
-	g.Occurrences = slices.Clone(g.Occurrences)
-	return g
-}
-
 func nilInterface(v any) bool {
 	if v == nil {
 		return true
@@ -405,39 +350,6 @@ func nilInterface(v any) bool {
 		return r.IsNil()
 	}
 	return false
-}
-
-func extractionFailure(err error) *PreparationError {
-	var e *extractionError
-	if errors.As(err, &e) {
-		return &PreparationError{Stage: StageExtraction, Group: e.Group, Owner: e.Owner,
-			Source: e.Source, Range: e.Range, HasRange: e.HasRange, Err: err}
-	}
-	return &PreparationError{Stage: StageExtraction, Err: err}
-}
-
-func preparationFailure(stage PreparationStage, info GroupInfo, err error) *PreparationError {
-	e := &PreparationError{Stage: stage, Group: info.Group, Owner: info.Owner, Source: info.Source, Generated: info.Generated, Err: err}
-	var detail *PreparationError
-	if errors.As(err, &detail) && detail.Group == info.Group && detail.Owner == info.Owner {
-		if detail.Stage != "" && stage != StageRelease {
-			e.Stage = detail.Stage
-		}
-		// Accept only a location in this group's source tree. Backend errors
-		// without such a location fall back to the owner context.
-		s := info.Group.owner
-		id := detail.Source.NodeID
-		if info.Generated.Valid() && detail.Generated == info.Generated && detail.HasRange && s.generated != nil && validByteRange(s.generated.Text, detail.Range.Start, detail.Range.End) {
-			e.Range, e.HasRange = detail.Range, true
-		}
-		if id > 0 && uint64(id) < uint64(len(s.sources)) && s.sources[id].Tree == info.Group.tree && s.sources[id].Source == detail.Source {
-			e.Source = detail.Source
-			if text, ok := s.texts[boxtext.TextSourceID(id)]; detail.HasRange && ok && validByteRange(text.Text, detail.Range.Start, detail.Range.End) {
-				e.Range, e.HasRange = detail.Range, true
-			}
-		}
-	}
-	return e
 }
 
 // Check validates this borrowed session's identity and availability without

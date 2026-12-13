@@ -21,9 +21,12 @@ type CoverageError struct {
 	Path   []int
 }
 
+// Error reports the conflicting source and placement path.
 func (e *CoverageError) Error() string {
 	return fmt.Sprintf("%v: source box %d at placement %v", ErrOverlappingContent, e.Source.ID(), e.Path)
 }
+
+// Unwrap identifies the failure as [ErrOverlappingContent].
 func (e *CoverageError) Unwrap() error { return ErrOverlappingContent }
 
 type retainedSourceKey struct {

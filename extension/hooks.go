@@ -2,7 +2,6 @@ package extension
 
 import (
 	"context"
-	"errors"
 	"maps"
 	"slices"
 
@@ -10,20 +9,17 @@ import (
 	"github.com/npillmayer/pagelayout/content"
 )
 
-var (
-	ErrExpiredInvocation      = errors.New("extension invocation has expired")
-	ErrUnadmittedContent      = errors.New("content is outside this extension invocation")
-	ErrInvalidExtensionOutput = errors.New("invalid extension output")
-)
-
-// Producer and Container are immutable declarations. They retain copied input
-// associations and identity, never callbacks or services. Copies retain identity.
+// Producer identifies a source of prepared content and holds its copied
+// parameters and inputs. Bind a callback separately with [ProducerBinding].
 type Producer struct{ data *producerData }
 type producerData struct {
 	capability layout.Capability
 	inputs     []Content
 	parameters map[string]string
 }
+
+// Container holds the ordered inputs required by a bound [ContainerFormatter].
+// Copies share the same identity and contain no callback or service.
 type Container struct{ data *containerData }
 type containerData struct {
 	capability layout.Capability
@@ -57,6 +53,7 @@ func NewContainer(name string, items ...Content) (Container, error) {
 	}
 	return Container{&containerData{c, slices.Clone(items)}}, nil
 }
+
 func validInputs(inputs []Content) error {
 	for _, c := range inputs {
 		if !c.Valid() || c.Empty() {
@@ -65,14 +62,22 @@ func validInputs(inputs []Content) error {
 	}
 	return nil
 }
+
+// Valid reports whether p was created by [NewProducer].
 func (p Producer) Valid() bool { return p.data != nil }
+
+// Capability identifies p across copies. Producers with equal names are distinct.
 func (p Producer) Capability() layout.Capability {
 	if !p.Valid() {
 		return layout.Capability{}
 	}
 	return p.data.capability
 }
+
+// Valid reports whether c was created by [NewContainer].
 func (c Container) Valid() bool { return c.data != nil }
+
+// Capability identifies c across copies. Containers with equal names are distinct.
 func (c Container) Capability() layout.Capability {
 	if !c.Valid() {
 		return layout.Capability{}
@@ -80,20 +85,26 @@ func (c Container) Capability() layout.Capability {
 	return c.data.capability
 }
 
-// Requests own their inspection slices/maps. Services are synchronous,
-// invocation-scoped capabilities; retaining one never extends its lifetime.
+// ProduceRequest gives a producer independent copies of its inputs and string
+// parameters. Use Services synchronously, only until Produce returns.
 type ProduceRequest struct {
 	Context    context.Context
 	Inputs     []Content
 	Parameters map[string]string
 	Services   PreparationServices
 }
+
+// ComposeRequest supplies copied items and their available width in CSS pixels.
+// Use Services synchronously to lay out the items before returning the complete box.
 type ComposeRequest struct {
 	Context      context.Context
 	Items        []Content
 	ContentWidth float32
 	Services     LayoutServices
 }
+
+// MeasureRequest supplies copied items and a containing width in CSS pixels.
+// Services allows measurement only during the Intrinsic call.
 type MeasureRequest struct {
 	Context  context.Context
 	Items    []Content
@@ -106,17 +117,24 @@ type MeasureRequest struct {
 type ContentProducer interface {
 	Produce(ProduceRequest) (Content, error)
 }
+
+// ProducerFunc adapts a function to [ContentProducer].
 type ProducerFunc func(ProduceRequest) (Content, error)
 
+// Produce calls f with the current producer request.
 func (f ProducerFunc) Produce(r ProduceRequest) (Content, error) { return f(r) }
 
-// ContainerFormatter assembles complete issued child trials without consuming
-// input. It may retain finite overflow; physical flow admission is separate.
+// ContainerFormatter assembles child boxes without consuming input. Place
+// one intact result from Services.Layout for each required item, including
+// empty items. Additional spacers are allowed. The result can retain overflow.
 type ContainerFormatter interface {
 	Compose(ComposeRequest) (Box, error)
 }
+
+// FormatterFunc adapts a function to [ContainerFormatter].
 type FormatterFunc func(ComposeRequest) (Box, error)
 
+// Compose calls f with the current layout request.
 func (f FormatterFunc) Compose(r ComposeRequest) (Box, error) { return f(r) }
 
 // IntrinsicFormatter is optional. Its callback may measure but not lay out or
@@ -125,9 +143,11 @@ type IntrinsicFormatter interface {
 	Intrinsic(MeasureRequest) (layout.IntrinsicWidths, error)
 }
 
-// PreparationServices prepares strings and supplied paragraphs using the
-// configured TextService and the producer's context. Each call charges work
-// and checks cancellation. All methods expire when the callback returns.
+// PreparationServices prepares paragraphs with [ExecutionConfig.TextService]
+// and calls nested producers. PrepareText takes a single-style string.
+// PrepareGroup preserves the source identity of a complete [content.GroupInput].
+// Each call checks cancellation and charges work. All methods expire when the
+// callback returns. Failure rolls back preparations made by the invocation.
 type PreparationServices interface {
 	Check() error
 	PrepareText(TextRequest) (Content, error)
@@ -143,176 +163,23 @@ type MeasurementServices interface {
 	MeasureContainer(Container, layout.ContainerRequest) (layout.IntrinsicWidths, error)
 }
 
-// LayoutServices completes admitted Content into issued Boxes. It exposes no
-// Fill or source advancement; finite CSS/flow integration belongs to its host.
+// LayoutServices lays out admitted inputs and composes nested containers
+// without advancing any input. The services expire when Compose returns.
 type LayoutServices interface {
 	MeasurementServices
 	Layout(Content, LayoutRequest) (Box, error)
 	Compose(Container, layout.ContainerRequest) (Box, error)
 }
 
+// ProducerBinding assigns a producer callback for one [Execution].
 type ProducerBinding struct {
 	Producer Producer
 	Callback ContentProducer
 }
+
+// FormatterBinding assigns a container formatter for one [Execution].
+// Implement [IntrinsicFormatter] on Callback to support measurement too.
 type FormatterBinding struct {
 	Container Container
 	Callback  ContainerFormatter
 }
-
-// ExecutionConfig is per-run application wiring. Services are borrowed and
-// serialized, including outside this executor. MaxWork zero is unlimited; one
-// budget spans each top-level invocation and all its nested calls/fitting steps.
-// TextService explicitly enables preparation inside producers; formatters receive
-// already prepared Content. It is included among Services automatically.
-type ExecutionConfig struct {
-	Fragmenters []FragmenterBinding
-	Services    []*LayoutService
-	TextService *LayoutService
-	Producers   []ProducerBinding
-	Formatters  []FormatterBinding
-	MaxWork     uint64
-}
-
-type executionIdentity struct{ marker byte }
-type executionState struct {
-	id           *executionIdentity
-	services     []*LayoutService
-	text         *LayoutService
-	producers    map[layout.Capability]ProducerBinding
-	formatters   map[layout.Capability]FormatterBinding
-	fragmenters  map[layout.Capability]FragmenterBinding
-	limit        uint64
-	busy, closed bool
-}
-
-// Execution binds descriptors to callbacks without a global registry. Copies
-// share closure. Close drops bindings and borrowed references, never closing
-// host services. Completed values retain no executor. All use is serialized.
-type Execution struct{ state *executionState }
-
-// NewExecution copies bindings and service wrappers without backend work.
-// Repeated identities, nil callbacks and closed services fail construction.
-// Content/resource compatibility is revalidated for each invocation.
-func NewExecution(c ExecutionConfig) (*Execution, error) {
-	st := &executionState{id: &executionIdentity{}, limit: c.MaxWork, producers: make(map[layout.Capability]ProducerBinding), formatters: make(map[layout.Capability]FormatterBinding), fragmenters: make(map[layout.Capability]FragmenterBinding)}
-	seen := make(map[*layoutServiceState]bool)
-	services := slices.Clone(c.Services)
-	if c.TextService != nil {
-		services = append(services, c.TextService)
-	}
-	for _, s := range services {
-		if s == nil || s.state == nil || s.state.closed {
-			return nil, ErrClosedService
-		}
-		if !seen[s.state] {
-			copy := *s
-			st.services = append(st.services, &copy)
-			seen[s.state] = true
-		}
-	}
-	if c.TextService != nil {
-		if nilBackend(c.TextService.state.textPreparer) {
-			return nil, ErrInvalidRequest
-		}
-		copy := *c.TextService
-		st.text = &copy
-	}
-	for _, b := range c.Producers {
-		key := b.Producer.Capability()
-		if !key.Valid() || nilBackend(b.Callback) || st.producers[key].Producer.Valid() {
-			return nil, layout.ErrInvalidCapability
-		}
-		st.producers[key] = b
-	}
-	for _, b := range c.Fragmenters {
-		if !b.Capability.Valid() || nilBackend(b.Callback) || st.fragmenters[b.Capability].Capability.Valid() {
-			return nil, layout.ErrInvalidCapability
-		}
-		st.fragmenters[b.Capability] = b
-	}
-	for _, b := range c.Formatters {
-		key := b.Container.Capability()
-		if !key.Valid() || nilBackend(b.Callback) || st.formatters[key].Container.Valid() {
-			return nil, layout.ErrInvalidCapability
-		}
-		st.formatters[key] = b
-	}
-	return &Execution{st}, nil
-}
-
-// Close drops bindings and borrowed references without closing host services.
-// It is idempotent, including on nil/zero receivers, and rejects active execution.
-func (e *Execution) Close() error {
-	if e == nil || e.state == nil || e.state.closed {
-		return nil
-	}
-	st := e.state
-	if st.busy {
-		return ErrServiceBusy
-	}
-	st.closed = true
-	st.services, st.text, st.producers, st.formatters, st.fragmenters = nil, nil, nil, nil, nil
-	return nil
-}
-
-// Produce invokes a producer explicitly. Subsequent Content operations do not
-// regenerate it. Failure rolls back preparations created by this invocation,
-// preserving earlier values and borrowed sessions. Callback cancellation is
-// cooperative; errors from scoped services cannot be swallowed into success.
-func (e *Execution) Produce(ctx context.Context, p Producer) (Content, error) {
-	var out Content
-	err := e.invoke(ctx, func(r *hookRun) error { var err error; out, err = r.produce(p.Capability()); return err })
-	if err != nil {
-		return Content{}, err
-	}
-	return out, nil
-}
-
-// Compose returns a complete Box, without consuming flow or choosing a page.
-func (e *Execution) Compose(ctx context.Context, c Container, q layout.ContainerRequest) (Box, error) {
-	return e.ComposeContainer(ctx, c.Capability(), q)
-}
-
-// Intrinsic invokes only the optional measurement capability. Width supplies a
-// definite containing context for source constraints, not final container layout.
-func (e *Execution) Intrinsic(ctx context.Context, c Container, q layout.ContainerRequest) (layout.IntrinsicWidths, error) {
-	return e.MeasureContainer(ctx, c.Capability(), q)
-}
-
-// These methods implement native engine contracts. No engine signature mentions
-// facade Content, Selection or formatter declarations.
-func (e *Execution) ComposeContainer(ctx context.Context, key layout.Capability, q layout.ContainerRequest) (Box, error) {
-	var out Box
-	err := e.invoke(ctx, func(r *hookRun) error { var err error; out, err = r.compose(key, q); return err })
-	if err != nil {
-		return Box{}, err
-	}
-	return out, nil
-}
-func (e *Execution) MeasureContainer(ctx context.Context, key layout.Capability, q layout.ContainerRequest) (layout.IntrinsicWidths, error) {
-	var out layout.IntrinsicWidths
-	err := e.invoke(ctx, func(r *hookRun) error { var err error; out, err = r.measure(key, q); return err })
-	if err != nil {
-		return layout.IntrinsicWidths{}, err
-	}
-	return out, nil
-}
-func (e *Execution) ProduceContent(ctx context.Context, key layout.Capability) (content.PreparedInput, error) {
-	var out content.PreparedInput
-	err := e.invoke(ctx, func(r *hookRun) error {
-		c, err := r.produce(key)
-		if err != nil {
-			return err
-		}
-		out, err = content.NewPreparedInput(&c.data.prepared, c.data.root, c.data.continuation)
-		return err
-	})
-	if err != nil {
-		return content.PreparedInput{}, err
-	}
-	return out, nil
-}
-
-var _ layout.ContainerExecutor = (*Execution)(nil)
-var _ content.ProducerExecutor = (*Execution)(nil)

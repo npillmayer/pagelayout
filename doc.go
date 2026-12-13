@@ -24,6 +24,14 @@
 // Selected [PageFrame] rectangles contain resolved geometry, while template
 // inspection keeps the collection's compiled default arrangement.
 //
+// # Explicit block queues
+//
+// Use [NewBlockFlow] for a separate queue of custom blocks or completed tables.
+// [FillBlockFlow] tries one finite receiver. Check [BlockFlowSelection.Progress]
+// before placing the output and call [BlockFlowSelection.Accept] on the exact
+// queue version to obtain the remainder. These queues run independently of
+// source-document pagination and page selection.
+//
 // # Ownership and delivery
 //
 // Residual content belongs to main. Explicit data-flow-anchor links activate

@@ -1,14 +1,14 @@
-// Package paint traverses frozen pages in box painting order. It attaches source
-// fragments to template frames and delegates decoration and paragraph output to
-// synchronous callbacks, without depending on a typography or drawing backend.
+// Package paint visits frozen pages and finished boxes in painting order.
+// The caller supplies synchronous callbacks for decoration and paragraph output.
 //
 // # Using the traversal
 //
-// Call [WalkPage] from a pagelayout.Sequence.Shipout consumer for each selected
-// page. Supply all three [Decorations] callbacks and a paragraph consumer; use an
-// explicit no-op for decoration you do not draw. Each decoration callback draws
-// its supplied background before its borders and does not visit descendants.
-// The caller owns output resources, document finalization and retry/discard policy.
+// Use [WalkPage] with a pagelayout.Sequence.Shipout consumer. Provide Page,
+// Frame and Box callbacks in [Decorations]. To draw a finished assembly
+// directly, call [WalkBox] with a Box callback and an origin in CSS pixels.
+// For either walk, supply a paragraph consumer and a Marker callback if
+// markers occur. WalkBox also needs Image when the assembly contains images.
+// Use explicit no-ops to omit drawing. Draw backgrounds before borders.
 //
 // The paragraph consumer receives a matching frozen fragment and occurrence ID.
 // It replays that occurrence's existing horizontal output and calls enterAtomic
@@ -31,14 +31,6 @@
 // Atomic entry functions are call-scoped and must not be retained or invoked
 // concurrently. Cancellation and callback errors stop the walk with [Error],
 // preserving causes for errors.Is/errors.As; earlier output is not rolled back.
-//
-// # Supported painting
-//
-// The supported order covers static normal-flow blocks and inline-block interiors.
-// Paragraphs retain their existing horizontal playback; the paragraph consumer
-// enters selected atomic interiors at its existing anchors. General stacking
-// levels, effects, semantic text and a display-list representation are outside
-// this package's current scope.
 package paint
 
 import (
@@ -135,8 +127,9 @@ func failure(where Error, operation string, err error) error {
 // Source paint is unchanged, including root backgrounds; no implicit clip or
 // CSS-to-output-unit conversion is applied. Empty selected material is included.
 //
-// ctx must be nonnil, page must be a valid frozen page, and every decoration
-// callback and paragraph must be nonnil. Missing inputs return an [Error]
+// Supply a nonnil ctx, a valid frozen page, the Page, Frame and Box callbacks
+// and a paragraph consumer. Marker is required when the page contains markers.
+// Image is used only by [WalkBox]. Missing inputs return an [Error]
 // wrapping [ErrInvalidRequest] before any output callback. Use a Shipout consumer
 // to deliver selected pages in document order.
 //

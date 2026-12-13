@@ -26,9 +26,17 @@ func NewPreparedInput(p *PreparedSnapshot, root Box, from FitContinuation) (Prep
 	}
 	return PreparedInput{*p, root, from}, nil
 }
-func (i PreparedInput) Valid() bool                   { return i.prepared.ID().Valid() }
-func (i PreparedInput) Prepared() *PreparedSnapshot   { p := i.prepared; return &p }
-func (i PreparedInput) Root() Box                     { return i.root }
+
+// Valid reports whether i holds a checked prepared scope.
+func (i PreparedInput) Valid() bool { return i.prepared.ID().Valid() }
+
+// Prepared returns an independent handle to the immutable preparation.
+func (i PreparedInput) Prepared() *PreparedSnapshot { p := i.prepared; return &p }
+
+// Root identifies the source block or paragraph of the prepared scope.
+func (i PreparedInput) Root() Box { return i.root }
+
+// Continuation returns the exact checkpoint, or zero for a whole block.
 func (i PreparedInput) Continuation() FitContinuation { return i.from }
 
 // ProducerExecutor is the engine-owned production hook. The application supplies
@@ -39,6 +47,7 @@ type ProducerExecutor interface {
 	ProduceContent(context.Context, layout.Capability) (PreparedInput, error)
 }
 
+// ErrIncompleteComposition identifies missing required content or unissued output.
 var ErrIncompleteComposition = errors.New("formatter omitted or substituted required content")
 
 // CompositionCoverageError reports a missing required input (Input >= 0), or
@@ -48,9 +57,12 @@ type CompositionCoverageError struct {
 	Path  []int
 }
 
+// Error reports the input index and placement path.
 func (e *CompositionCoverageError) Error() string {
 	return fmt.Sprintf("%v: input %d at %v", ErrIncompleteComposition, e.Input, e.Path)
 }
+
+// Unwrap identifies the failure as [ErrIncompleteComposition].
 func (e *CompositionCoverageError) Unwrap() error { return ErrIncompleteComposition }
 
 // ValidateComposition checks that output places one complete issued trial for
