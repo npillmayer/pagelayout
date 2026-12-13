@@ -2,15 +2,13 @@ package content
 
 import (
 	"fmt"
-	"math"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/npillmayer/css-box-layout/layout"
 	boxtext "github.com/npillmayer/css-box-layout/text"
-	"github.com/npillmayer/w3c-dom/style"
+	"github.com/npillmayer/pagelayout/internal/generatedstyle"
 	"github.com/npillmayer/w3c-dom/style/textstyle"
-	"golang.org/x/text/language"
 )
 
 // GeneratedOrigin names a generated paragraph. Template optionally associates it
@@ -169,35 +167,12 @@ func validateGeneratedRuns(r TextRequest, runs []GeneratedRun) error {
 }
 
 func validateGeneratedStyle(s textstyle.Style) error {
-	bad := func(reason string) error { return fmt.Errorf("%w: %s", ErrInvalidPreparation, reason) }
-	px := s.FontSize.CSSPixels()
-	if s.FontSize <= 0 || math.IsNaN(px) || math.IsInf(px, 0) || math.IsInf(float64(float32(px)), 0) || float32(px) <= 0 {
-		return bad("positive finite resolved font size required")
-	}
-	if style.DeclarationKeyword(s.Family) != "" {
-		return bad("font family must be resolved")
-	}
-	if err := textstyle.ValidateDeclaration("font-family", s.Family); err != nil {
+	resolved, err := generatedstyle.Resolve(s)
+	if err != nil {
 		return fmt.Errorf("%w: %w", ErrInvalidPreparation, err)
 	}
-	if s.Weight < 1 || s.Weight > 1000 || s.Slant != "normal" && s.Slant != "italic" && s.Slant != "oblique" {
-		return bad("invalid resolved font weight/style")
-	}
-	if _, err := language.Parse(s.Language); err != nil || s.Language == "" {
-		return bad("explicit valid language required")
-	}
-	if s.Direction > textstyle.RightToLeft || s.UnicodeBidi != "normal" && s.UnicodeBidi != "isolate" {
-		return bad("unsupported paragraph direction/bidi policy")
-	}
-	if s.WhiteSpace != "normal" && s.WhiteSpace != "pre" || s.LineHeight.Kind != textstyle.NormalLineHeight || s.LineHeight.Factor != 0 || s.LineHeight.Length != 0 {
-		return bad("text requires normal/pre whitespace and normal line height")
-	}
-	if s.Hyphens != "none" && s.Hyphens != "manual" {
-		return bad("text requires none/manual hyphenation")
-	}
-	c, err := style.ParseColorValue(s.Color)
-	if err != nil || c.Current || c.Color != s.Foreground {
-		return bad("resolved foreground color correspondence required")
+	if resolved.Foreground != s.Foreground {
+		return fmt.Errorf("%w: resolved foreground color correspondence required", ErrInvalidPreparation)
 	}
 	return nil
 }

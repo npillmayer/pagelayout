@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/npillmayer/css-box-layout/layout"
+	"github.com/npillmayer/w3c-dom/dimen"
 	"github.com/npillmayer/w3c-dom/style/textstyle"
 )
 
@@ -56,6 +57,7 @@ func TestPrepareTextSourceAndWhitespace(t *testing.T) {
 func TestPrepareTextRejectsBeforeBackendAndPreservesCauses(t *testing.T) {
 	for _, change := range []func(*TextRequest){
 		func(r *TextRequest) { r.Text = string([]byte{0xff}) }, func(r *TextRequest) { r.Origin = GeneratedOrigin{} },
+		func(r *TextRequest) { r.Style.FontSize = dimen.Fil },
 		func(r *TextRequest) { r.Style.FontSize = 0 }, func(r *TextRequest) { r.Style.Family = "inherit" }, func(r *TextRequest) { r.Style.Family = "" },
 		func(r *TextRequest) { r.Style.Weight = 1001 }, func(r *TextRequest) { r.Style.Language = "bad_!" }, func(r *TextRequest) { r.Style.Direction = 10 },
 		func(r *TextRequest) { r.Style.WhiteSpace = "pre-wrap" }, func(r *TextRequest) { r.Style.LineHeight.Kind = textstyle.FactorLineHeight },

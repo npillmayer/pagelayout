@@ -51,6 +51,16 @@ and pass together through the same processing and source mapping as HTML.
 Admission can therefore reconstruct the original group independently of the
 caller's slices.
 
+The [typography input adapter](../preparation/typography/generated_style.go)
+converts an individual `typography/style.Style` into a generated text style.
+It preserves the exact em size through big points, sets normal line height
+and disables hyphenation. Flat runs allow LTR or RTL with normal bidi policy.
+The [shared style checks](../internal/generatedstyle/style.go) parse the
+foreground from the authored color. Callers supplying a neutral style directly
+must provide the matching foreground. On the way to shaping, the
+[forward mapping](../preparation/typography/input.go) keeps color in
+`GroupInput.Paint` so glyphs can share shaping across a color change.
+
 Source events remain out of band. Source decoded bytes, processed paragraph
 bytes, atomic occurrences and structural boundaries are not interchangeable.
 Fitting maps actual rendered cluster coverage back to these records; advancing
