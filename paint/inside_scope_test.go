@@ -8,7 +8,6 @@ import (
 
 	"github.com/npillmayer/css-box-layout/layout"
 	"github.com/npillmayer/pagelayout/content"
-	"github.com/npillmayer/pagelayout/template"
 )
 
 type insideFixture struct{}
@@ -77,7 +76,10 @@ func TestInsideDetachedParagraphPainting(t *testing.T) {
 		}
 		return nil
 	}}
-	f := &fragmentWalk{walker: w, fragment: frag, frame: template.FrameInfo{ContentBox: layout.Rect{X: 1.25, Y: 2.5}}, geometry: map[layout.BoxID]layout.LayoutGeometry{}, markers: map[content.Box][]content.PlacedMarker{g.Group: frag.Markers()}}
+	f, err := w.prepareFragment(Error{}, frag, 1.25, 2.5)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for run := 0; run < 2; run++ {
 		order = nil
 		if err := f.contents(frag.SelectedRoot()); err != nil {

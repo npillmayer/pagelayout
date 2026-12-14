@@ -6,8 +6,8 @@
 // Use [WalkPage] with a pagelayout.Sequence.Shipout consumer. Provide Page,
 // Frame and Box callbacks in [Decorations]. To draw a finished assembly
 // directly, call [WalkBox] with a Box callback and an origin in CSS pixels.
-// For either walk, supply a paragraph consumer and a Marker callback if
-// markers occur. WalkBox also needs Image when the assembly contains images.
+// For either walk, supply a paragraph consumer and the Marker and Image
+// callbacks whenever those resources occur, including in custom interiors.
 // Use explicit no-ops to omit drawing. Draw backgrounds before borders.
 //
 // The paragraph consumer receives a matching frozen fragment and occurrence ID.
@@ -51,7 +51,7 @@ import (
 // Use a no-op callback to deliberately omit drawing.
 type Decorations struct {
 	// Image draws a caller-supplied finished image at its translated allocation.
-	// Required by WalkBox when an image attachment is present.
+	// Required when an image attachment is present in either walk.
 	Image func(content.ImageInfo, layout.Rect) error
 	// Marker draws one selected geometric occurrence using a page-local metric
 	// rectangle. Required whenever the selected page contains markers.
@@ -70,8 +70,8 @@ type Decorations struct {
 // payload; Fragment is an independent wrapper over matching frozen data. These
 // values may be retained while their borrowed rendering resources remain valid.
 type Paragraph struct {
-	// Occurrence qualifies the containing finished Box during WalkBox.
-	// WalkPage leaves it invalid; that path uses page/frame/fragment identity.
+	// Occurrence qualifies the containing finished Box, including inside
+	// custom page interiors. Ordinary page paragraphs leave it invalid.
 	Occurrence layout.BoxOccurrence
 	// Fragment is the matching composed selection for typed payload inspection.
 	Fragment *content.FitFragment
@@ -93,7 +93,7 @@ var (
 
 // Error adds the selected page and, where applicable, frame, box and paragraph
 // occurrence to a failure. Operation identifies input, page, frame, box,
-// geometry, paragraph or atomic work. A bridge may add operation names for its
+// geometry, image, marker, paragraph or atomic work. A bridge may add names for its
 // own stages. Frame/Box/Paragraph are zero when that context is unavailable.
 // Use errors.As to inspect this record and errors.Is to inspect wrapped causes;
 // do not parse the formatted message. Earlier output is not rolled back.
@@ -122,14 +122,15 @@ func failure(where Error, operation string, err error) error {
 
 // WalkPage paints the page decoration, then each frame in catalog order,
 // including unused frames. Within a frame it visits ordinary block decorations
-// across all selected roots before visiting their paragraph contents. Atomic
+// across all selected roots before visiting their contents. A custom wrapper's
+// finished interior plays at its content origin in structural order. Atomic
 // interiors repeat these two phases only when entered by their parent paragraph.
 // Source paint is unchanged, including root backgrounds; no implicit clip or
 // CSS-to-output-unit conversion is applied. Empty selected material is included.
 //
 // Supply a nonnil ctx, a valid frozen page, the Page, Frame and Box callbacks
-// and a paragraph consumer. Marker is required when the page contains markers.
-// Image is used only by [WalkBox]. Missing inputs return an [Error]
+// and a paragraph consumer. Supply Marker and Image when those resources
+// occur anywhere on the page. Missing inputs return an [Error]
 // wrapping [ErrInvalidRequest] before any output callback. Use a Shipout consumer
 // to deliver selected pages in document order.
 //
@@ -151,48 +152,35 @@ func WalkPage(ctx context.Context, page *pagelayout.Page, decorations Decoration
 	if ctx == nil || page.Number() == 0 || decorations.Page == nil || decorations.Frame == nil || decorations.Box == nil || paragraph == nil {
 		return failure(where, "input", ErrInvalidRequest)
 	}
+	w := walker{ctx: ctx, decorations: decorations, paragraph: paragraph}
 	info, frames := page.Info(), page.Frames()
-	if decorations.Marker == nil {
-		for _, frame := range frames {
-			for _, f := range frame.Fragments() {
-				if len(f.Markers()) != 0 {
-					return failure(where, "input", ErrInvalidRequest)
-				}
+	// Check every selected interior before even the page background is drawn.
+	plans := make([][]*fragmentWalk, len(frames))
+	for i, frame := range frames {
+		location := Error{Page: where.Page, Frame: frame.Frame.ID}
+		origin := frame.Frame.ContentBox
+		for _, fragment := range frame.Fragments() {
+			f, err := w.prepareFragment(location, fragment, float64(origin.X), float64(origin.Y))
+			if err != nil {
+				return err
 			}
+			plans[i] = append(plans[i], f)
 		}
 	}
-	w := walker{ctx: ctx, decorations: decorations, paragraph: paragraph}
 	if err := w.call(where, "page", func() error { return decorations.Page(info) }); err != nil {
 		return err
 	}
-	for _, frame := range frames {
+	for i, frame := range frames {
 		where.Frame = frame.Frame.ID
 		if err := w.call(where, "frame", func() error { return decorations.Frame(frame.Frame) }); err != nil {
 			return err
 		}
-		var fragments []*fragmentWalk
-		for _, fragment := range frame.Fragments() {
-			f := &fragmentWalk{walker: &w, fragment: fragment, frame: frame.Frame, where: where,
-				geometry: make(map[layout.BoxID]layout.LayoutGeometry), markers: make(map[content.Box][]content.PlacedMarker)}
-			for _, m := range fragment.Markers() {
-				key := m.Marker.Item
-				if m.Marker.Position == layout.ListPositionInside {
-					key = m.Marker.Group
-				}
-				f.markers[key] = append(f.markers[key], m)
-			}
-			// BoxIDs are scoped to this fragment's tree. Maps are lookup indexes,
-			// never traversal order; selected children supply structural order.
-			for box, geometry := range fragment.Geometry() {
-				info, _ := box.Info()
-				f.geometry[info.ID] = geometry
-			}
-			fragments = append(fragments, f)
-			if err := f.decorate(fragment.SelectedRoot()); err != nil {
+		for _, f := range plans[i] {
+			if err := f.decorate(f.fragment.SelectedRoot()); err != nil {
 				return err
 			}
 		}
-		for _, f := range fragments {
+		for _, f := range plans[i] {
 			if err := f.contents(f.fragment.SelectedRoot()); err != nil {
 				return err
 			}
@@ -230,16 +218,64 @@ func (w *walker) call(where Error, operation string, callback func() error) erro
 	return nil
 }
 
-// fragmentWalk binds one composed selection to its receiving frame. Coordinate
-// lookup keys are local to that fragment's source tree, not page-wide BoxIDs.
+// fragmentWalk binds one selection to the origin of its frame or finished box.
+// Coordinate lookup keys are local to that fragment's source tree.
 type fragmentWalk struct {
 	*walker
 	fragment         *content.FitFragment
-	frame            template.FrameInfo
 	where            Error
 	geometry         map[layout.BoxID]layout.LayoutGeometry
 	markers          map[content.Box][]content.PlacedMarker
-	offsetX, offsetY float64 // manual composition translation, independent of frame
+	interiors        map[content.Box][]boxItem
+	offsetX, offsetY float64
+}
+
+func (w *walker) prepareFragment(where Error, fragment *content.FitFragment, x, y float64) (*fragmentWalk, error) {
+	if err := w.ctx.Err(); err != nil {
+		return nil, failure(where, "input", err)
+	}
+	f := &fragmentWalk{walker: w, fragment: fragment, where: where, offsetX: x, offsetY: y,
+		geometry: make(map[layout.BoxID]layout.LayoutGeometry), markers: make(map[content.Box][]content.PlacedMarker)}
+	for _, m := range fragment.Markers() {
+		if w.decorations.Marker == nil {
+			return nil, failure(where, "input", ErrInvalidRequest)
+		}
+		key := m.Marker.Item
+		if m.Marker.Position == layout.ListPositionInside {
+			key = m.Marker.Group
+		}
+		f.markers[key] = append(f.markers[key], m)
+	}
+	// Build the coordinate index before resolving any wrapper origins.
+	hasCustom := false
+	for box, g := range fragment.Geometry() {
+		info, _ := box.Info()
+		f.geometry[info.ID] = g
+		hasCustom = hasCustom || info.Kind == layout.BoxCustom
+	}
+	if !hasCustom {
+		return f, nil
+	}
+	f.interiors = make(map[content.Box][]boxItem)
+	for _, c := range fragment.Containers() {
+		node, _ := fragment.Selected(c.Box)
+		inner := node.Interior()
+		if !inner.Valid() {
+			continue
+		}
+		location := where
+		location.Box = c.Box
+		ox, oy, err := f.origin(c.Geometry.Content, c.Geometry.RelativeTo)
+		if err != nil {
+			return nil, failure(location, "geometry", err)
+		}
+		items, err := w.prepareBox(location, inner, ox, oy)
+		if err != nil {
+			return nil, err
+		}
+		f.interiors[c.Box] = items
+	}
+	return f, nil
 }
 
 func (f *fragmentWalk) decorate(node content.SelectedBox) error {
@@ -252,7 +288,7 @@ func (f *fragmentWalk) decorate(node content.SelectedBox) error {
 	}
 	where := f.where
 	where.Box = node.Box()
-	rect, err := f.pageBorder(container.Geometry)
+	rect, err := f.pageRect(container.Geometry.Frame, container.Geometry.RelativeTo)
 	if err != nil {
 		return failure(where, "geometry", err)
 	}
@@ -267,26 +303,29 @@ func (f *fragmentWalk) decorate(node content.SelectedBox) error {
 	return nil
 }
 
-// pageBorder follows coordinate parents, which can differ from inspection
-// parents, then attaches the result to the frame's content origin once.
-func (f *fragmentWalk) pageBorder(g layout.LayoutGeometry) (layout.Rect, error) {
-	rect := g.Frame
-	x := float64(rect.X) + float64(f.frame.ContentBox.X) + f.offsetX
-	y := float64(rect.Y) + float64(f.frame.ContentBox.Y) + f.offsetY
-	for parent, steps := g.RelativeTo, 0; parent != 0; steps++ {
+// Follow coordinate parents, which can differ from inspection parents. Keep
+// the accumulated origin in float64 until publishing a callback rectangle.
+func (f *fragmentWalk) origin(rect layout.Rect, parent layout.BoxID) (float64, float64, error) {
+	x, y := f.offsetX+float64(rect.X), f.offsetY+float64(rect.Y)
+	for steps := 0; parent != 0; steps++ {
 		g, ok := f.geometry[parent]
 		if !ok || steps >= len(f.geometry) {
-			return layout.Rect{}, fmt.Errorf("missing or cyclic coordinate parent %d", parent)
+			return 0, 0, fmt.Errorf("missing or cyclic coordinate parent %d", parent)
 		}
 		x += float64(g.Content.X)
 		y += float64(g.Content.Y)
 		parent = g.RelativeTo
 	}
-	rect.X, rect.Y = float32(x), float32(y)
-	if !finiteBoxCoordinate(rect.X) || !finiteBoxCoordinate(rect.Y) {
-		return layout.Rect{}, ErrInvalidRequest
+	if !finiteBoxCoordinate(float32(x)) || !finiteBoxCoordinate(float32(y)) {
+		return 0, 0, ErrInvalidRequest
 	}
-	return rect, nil
+	return x, y, nil
+}
+
+func (f *fragmentWalk) pageRect(rect layout.Rect, parent layout.BoxID) (layout.Rect, error) {
+	x, y, err := f.origin(rect, parent)
+	rect.X, rect.Y = float32(x), float32(y)
+	return rect, err
 }
 
 func (f *fragmentWalk) contents(node content.SelectedBox) error {
@@ -294,7 +333,7 @@ func (f *fragmentWalk) contents(node content.SelectedBox) error {
 		return nil
 	}
 	for _, m := range f.markers[node.Box()] {
-		rect, err := f.pageBorder(layout.LayoutGeometry{Frame: m.Geometry.Rect, RelativeTo: m.Geometry.RelativeTo})
+		rect, err := f.pageRect(m.Geometry.Rect, m.Geometry.RelativeTo)
 		if err != nil {
 			return failure(f.where, "marker", err)
 		}
@@ -303,6 +342,9 @@ func (f *fragmentWalk) contents(node content.SelectedBox) error {
 		if err := f.call(where, "marker", func() error { return f.decorations.Marker(m, rect) }); err != nil {
 			return err
 		}
+	}
+	if items, ok := f.interiors[node.Box()]; ok {
+		return f.paintBox(items)
 	}
 	if _, ok := node.Container(); ok {
 		for _, child := range node.Children() {
@@ -324,8 +366,8 @@ func (f *fragmentWalk) contents(node content.SelectedBox) error {
 	defer func() { scope.fragment, scope.children, scope.entered = nil, nil, nil }()
 	copy := *f.fragment
 	arg := Paragraph{Fragment: &copy, Info: info, Occurrence: f.where.Occurrence,
-		PageX: float32(float64(f.frame.ContentBox.X) + float64(info.X) + f.offsetX),
-		PageY: float32(float64(f.frame.ContentBox.Y) + float64(info.Y) + f.offsetY)}
+		PageX: float32(f.offsetX + float64(info.X)),
+		PageY: float32(f.offsetY + float64(info.Y))}
 	if !finiteBoxCoordinate(arg.PageX) || !finiteBoxCoordinate(arg.PageY) {
 		return failure(where, "geometry", ErrInvalidRequest)
 	}

@@ -40,10 +40,11 @@ func Deliver(ctx context.Context, sequence *pagelayout.Sequence,
 
 Supply a nonnil context, a selected sequence with typography preparation payloads,
 a `render.GlyphOrderer`, the `Page`, `Frame` and `Box` decoration callbacks,
-and a glyph callback. Add `Marker` for pages with list markers. Use explicit no-ops for decoration you do not draw. Keep
-borrowed fonts usable; preparation may already be closed. Inspect pagination's
-error and `Complete()` before delivering a complete document, visit selected spans
-in document order, and finalize your output after all delivery succeeds.
+and a glyph callback. Add `Marker` for list markers and `Image` for images,
+including those inside custom boxes. Use explicit no-ops for decoration you
+do not draw. Keep borrowed fonts and images usable after preparation closes.
+Check the pagination error and `Complete()` before delivery. Visit selected
+spans in document order and finalize your output after all delivery succeeds.
 
 The [executable Go example](example_test.go) prepares and selects a real page,
 closes preparation, and walks text around an inline-block with its own paragraph.

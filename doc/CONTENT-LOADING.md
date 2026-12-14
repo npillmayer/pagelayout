@@ -49,8 +49,8 @@ requires explicit [ownership](SHIPOUT.md#ownership-and-pagespans).
    `LoadOptions.ResolveBox`. The loader offers copied element facts in main
    tree order. Only an empty static block can host an indivisible interior.
    The element retains its source identity and computed outer style. Failure
-   aborts loading with a source-located diagnostic. Page painting of these
-   interiors is still pending.
+   aborts loading with a source-located diagnostic. [Page painting](../paint/README.md#order-and-placement)
+   visits the selected interior at the wrapper's content origin.
 6. [Normalize](../content/normalize.go) each tree through
    `layout.BuildLayoutTreesWithProvenance`. The core creates anonymous boxes,
    splits inline structures around blocks and handles collapsible indentation.

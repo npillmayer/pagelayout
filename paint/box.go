@@ -32,69 +32,85 @@ func WalkBox(ctx context.Context, box layout.Box, x, y float32, decorations Deco
 	if err := content.ValidateBox(box); err != nil {
 		return failure(where, "input", err)
 	}
-	type item struct {
-		visit    layout.BoxVisit
-		fragment *content.FitFragment
-		image    content.ImageInfo
-		hasImage bool
-	}
-	var items []item
-	err := layout.WalkBox(box, func(v layout.BoxVisit) error {
-		f, err := content.BoxFragment(v.Box)
-		if err != nil {
-			return err
-		}
-		im, image, err := content.BoxImage(v.Box)
-		if err != nil {
-			return err
-		}
-		if f != nil && len(f.Markers()) != 0 && decorations.Marker == nil || image && decorations.Image == nil {
-			return ErrInvalidRequest
-		}
-		if !finiteBoxCoordinate(float32(float64(x)+v.X)) || !finiteBoxCoordinate(float32(float64(y)+v.Y)) {
-			return ErrInvalidRequest
-		}
-		items = append(items, item{v, f, im, image})
-		return ctx.Err()
-	})
-	if err != nil {
-		return failure(where, "input", err)
-	}
 	w := walker{ctx: ctx, decorations: decorations, paragraph: paragraph}
-	for _, item := range items {
-		where.Occurrence = item.visit.Occurrence
-		x, y := float64(x)+item.visit.X, float64(y)+item.visit.Y
-		if item.hasImage {
-			r := layout.Rect{X: float32(x), Y: float32(y), W: item.image.Width, H: item.image.Height}
-			if err := w.call(where, "image", func() error { return decorations.Image(item.image, r) }); err != nil {
-				return err
-			}
-		}
-		if item.fragment == nil {
-			continue
-		}
-		f := &fragmentWalk{walker: &w, fragment: item.fragment, where: where, offsetX: x, offsetY: y,
-			geometry: make(map[layout.BoxID]layout.LayoutGeometry), markers: make(map[content.Box][]content.PlacedMarker)}
-		for b, g := range item.fragment.Geometry() {
-			info, _ := b.Info()
-			f.geometry[info.ID] = g
-		}
-		for _, m := range item.fragment.Markers() {
-			key := m.Marker.Item
-			if m.Marker.Position == layout.ListPositionInside {
-				key = m.Marker.Group
-			}
-			f.markers[key] = append(f.markers[key], m)
-		}
-		if err := f.decorate(item.fragment.SelectedRoot()); err != nil {
-			return err
-		}
-		if err := f.contents(item.fragment.SelectedRoot()); err != nil {
-			return err
-		}
+	items, err := w.prepareBox(where, box, float64(x), float64(y))
+	if err != nil {
+		return err
+	}
+	if err := w.paintBox(items); err != nil {
+		return err
 	}
 	if err := ctx.Err(); err != nil {
 		return failure(where, "output", err)
+	}
+	return nil
+}
+
+type boxItem struct {
+	fragment *fragmentWalk
+	image    *content.ImageInfo
+	rect     layout.Rect
+	where    Error
+}
+
+// Both entry points have checked logical coverage: WalkBox on input and
+// WalkPage through the loader's admission of fixed interiors. Snapshot the
+// drawing inputs here so nested resources are checked before any output.
+func (w *walker) prepareBox(where Error, box layout.Box, x, y float64) ([]boxItem, error) {
+	var items []boxItem
+	err := layout.WalkBox(box, func(v layout.BoxVisit) error {
+		where.Occurrence = v.Occurrence
+		if err := w.ctx.Err(); err != nil {
+			return failure(where, "input", err)
+		}
+		ox, oy := x+v.X, y+v.Y
+		if !finiteBoxCoordinate(float32(ox)) || !finiteBoxCoordinate(float32(oy)) {
+			return failure(where, "input", ErrInvalidRequest)
+		}
+		im, image, err := content.BoxImage(v.Box)
+		if err != nil {
+			return failure(where, "input", err)
+		}
+		if image {
+			if w.decorations.Image == nil {
+				return failure(where, "input", ErrInvalidRequest)
+			}
+			rect := layout.Rect{X: float32(ox), Y: float32(oy), W: im.Width, H: im.Height}
+			items = append(items, boxItem{image: &im, rect: rect, where: where})
+			return nil
+		}
+		fragment, err := content.BoxFragment(v.Box)
+		if err != nil {
+			return failure(where, "input", err)
+		}
+		if fragment != nil {
+			f, err := w.prepareFragment(where, fragment, ox, oy)
+			if err != nil {
+				return err
+			}
+			items = append(items, boxItem{fragment: f})
+		}
+		return nil
+	})
+	return items, err
+}
+
+func (w *walker) paintBox(items []boxItem) error {
+	for _, item := range items {
+		if item.image != nil {
+			if err := w.call(item.where, "image", func() error { return w.decorations.Image(*item.image, item.rect) }); err != nil {
+				return err
+			}
+			continue
+		}
+		f := item.fragment
+		root := f.fragment.SelectedRoot()
+		if err := f.decorate(root); err != nil {
+			return err
+		}
+		if err := f.contents(root); err != nil {
+			return err
+		}
 	}
 	return nil
 }

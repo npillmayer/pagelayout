@@ -53,6 +53,7 @@ The required callback arguments are:
 | `Decorations.Frame` | `template.FrameInfo`: page-local border rectangle and effective frame paint/edges, including unused frames. |
 | `Decorations.Box` | `content.FitContainer, layout.Rect`: selected decoration/edges and the resolved page-local border rectangle. |
 | `Decorations.Marker` | Draw the selected `content.PlacedMarker` at the supplied rectangle. Required for pages with markers. |
+| `Decorations.Image` | Draw the supplied `content.ImageInfo` at its page-local allocation. Required for pages with images, including nested custom interiors. |
 | `paragraph` | `paint.Paragraph, func(content.Box) error`: replay the matching selected paragraph and enter its immediate selected atomics at existing anchors. |
 
 Each decoration callback draws the supplied background before its borders and
@@ -91,9 +92,12 @@ The fixed traversal is:
 
 1. Page decoration.
 2. Frames in catalog order, including unused frames.
-3. Each frame's decoration, followed by ordinary block decorations across all
-   its selected roots in structural preorder, then their paragraph contents.
-4. Atomic root and ordinary interior decorations when the paragraph enters an
+3. Each frame's decoration, followed by block decorations across all its
+   selected roots in structural preorder, including custom wrappers.
+4. Paragraphs and custom interiors in structural order. Each custom interior
+   uses [finished-box traversal](#finished-box-assemblies) at its wrapper's
+   content origin. The wrapper has already received its decoration callback.
+5. Atomic root and ordinary interior decorations when the paragraph enters an
    atomic, followed by its interior contents. Nested atomics follow the same rule.
 
 A flow-root, anonymous block or routed branch root does not open an extra paint
@@ -106,8 +110,10 @@ page-local. A box's additional `pageBorder` rectangle resolves its `RelativeTo`
 chain of parent content origins and adds the receiving frame's content origin
 once. The accompanying `FitContainer.Geometry` is unchanged. `Paragraph.PageX`
 and `PageY` add that frame origin to the already composed `Info.X/Y`. Do not add
-ancestor, baseline or atomic-anchor offsets again. Output-unit and axis conversion
-belong to the consumer.
+ancestor, baseline or atomic-anchor offsets again. For an embedded finished
+box, the supplied positions also include the wrapper's content origin and
+any manual child placements. Output-unit and axis conversion belong to the
+consumer.
 
 Continued boxes use each fragment's `First`/`Last` flags and effective edges:
 opening edges on the first occurrence, closing edges on the last, and side edges

@@ -26,8 +26,9 @@ func (b boxMarkerBackend) FitGroup(ctx context.Context, h content.GroupHandle, r
 	})
 }
 
-func TestFinishedBoxRetainsOutsideMarker(t *testing.T) {
-	doc, err := content.Load(strings.NewReader(`<body style="hyphens:none"><ul style="padding-left:20px;list-style-type:disc;list-style-position:outside"><li>A</li></ul></body>`), content.LoadOptions{})
+func finishedHTML(t *testing.T, source string, width float32, opts content.LoadOptions) layout.Box {
+	t.Helper()
+	doc, err := content.Load(strings.NewReader(source), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +41,7 @@ func TestFinishedBoxRetainsOutsideMarker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	choices, err := content.Fit(t.Context(), prepared, session, fitter, content.FitRequest{Width: 100, Complete: true}, boxMarkerBackend{})
+	choices, err := content.Fit(t.Context(), prepared, session, fitter, content.FitRequest{Width: width, Complete: true}, boxMarkerBackend{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,12 +55,17 @@ func TestFinishedBoxRetainsOutsideMarker(t *testing.T) {
 	if err != nil || !box.Valid() {
 		t.Fatal(box, err)
 	}
+	if err := session.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return box
+}
+
+func TestFinishedBoxRetainsOutsideMarker(t *testing.T) {
+	box := finishedHTML(t, `<body style="hyphens:none"><ul style="padding-left:20px;list-style-type:disc;list-style-position:outside"><li>A</li></ul></body>`, 100, content.LoadOptions{})
 	fragment, err := content.BoxFragment(box)
 	if err != nil || len(fragment.Markers()) != 1 {
 		t.Fatal(fragment, err)
-	}
-	if err := session.Close(); err != nil {
-		t.Fatal(err)
 	}
 	spacer, _ := layout.HSpace(12)
 	panel, _ := layout.HBox(spacer, box)
