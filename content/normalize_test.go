@@ -27,7 +27,7 @@ func TestNormalizationFailureAtomicity(t *testing.T) {
 	// fails in the third tree. Use an actual sibling error, not a string match.
 	failing := p.branches[2].root
 	failing.Style.Position = layout.PositionKind(255)
-	d, err := normalizePartition(p)
+	d, err := normalizePartition(p, LoadOptions{})
 	var located *layout.BuildError
 	var load *LoadError
 	if d != nil || !errors.As(err, &load) || !errors.As(err, &located) || !errors.Is(err, layout.ErrUnsupportedPosition) {
@@ -88,7 +88,7 @@ func TestNormalizationTextValidation(t *testing.T) {
 			case "empty":
 				text.Text.Range.End = 0
 			}
-			d, err := normalizePartition(p)
+			d, err := normalizePartition(p, LoadOptions{})
 			var e *LoadError
 			if d != nil || !errors.As(err, &e) {
 				t.Fatal("invalid text published", err)
@@ -138,7 +138,7 @@ func TestPublicationValidatesPartition(t *testing.T) {
 			case "excluded-owner":
 				p.owners[1] = 0
 			}
-			d, err := normalizePartition(p)
+			d, err := normalizePartition(p, LoadOptions{})
 			var e *LoadError
 			if d != nil || !errors.As(err, &e) || e.Diagnostics()[0].Code != "material.ownership" {
 				t.Fatal("invalid ownership published", err)
@@ -149,7 +149,7 @@ func TestPublicationValidatesPartition(t *testing.T) {
 
 func TestNormalizedSnapshotDetachesWorkingInput(t *testing.T) {
 	p := materialPartition(t)
-	d, err := normalizePartition(p)
+	d, err := normalizePartition(p, LoadOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

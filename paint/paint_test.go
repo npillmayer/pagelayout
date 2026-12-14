@@ -101,9 +101,9 @@ func (backend) FitGroup(_ context.Context, h content.GroupHandle, r content.Grou
 	return layout.FitExhausted, nil
 }
 
-func pages(t *testing.T, source, frames string) (*content.Document, []*pagelayout.Page) {
+func preparePages(t *testing.T, source, frames string, opts content.LoadOptions) (*content.Document, *pagelayout.Pagination, *content.PreparationSession) {
 	t.Helper()
-	doc, err := content.Load(strings.NewReader(source), content.LoadOptions{})
+	doc, err := content.Load(strings.NewReader(source), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,6 +124,12 @@ func pages(t *testing.T, source, frames string) (*content.Document, []*pagelayou
 	if err != nil {
 		t.Fatal(err)
 	}
+	return doc, run, session
+}
+
+func pages(t *testing.T, source, frames string) (*content.Document, []*pagelayout.Page) {
+	t.Helper()
+	doc, run, session := preparePages(t, source, frames, content.LoadOptions{})
 	var out []*pagelayout.Page
 	state := run.InitialState()
 	for !state.SpanComplete() && len(out) < 8 {

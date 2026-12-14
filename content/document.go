@@ -309,10 +309,13 @@ func (d *Document) NodeSource(id layout.NodeID) (SourceInfo, bool) {
 	if d == nil || d.material == nil || id == 0 || uint64(id) >= uint64(len(d.material.sources)) {
 		return SourceInfo{}, false
 	}
-	v := d.material.sources[id]
+	return d.material.sources[id].clone(), true
+}
+
+func (v SourceInfo) clone() SourceInfo {
 	v.Children = slices.Clone(v.Children)
 	v.Attributes = slices.Clone(v.Attributes)
-	return v, true
+	return v
 }
 
 // TextSource returns decoded text for a snapshot-local ID, including text

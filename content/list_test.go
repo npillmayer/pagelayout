@@ -239,7 +239,7 @@ func TestMarkerlessListProjectionOwnership(t *testing.T) {
 	if *part.branches[0].root.Style.List != want || *part.sources[id].constraints.List != want {
 		t.Fatal("partition retained mutable projection style")
 	}
-	d, err := normalizePartition(part)
+	d, err := normalizePartition(part, LoadOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

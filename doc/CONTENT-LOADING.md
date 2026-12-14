@@ -45,12 +45,18 @@ requires explicit [ownership](SHIPOUT.md#ownership-and-pagespans).
 4. [Validate routes and partition](../content/route.go) independent render
    trees. Each active source belongs to exactly one destination. Suppressed,
    inert and metadata nodes retain provenance without entering a queue.
-5. [Normalize](../content/normalize.go) each tree through
+5. Optionally [resolve fixed interiors](../content/resolve_box.go) using
+   `LoadOptions.ResolveBox`. The loader offers copied element facts in main
+   tree order. Only an empty static block can host an indivisible interior.
+   The element retains its source identity and computed outer style. Failure
+   aborts loading with a source-located diagnostic. Page painting of these
+   interiors is still pending.
+6. [Normalize](../content/normalize.go) each tree through
    `layout.BuildLayoutTreesWithProvenance`. The core creates anonymous boxes,
    splits inline structures around blocks and handles collapsible indentation.
    `layout.InlineGroups` supplies structural preorder. Sorting local box IDs
    cannot recover this order.
-6. Publish the initial persistent bank, source records, tree and group indexes
+7. Publish the initial persistent bank, source records, tree and group indexes
    and [source events](../content/events.go) together. No mutable tree escapes.
    [Preparation](PREPARATION.md) extracts processed group inputs separately.
 

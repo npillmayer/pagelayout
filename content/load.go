@@ -1,6 +1,10 @@
 package content
 
-import "io"
+import (
+	"io"
+
+	"github.com/npillmayer/css-box-layout/layout"
+)
 
 // Stylesheet supplies additional author CSS as text. SourceName labels its
 // diagnostics; it is not a path or URL to load. An empty name gets a generated
@@ -16,6 +20,19 @@ type LoadOptions struct {
 	// Stylesheets follow embedded head sheets in supplied order. Normal author
 	// specificity, inline precedence and importance still apply.
 	Stylesheets []Stylesheet
+
+	// ResolveBox optionally supplies a fixed interior for an empty static
+	// block. Load calls it synchronously in source order for each element
+	// in the main tree (including body) after routing and before normalization.
+	// The argument is an independent copy. A nil callback or false result
+	// leaves the element unchanged. Any error aborts loading.
+	//
+	// Return a valid, indivisible box and true to keep the element's CSS
+	// wrapper and source identity around that interior. The host must have
+	// no source children, even suppressed ones. Native source claims must
+	// be disjoint across all interiors. Keep borrowed resources available
+	// for as long as the resulting content uses them.
+	ResolveBox func(SourceInfo) (layout.Box, bool, error)
 }
 
 // Load parses, styles, routes and normalizes a complete content document. It
@@ -26,7 +43,7 @@ func Load(r io.Reader, opts LoadOptions) (*Document, error) {
 	if err != nil {
 		return nil, err
 	}
-	return normalizePartition(p)
+	return normalizePartition(p, opts)
 }
 
 // loadSource parses and styles the original document. Its result is source, not a

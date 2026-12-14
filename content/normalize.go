@@ -16,7 +16,7 @@ import (
 // indexing is invocation-local; successful earlier trees never escape a later
 // failure. The builder owns normalization, including omission of collapsible
 // runs. Source coverage is checked on the partition, not by counting boxes.
-func normalizePartition(p *partitionProjection) (*Document, error) {
+func normalizePartition(p *partitionProjection, opts LoadOptions) (*Document, error) {
 	if err := validatePartition(p); err != nil {
 		return nil, err
 	}
@@ -67,6 +67,11 @@ func normalizePartition(p *partitionProjection) (*Document, error) {
 		if source.nodeType == html.TextNode {
 			tid := boxtext.TextSourceID(id)
 			s.texts[tid] = TextInfo{ID: tid, Source: v.Source, Text: source.text}
+		}
+	}
+	if opts.ResolveBox != nil && p.residual != nil {
+		if err := resolveBoxes(p, s.sources, opts.ResolveBox); err != nil {
+			return nil, err
 		}
 	}
 	build := func(id TreeID, input *layout.RenderNode) error {

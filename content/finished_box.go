@@ -256,7 +256,12 @@ func BoxFragment(box layout.Box) (*FitFragment, error) {
 // lower-level core functions. It performs no fitting or source consumption.
 // Reusing alternatives is legal; duplicate claims within one result are not.
 func ValidateBox(box layout.Box) error {
-	seen := make(map[layout.BoxSourceRef][]boxClaim)
+	return validateBoxClaims(box, make(map[layout.BoxSourceRef][]boxClaim))
+}
+
+// Share seen only among boxes that will occur together. Repetition permissions
+// and placement paths remain local to each finished assembly.
+func validateBoxClaims(box layout.Box, seen map[layout.BoxSourceRef][]boxClaim) error {
 	type repeatScope struct {
 		path     []int
 		identity layout.SequenceIdentity
