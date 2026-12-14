@@ -99,7 +99,7 @@ in source order, including `body`. The callback receives no frame width.
 
 | Return | Effect |
 | --- | --- |
-| `layout.Box{}, false, nil` | Keep ordinary HTML processing. Omitting the resolver does the same. |
+| `layout.Box{}, false, nil` | Offer the element to `ResolveContainer` if configured, otherwise keep ordinary HTML processing. |
 | `box, true, nil` | Bind the finished box. The element retains its source identity, CSS edges and paint. |
 | Any non-nil error | Stop loading. The returned document is nil and the error retains the cause. |
 
@@ -116,6 +116,19 @@ To inspect it, use [`SelectedBox.Interior`](#inspect-selected-box-subtrees).
 To draw it, call [`WalkPage`](../paint/README.md#order-and-placement) and
 supply `Decorations.Image` for any image attachments. Keep borrowed fonts
 and images available through painting.
+
+### Declare a responsive host
+
+`LoadOptions.ResolveContainer` receives a fresh copy of the same source
+facts when `ResolveBox` is absent or declines. Return a declaration from
+`layout.FormattedBlock` or `compose.Container.FormattedBlock()` and `true`
+to bind it. Use a distinct capability for each host. A fixed binding or
+an error stops dispatch for that element.
+
+This supports loading and normalization only. Document fitting still lacks
+the executor needed to format a responsive host. Use `ResolveBox` for
+end-to-end pagination until [formatter integration](../../tyse-api/doc/RESPONSIVE-BOXES-PLAN.md)
+is complete.
 
 ## Work with channels and residual content
 

@@ -25,7 +25,7 @@ type LoadOptions struct {
 	// block. Load calls it synchronously in source order for each element
 	// in the main tree (including body) after routing and before normalization.
 	// The argument is an independent copy. A nil callback or false result
-	// leaves the element unchanged. Any error aborts loading.
+	// lets ResolveContainer consider the element. Any error aborts loading.
 	//
 	// Return a valid, indivisible box and true to keep the element's CSS
 	// wrapper and source identity around that interior. The host must have
@@ -33,6 +33,14 @@ type LoadOptions struct {
 	// be disjoint across all interiors. Keep borrowed resources available
 	// for as long as the resulting content uses them.
 	ResolveBox func(SourceInfo) (layout.Box, bool, error)
+
+	// ResolveContainer optionally declares a responsive interior for the
+	// same eligible hosts as ResolveBox. It receives a fresh copy of the
+	// source facts when ResolveBox is absent or declines. Return a result
+	// from layout.FormattedBlock and true to bind it. Each host needs its
+	// own capability. False leaves ordinary processing unchanged. Any error
+	// aborts loading. Load neither invokes nor retains a formatter.
+	ResolveContainer func(SourceInfo) (layout.CustomBlock, bool, error)
 }
 
 // Load parses, styles, routes and normalizes a complete content document. It

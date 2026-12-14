@@ -67,11 +67,16 @@ func TestResolveBoxMainTree(t *testing.T) {
 func TestResolveBoxDeclined(t *testing.T) {
 	const input = `<body><div id="ordinary"></div></body>`
 	without := loaded(t, input, LoadOptions{})
-	with := loaded(t, input, LoadOptions{ResolveBox: func(SourceInfo) (layout.Box, bool, error) {
+	opts := LoadOptions{ResolveBox: func(SourceInfo) (layout.Box, bool, error) {
 		return layout.Box{}, false, nil
-	}})
+	}}
+	with := loaded(t, input, opts)
+	opts.ResolveContainer = func(SourceInfo) (layout.CustomBlock, bool, error) {
+		return layout.CustomBlock{}, false, nil
+	}
+	both := loaded(t, input, opts)
 	// An ordinary empty block still owns an empty anonymous inline group.
-	for _, d := range []*Document{without, with} {
+	for _, d := range []*Document{without, with, both} {
 		g := checkGroups(t, d, d.Residual().Tree, "ordinary")[0]
 		if info, _ := g.Owner.Info(); info.Kind != layout.BoxBlock || g.Owner.node().Custom.Valid() {
 			t.Fatalf("unexpected ordinary block %+v", info)
@@ -150,6 +155,12 @@ func TestResolveBoxError(t *testing.T) {
 				}
 				return layout.Box{}, false, nil
 			}}
+			opts.ResolveContainer = func(src SourceInfo) (layout.CustomBlock, bool, error) {
+				if src.Name != "body" {
+					t.Fatalf("unexpected fallback for %s", src.Name)
+				}
+				return layout.CustomBlock{}, false, nil
+			}
 			doc, err := Load(strings.NewReader(input), opts)
 			checkBoxLoadFailure(t, doc, err, host, "box.resolve", fs.ErrNotExist)
 			var original *fs.PathError
@@ -321,6 +332,16 @@ func TestResolveBoxAdmission(t *testing.T) {
 				return tc.box, true, nil
 			}})
 			checkBoxLoadFailure(t, d, err, host, tc.code, tc.cause)
+			if tc.code == "box.host" {
+				d, err = Load(strings.NewReader(tc.input), LoadOptions{SourceName: "report.html", ResolveContainer: func(src SourceInfo) (layout.CustomBlock, bool, error) {
+					if src.Name != "div" {
+						return layout.CustomBlock{}, false, nil
+					}
+					host = src.Source
+					return warningDeclaration(t), true, nil
+				}})
+				checkBoxLoadFailure(t, d, err, host, tc.code, tc.cause)
+			}
 		})
 	}
 }

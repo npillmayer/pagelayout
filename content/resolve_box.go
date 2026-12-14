@@ -7,18 +7,31 @@ import (
 
 // Walk the private residual projection. SourceInfo still describes the original
 // HTML children, including those omitted by styling or routed to another tree.
-func resolveBoxes(p *partitionProjection, sources []SourceInfo, resolve func(SourceInfo) (layout.Box, bool, error)) error {
+func resolveBoxes(p *partitionProjection, sources []SourceInfo, opts LoadOptions) error {
 	claims := make(map[layout.BoxSourceRef][]boxClaim)
+	bound := make(map[layout.Capability]bool)
 	var visit func(*layout.RenderNode, bool) error
 	visit = func(n *layout.RenderNode, blocked bool) error {
 		src := sources[n.ID]
 		if src.Kind != html.ElementNode {
 			return nil
 		}
-		box, bind, err := resolve(src.clone())
 		id := sourceID(n.ID)
-		if err != nil {
-			return materialError(p, id, "box.resolve", "custom box resolver failed", err)
+		var box layout.Box
+		var custom layout.CustomBlock
+		var fixed, formatted bool
+		var err error
+		if opts.ResolveBox != nil {
+			box, fixed, err = opts.ResolveBox(src.clone())
+			if err != nil {
+				return materialError(p, id, "box.resolve", "custom box resolver failed", err)
+			}
+		}
+		if !fixed && opts.ResolveContainer != nil {
+			custom, formatted, err = opts.ResolveContainer(src.clone())
+			if err != nil {
+				return materialError(p, id, "box.resolve", "container resolver failed", err)
+			}
 		}
 		// Inline contexts, tables and visible list markers cannot contain
 		// custom blocks in the structural fitter.
@@ -27,21 +40,33 @@ func resolveBoxes(p *partitionProjection, sources []SourceInfo, resolve func(Sou
 			(d.Inner != layout.InnerFlow && d.Inner != layout.InnerFlowRoot) ||
 			n.Style.Position != layout.PositionStatic ||
 			(n.Style.List != nil && n.Style.List.Type != layout.ListMarkerNone)
-		if bind {
+		if fixed || formatted {
 			if blocked || d.ListItem || n.Replaced != nil || len(src.Children) != 0 {
 				return materialError(p, id, "box.host", "custom interior requires an empty static block in normal flow", layout.ErrUnsupportedCapability)
+			}
+			if formatted {
+				key := custom.Capability()
+				if !key.Valid() {
+					return materialError(p, id, "box.interior", "formatted declaration required", layout.ErrInvalidCapability)
+				}
+				if bound[key] {
+					return materialError(p, id, "box.interior", "formatter capability already bound to another host", layout.ErrInvalidCapability)
+				}
+				bound[key] = true
+				n.Custom = custom
+				return nil
 			}
 			if box.Fragmentation().Valid() {
 				return materialError(p, id, "box.interior", "custom interior must be indivisible", layout.ErrUnsupportedCapability)
 			}
-			fixed, err := layout.FixedBlock(box)
+			interior, err := layout.FixedBlock(box)
 			if err != nil {
 				return materialError(p, id, "box.interior", "invalid fixed interior", err)
 			}
 			if err := validateBoxClaims(box, claims); err != nil {
 				return materialError(p, id, "box.interior", "invalid custom box content", err)
 			}
-			n.Custom = fixed
+			n.Custom = interior
 			return nil
 		}
 		for _, child := range n.ChildrenNodes {

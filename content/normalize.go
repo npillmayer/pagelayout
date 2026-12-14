@@ -69,8 +69,8 @@ func normalizePartition(p *partitionProjection, opts LoadOptions) (*Document, er
 			s.texts[tid] = TextInfo{ID: tid, Source: v.Source, Text: source.text}
 		}
 	}
-	if opts.ResolveBox != nil && p.residual != nil {
-		if err := resolveBoxes(p, s.sources, opts.ResolveBox); err != nil {
+	if p.residual != nil && (opts.ResolveBox != nil || opts.ResolveContainer != nil) {
+		if err := resolveBoxes(p, s.sources, opts); err != nil {
 			return nil, err
 		}
 	}
