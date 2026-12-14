@@ -246,16 +246,6 @@ func TestPRE4StructuralAtomicsAndLocatedFailure(t *testing.T) {
 	}
 }
 
-// Exported only in the test build for client-path extension verification.
-func PRE4Fixture(t *testing.T) (*Document, *PreparedSnapshot, *PreparationSession, GroupFitter) {
-	d := pre4Document(t, "<body data-pre style='hyphens:none'>alpha\nbeta</body>")
-	p, s, e := Prepare(d, &mockPreparer{})
-	if e != nil {
-		t.Fatal(e)
-	}
-	return d, p, s, &pre4Fitter{}
-}
-
 type pre4Layouter struct{ neutralFitter }
 
 func (pre4Layouter) LayoutGroup(h GroupHandle, r InlineLayoutRequest) (layout.InlineResult, error) {

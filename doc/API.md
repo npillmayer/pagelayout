@@ -5,16 +5,17 @@ prepared material and keep one result. A trial leaves its input reusable. Its
 result separates **what to paint** from **where to resume**. A formatter can
 arrange children without gaining authority to advance a page register.
 
-The [Go package guide](../extension/README.md) contains client examples. The
-contracts below apply to the Go API. [Open design questions](#open-design-questions)
-describe capabilities outside that API.
+The [composition guide](../../tyse-api/compose/README.md) and
+[block flow guide](../../tyse-api/flow/README.md) contain client examples.
+[Open design questions](#open-design-questions) describe capabilities outside
+the current Go API.
 
 ## Current package dependencies
 
-The only direct imports of [`pagelayout/extension`](../extension/) outside the
-standard library are `pagelayout/content` and `css-box-layout/layout`. Each
-arrow points to a direct production dependency among the selected packages.
-The two green arrows are the extension's imports.
+Both packages in `tyse-api` use `pagelayout/content` and
+`css-box-layout/layout`. The `flow` package also uses `css-box-layout/registers`.
+Each arrow shows a direct production import among the packages shown. Green
+arrows originate in the two extension packages.
 
 ![Extension, pagination, painting and typography share content and core geometry](diagrams/api-dependencies.svg)
 
@@ -24,21 +25,22 @@ The two green arrows are the extension's imports.
 | --- | --- |
 | `css-box-layout/layout` | Owns geometry, immutable finished boxes, composition, capability identities, exact cuts and neutral container and fragmentation interfaces. |
 | [`content`](../content/) | Connects core boxes and continuations to source identity, preparation, fitting, logical coverage, paint and retained paragraph payloads. Uses core `text` and `registers`, the DOM and style packages and `internal/generatedstyle`. |
-| [`extension`](../extension/) | Presents immutable values and scoped Go services, checks associations and binds application callbacks for a run. |
+| [`tyse-api/compose`](../../tyse-api/compose/) | Presents immutable values and scoped Go services, checks associations and binds application callbacks for a run. |
+| [`tyse-api/flow`](../../tyse-api/flow/) | Tries and accepts prefixes of an independent queue of `content.Block` entries. |
 | [`preparation/typography`](../preparation/typography/) | Supplies implementations of the paragraph services through `content` interfaces. Concrete typography and khipu stay on this side of the interface. |
-| [`pagelayout`](../block_flow.go) | Owns persistent block flows using `content.Block` and core registers. Separately owns source pagination and frame trials against `template` catalogs. |
+| [`pagelayout`](../state.go) | Owns source pagination, registers of `content.Box` entries and frame trials against `template` catalogs. |
 | [`paint`](../paint/) and [`paint/typography`](../paint/typography/) | Traverse frozen output. The typography bridge interprets retained paragraphs and submits glyphs. |
 
 **Runtime calls can go in the opposite direction.** The application supplies
-[`*extension.Execution`](../extension/execution.go) through interfaces owned
-by the engines. No production engine imports `extension`. The host chooses
+[`*compose.Execution`](../../tyse-api/compose/execution.go) through interfaces owned
+by the engines. Neither engine imports `tyse-api`. The host chooses
 the concrete backends, bindings and lifetime of external resources.
 
 | Engine interface | Entry points on the injected execution | What crosses the boundary |
 | --- | --- | --- |
 | [`content.ProducerExecutor`](../content/extension.go) | `ProduceContent` | `content.PreparedInput` qualifies a prepared snapshot, root and exact available continuation. |
 | `layout.ContainerExecutor` | `MeasureContainer` and `ComposeContainer` | Capability and containing geometry in, intrinsic widths or a finished Box out. |
-| `layout.FragmenterExecutor` | [`EnumerateFragments`](../extension/fragmentation.go) | Capability, finished input, local budget and checked split alternatives. |
+| `layout.FragmenterExecutor` | [`EnumerateFragments`](../../tyse-api/compose/fragmentation.go) | Capability, finished input, local budget and checked split alternatives. |
 
 `content.NewPreparedInput` checks the native association without advancing it.
 Private fitter state, DOM nodes, callback registries and mutable session handles
@@ -55,10 +57,10 @@ Assembly and painting of a finished result never run shaping or layout.
 | Value | Meaning | What a copy preserves |
 | --- | --- | --- |
 | `content.Box` | A source box in a particular snapshot and normalized tree | Qualified identity. A local numeric box ID alone is insufficient. |
-| [`extension.Content`](../extension/content.go) | Whole prepared material, an available suffix, an exhausted scope or an admitted custom block | Source, preparation and scope associations, including any exact checkpoint. |
-| [`extension.Item`](../extension/items.go) | One remaining immediate child | Exact parent value, kind and original ordinal. |
-| `extension.Selection` | One completed trial | Exact input, progress, output and `Rest()`. |
-| `extension.Box` | Finished, immutable geometry with optional retained output | A `layout.Box` with local placements, paint and coverage. It carries no authority to resume. |
+| [`compose.Content`](../../tyse-api/compose/content.go) | Whole prepared material, an available suffix, an exhausted scope or an admitted custom block | Source, preparation and scope associations, including any exact checkpoint. |
+| [`compose.Item`](../../tyse-api/compose/items.go) | One remaining immediate child | Exact parent value, kind and original ordinal. |
+| `compose.Selection` | One completed trial | Exact input, progress, output and `Rest()`. |
+| `compose.Box` | Finished, immutable geometry with optional retained output | A `layout.Box` with local placements, paint and coverage. It carries no authority to resume. |
 | `content.SelectedBox` | A structural occurrence in a selected native fragment | Inspection of the selected structure, including retained paragraph facts. |
 
 `NewContent` admits a covered normal-flow block. Construction needs no live
@@ -102,7 +104,7 @@ offset zero. Only the exact returned continuation can resume a trial.
 
 ### Supplied paragraphs and identity
 
-[Supplied text](../extension/text.go) enters the same preparation boundary as
+[Supplied text](../../tyse-api/compose/text.go) enters the same preparation boundary as
 source text. A text service owns the resulting preparations.
 
 | Input | Admission and identity |
@@ -141,7 +143,7 @@ border widths illustrate why a complete result can overflow.
 | 300 px or 150% | none | 300 |
 | 100% | 10 px on each side | 220 |
 
-[`Intrinsic`](../extension/intrinsic.go) reports finite contributions with
+[`Intrinsic`](../../tyse-api/compose/intrinsic.go) reports finite contributions with
 `0 ≤ MinContent ≤ MaxContent`. Block bounds include border and padding,
 exclude root margins and include child and atomic margins once. Detached
 paragraphs contribute natural inline widths. The request width resolves
@@ -152,7 +154,7 @@ pending carry. A pending marker's width and gap impose a minimum once.
 Exhausted inputs measure zero after validation. Measurement neither binds
 the input to a service nor guarantees fit.
 
-[`Layout` and `Fill`](../extension/layout.go) both honor source sizing.
+[`Layout` and `Fill`](../../tyse-api/compose/layout.go) both honor source sizing.
 `Layout` completes the available scope without a height cut and retains finite
 overflow. `Fill` takes a finite receiver and an explicit policy. `MostProgress`
 requires complete enumeration, chooses the furthest logical endpoint and retains
@@ -171,12 +173,12 @@ Structural, atomic, marker and vertical checks remain in force.
 The last row returns an error and an invalid Selection. All successful trials
 return valid rest. `MaxSteps` on layout and fill limits core work, with zero
 for no such cap. Intrinsic measurement has no step parameter. Interrupted
-enumeration cannot publish an interim choice. `*extension.Error` records the
+enumeration cannot publish an interim choice. `*compose.Error` records the
 operation, available root and wrapped cause. Earlier results remain usable.
 
 ## Finished geometry and logical coverage
 
-[`Box` and its geometry types](../extension/box.go) alias the core values.
+[`Box` and its geometry types](../../tyse-api/compose/box.go) alias the core values.
 `Info` and `Children` return independent inspection results. A present
 baseline is finite and lies in `[0, Height]`. An absent baseline has canonical
 zero ordinate. A zero-size box can be valid. Invalid children, invalid
@@ -234,12 +236,12 @@ the decoded resource.
 attachment kinds and required callbacks. They traverse occurrences in
 declaration order, including atomic interiors. Box, marker and image rectangles
 use CSS pixels. Typed glyph origins use big points. A callback failure can
-leave external effects. [Frozen output examples](../extension/testdata/proof/README.md)
+leave external effects. [Frozen output examples](../../tyse-api/compose/testdata/proof/README.md)
 show what survives closure.
 
 ## Scoped execution
 
-[`NewLayoutService`](../extension/service.go) borrows a matching prepared
+[`NewLayoutService`](../../tyse-api/compose/service.go) borrows a matching prepared
 snapshot, session and compatible `content.GroupFitter`. It owns a lazy fitter
 cache. A whole native scope can use any compatible service for that preparation.
 A selected native remainder, even exhausted, belongs to its originating
@@ -257,7 +259,7 @@ available through painting.
 
 ### Capabilities and callbacks
 
-[`NewProducer` and `NewContainer`](../extension/hooks.go) capture ordered,
+[`NewProducer` and `NewContainer`](../../tyse-api/compose/hooks.go) capture ordered,
 valid, unexhausted values. Empty paragraphs still count. A declaration can
 have no inputs. Each declaration owns a unique `layout.Capability`. Copies
 preserve identity and names are diagnostic. `NewExecution` binds capabilities
@@ -278,7 +280,7 @@ spacers. Copying an attachment, omitting a child or substituting foreign
 output fails validation. `content.CompositionCoverageError` locates a missing
 input or unissued output. Ordinary overlap checks still apply.
 
-[Callback services](../extension/hook_run.go) expire on return. Only admitted
+[Callback services](../../tyse-api/compose/hook_run.go) expire on return. Only admitted
 inputs and derived scopes are usable. Reentry into reserved services, recursive
 capability cycles and foreign values fail. Nested calls share cancellation and
 `MaxWork`, with zero meaning unlimited. `Check` lets callback loops cooperate.
@@ -289,7 +291,7 @@ preparations roll back on failure, preserving earlier values and cleanup causes.
 
 ## Custom blocks and persistent flows
 
-[`NewBoxContent`](../extension/block.go) admits fixed geometry.
+[`NewBoxContent`](../../tyse-api/compose/block.go) admits fixed geometry.
 `NewContainerContent` preserves a responsive formatter and its logical
 children. `BlockOptions` copies outer style and paint, defaulting to auto width
 and zero edges. Inner margins stay inside. CSS resolves the responsive
@@ -301,7 +303,7 @@ services and custom entries through their capabilities. A fixed entry needs
 no formatter. `Content.FlowBlock` exposes an available custom `content.Block`.
 An original paragraph can be a formatter input or become a finished box first.
 
-[`NewBlockFlow`](../block_flow.go) holds a persistent FIFO of uniquely identified
+[`flow.NewBlockFlow`](../../tyse-api/flow/block_flow.go) holds a persistent FIFO of uniquely identified
 entries. `FillBlockFlow` selects a prefix. `Count()` counts completed entries,
 while `Progress()` includes a partial entry or zero-height completion. Accepting
 against the exact tried flow returns a new version with any partial suffix at
@@ -324,7 +326,7 @@ its width and requires no fresh formatting or preparation. A wider receiver can
 change the outer wrapper. A narrower one can fail. The first and last fragments
 own the respective opening and closing edges.
 
-[`NewTableContent`](../extension/fragmentation.go) admits a completely laid-out
+[`NewTableContent`](../../tyse-api/compose/fragmentation.go) admits a completely laid-out
 native table with a header and body rows. [`content.BoxTable`](../content/table_box.go)
 exposes the fixed tracks, spacing and rows. `TableBreakSpec` declares a capability
 and optional positive group sizes partitioning the body. A fragment contains
@@ -454,7 +456,7 @@ implementing Go interfaces. Print rewriting acts on completed operations and
 needs no access to live layout. A shared language namespace need not introduce
 a rendering dependency into either engine.
 
-Open choices include which operations merit a common binding, the long-term
-home of the facade, and whether a page-arrangement protocol belongs at the root
+Open choices include which operations merit a common binding
+and whether a page-arrangement protocol belongs at the root
 or in a lower-level package. In either case, template inspection stays with
 `template` and the private page trial and its acceptance stay with `pagelayout`.

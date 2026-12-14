@@ -17,7 +17,6 @@ import "github.com/npillmayer/pagelayout"
 | [`template`](template/README.md) | Load collections and inspect compiled page sizes, frames, paint and flow chains. |
 | [`template/dsl`](template/dsl/README.md) | Parse frame equations and report syntax errors with source locations. |
 | [`content`](content/README.md) | Load styled HTML, inspect boxes and channels, and prepare or fit material with a supplied backend. |
-| [`extension`](extension/README.md) | Prepare captions and labels, fill regions, and compose finished boxes. |
 | [`preparation/typography`](preparation/typography/README.md) | Supply fonts and shapers, adapt `styled.Text`, and fit prepared paragraphs. |
 | [`paint`](paint/README.md) | Visit selected pages or finished boxes with your own drawing callbacks. |
 | [`paint/typography`](paint/typography/README.md) | Draw glyph ranges and inline objects from frozen typography output. |
@@ -25,9 +24,10 @@ import "github.com/npillmayer/pagelayout"
 
 For one paragraph, start with [plain text or resolved style runs](content/README.md#prepare-supplied-text)
 or [`styled.Text`](preparation/typography/README.md#author-a-paragraph-with-styledtext).
-Use a [text service](extension/README.md#prepare-supplied-text) to lay it out
-without a page template. For an explicit queue of finished blocks, see
-[custom block flow](extension/README.md#custom-block-flow).
+The sibling module [`tyse-api`](../tyse-api/README.md) offers two optional
+packages. Use [`compose`](../tyse-api/compose/README.md#prepare-supplied-text)
+to lay out a paragraph without a template and [`flow`](../tyse-api/flow/README.md)
+to try a queue of custom blocks in a region you supply.
 
 ## Prepare the inputs
 

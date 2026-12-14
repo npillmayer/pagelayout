@@ -9,21 +9,22 @@ digraph design_packages {
   content [label="content"]
   tpl [label="template"]
   dsl [label="template/dsl"]
-  ext [label="extension"]
+  compose [label="tyse-api/compose", fillcolor="#dcf6e8", color="#217858"]
+  flow [label="tyse-api/flow", fillcolor="#dcf6e8", color="#217858"]
   prep [label="preparation/typography"]
   paint [label="paint"]
   typed [label="paint/typography"]
   style [label="internal/generatedstyle"]
-  caller -> {ext typed root prep} [style=dashed]
+  caller -> {compose flow typed root prep} [style=dashed]
   typed -> {paint root content prep}
   paint -> {root tpl content}
   root -> {content tpl}
   prep -> {content style}
-  ext -> content
+  {compose flow} -> content
   content -> style
   cli -> tpl
   tpl -> dsl
-  {rank=same; cli; root; ext; prep}
+  {rank=same; cli; root; compose; flow; prep}
   {rank=same; tpl; content}
   {rank=same; style; dsl}
 }

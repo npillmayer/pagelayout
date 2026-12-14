@@ -82,7 +82,7 @@ Callbacks can retain copied inspection records and frozen output while
 borrowed resources remain valid. They cannot retain live entry functions.
 Session closure does not invalidate the frozen data. See the
 [frame geometry tests](../paint/constraints_test.go) and
-[table traversal tests](../paint/typography/table_test.go).
+[table traversal tests](../../tyse-api/internal/integration/paint_table_test.go).
 
 Missing inputs, cancellation, incompatible payloads and callback errors stop
 the walk. Some errors occur after earlier output. Use `errors.As` to find

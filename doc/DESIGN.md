@@ -71,9 +71,10 @@ consumer effects can be partial. These are different failure boundaries.
 
 ## Package boundaries
 
-Solid arrows show direct production imports inside this module. Dashed
-arrows show possible application entry points. The command-line tool can
-validate a template without setting up a document or fonts.
+Solid arrows show direct production imports between the packages shown.
+Dashed arrows show possible application entry points. The two green packages
+live in the sibling `tyse-api` module. The command-line tool can validate a
+template without setting up a document or fonts.
 
 ![Direct package imports and application entry points](diagrams/design-packages.svg)
 
@@ -89,7 +90,7 @@ validate a template without setting up a document or fonts.
 | Ownership, state and page construction | [`plan.go`](../plan.go), [`state.go`](../state.go), [fixed arrangements](../page_arrangements.go), [content-height arrangements](../page_constraints.go) |
 | Selection and delivery | [`loss.go`](../loss.go), [`search.go`](../search.go), [`document.go`](../document.go), [`shipout.go`](../shipout.go) |
 | Drawing order and glyph submission | [`paint`](../paint/), [`paint/typography`](../paint/typography/) |
-| Application-defined content and layout | [Extension API](API.md), [`extension`](../extension/) and [`block_flow.go`](../block_flow.go) |
+| Application-defined content and layout | [Extension API](API.md), [`tyse-api/compose`](../../tyse-api/compose/) and [`tyse-api/flow`](../../tyse-api/flow/block_flow.go) |
 | Template CLI and preview | [`pgtmpl`](../pgtmpl/README.md) |
 
 Sibling packages own shared algorithms. `w3c-dom` supplies the cascade,
@@ -104,7 +105,7 @@ template, content and neutral paint packages stay independent of typography.
 
 - For a preview, the catalog is enough. Previewing a valid arrangement cannot
   establish that content drains or that the dynamic pagination profile accepts it.
-- For a paragraph or custom panel, the [extension guide](../extension/README.md)
+- For a paragraph or custom panel, the [extension guide](../../tyse-api/compose/README.md)
   covers layout without a template. A custom block queue is separate from the
   source document's channel queues. See [the design](API.md#custom-blocks-and-persistent-flows).
 - For complete documents, the [root package guide](../README.md) shows how

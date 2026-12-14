@@ -18,13 +18,13 @@ Choose how to supply the paragraph before calling the backend.
 | A `styled.Text` with several styles | Call [`prep.GroupFromStyledText`](#author-a-paragraph-with-styledtext), then `content.PrepareGroup`. |
 | An existing paragraph | Get `input` from `prepared.Input(group)` and pass it unchanged to [`content.PrepareGroup`](../../content/README.md#prepare-one-supplied-paragraph). |
 
-For service-owned sessions use [`extension.NewTextService`](../../extension/README.md#prepare-supplied-text)
+For service-owned sessions use [`compose.NewTextService`](../../../tyse-api/compose/README.md#prepare-supplied-text)
 with your configured backend and `prep.FittingAdapter()`. Keep the service
 open while measuring, laying out or fitting its paragraphs.
 
 To trace a generated paragraph back to the original string, check
 `FragmentSource.Generated` and read `Range` as UTF-8 byte offsets.
-See [the same paragraph at two widths](../../extension/testdata/proof/supplied-group.svg)
+See [the same paragraph at two widths](../../../tyse-api/compose/testdata/proof/supplied-group.svg)
 for examples from HTML, a copied input and authored `styled.Text`.
 
 ## Author a paragraph with styled.Text
@@ -34,7 +34,7 @@ without a document, font or session. Start with
 [`typestyle.Initial()`](../../../typography/style/README.md) and copy the
 style for each variation. Import `github.com/npillmayer/cords/styled`,
 `github.com/npillmayer/typography/style` as `typestyle`, and the
-`pagelayout/content` and `pagelayout/extension` packages.
+`pagelayout/content` and `tyse-api/compose` packages.
 
 ```go
 regular := typestyle.Initial()
@@ -60,7 +60,7 @@ paragraph, err := textService.PrepareGroup(ctx, input)
 if err != nil {
     return err
 }
-selection, err := textService.Layout(ctx, paragraph, extension.LayoutRequest{Width: 180})
+selection, err := textService.Layout(ctx, paragraph, compose.LayoutRequest{Width: 180})
 if err != nil {
     return err
 }
@@ -68,7 +68,7 @@ info, _ := selection.Box().Info()
 fmt.Println(info.Width, info.Height)
 ```
 
-The example uses a [configured text service](../../extension/README.md#prepare-supplied-text).
+The example uses a [configured text service](../../../tyse-api/compose/README.md#prepare-supplied-text).
 Inside a producer callback, use `return r.Services.PrepareGroup(input)`.
 For direct backend access use [`content.PrepareGroup(input, backend)`](../../content/README.md#prepare-one-supplied-paragraph).
 
@@ -255,7 +255,7 @@ usable. Manual alternatives can be shaped lazily during measurement or layout,
 so reuse does not guarantee zero later service calls.
 
 For a partially filled paragraph, use `prep.FittingAdapter()` with
-`extension.LayoutService.Intrinsic` or `content.Fitter.MeasureIntrinsic`
+`compose.LayoutService.Intrinsic` or `content.Fitter.MeasureIntrinsic`
 to measure just the exact remainder. Keep the original checkpoint so the
 measurement accounts for discretionary carry and skips consumed atomics.
 
@@ -324,7 +324,7 @@ _ = fragment // retain or render the selected prefix
 
 For complete exact-scope layout, set `content.FitRequest.Complete: true` and
 leave height and finite fitting options zero. `FittingAdapter()` supports this
-through `extension.LayoutService.Layout` as well. The adapter starts a trial from
+through `compose.LayoutService.Layout` as well. The adapter starts a trial from
 the exact checkpoint, assembles its available suffix, and derives the completion
 height from those actual line bounds. It uses no guessed height ceiling or
 repeated breaking trials. Overfull lines remain inspectable; finite `Fill`
@@ -438,7 +438,7 @@ is false. A blank line can carry an event without a glyph.
 
 Pass finished boxes to [`paint/typography.WalkBox`](../../paint/typography/README.md#finished-box-assemblies).
 You may close preparation before painting. Keep the borrowed fonts and
-images alive until rendering finishes. See the [text and image example](../../extension/testdata/proof/box-composition.svg).
+images alive until rendering finishes. See the [text and image example](../../../tyse-api/compose/testdata/proof/box-composition.svg).
 
 ## Native table cells
 
@@ -446,4 +446,4 @@ For [native tables](../../content/README.md#native-tables-and-repeated-headers),
 set `vertical-align:top` on cells and choose left, right or center text
 alignment. Inspect `GroupInfo.CellAlignment` and use the frozen positions
 when painting. To keep column widths fixed and repeat the header across
-receivers, follow the [table splitting example](../../extension/README.md#repeated-table-headers).
+receivers, follow the [table splitting example](../../../tyse-api/compose/README.md#repeated-table-headers).

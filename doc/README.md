@@ -53,7 +53,7 @@ go test . -run '^TestPaginateTwoSpansAndExactTransition$' -count=1 -v
 | Inspect source styles, routes, lists or tables | [Content loading](CONTENT-LOADING.md) | [Content API](../content/README.md) and [expected queues](../content/testdata/README.md) |
 | Supply fonts, measure a block or resume a paragraph | [Preparation and fitting](PREPARATION.md) | [Typography setup](../preparation/typography/README.md) and [two widths](../preparation/typography/testdata/README.md) |
 | Trace a collapsed space, preserved LF or overflow | [Whitespace](WHITESPACE.md) | [Source and continuation cases](../preparation/typography/pre_admission_test.go) |
-| Prepare a label, compose boxes or bind a custom formatter | [Extension API design](API.md) | [Extension examples](../extension/README.md) and [rendered assemblies](../extension/testdata/proof/README.md) |
+| Prepare a label, compose boxes or bind a custom formatter | [Extension API design](API.md) | [Extension examples](../../tyse-api/compose/README.md) and [rendered assemblies](../../tyse-api/compose/testdata/proof/README.md) |
 | Understand a page choice, break, retry or partial delivery | [Pagination, loss and shipout](SHIPOUT.md) | [Multi-page examples](../testdata/pagination/README.md) |
 | Draw a page or a finished box | [Paint order and coordinates](PAINT.md) | [Neutral callbacks](../paint/README.md) and [glyph callbacks](../paint/typography/README.md) |
 
@@ -72,7 +72,8 @@ go test . -run '^TestPaginateTwoSpansAndExactTransition$' -count=1 -v
 
 ```sh
 go test ./template/... ./pgtmpl
-go test ./content ./preparation/typography ./extension
+go test ./content ./preparation/typography
+(cd ../tyse-api && go test ./compose ./flow ./internal/integration)
 go test . ./paint/...
 go test ./...
 ```

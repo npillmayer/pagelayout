@@ -3,20 +3,24 @@ digraph extension_imports {
   node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=12,
         penwidth=1.1, color="#396477", fillcolor="#edf5f8", fontcolor="#123745", margin="0.14,0.10"]
   edge [arrowsize=0.72, color="#456779"]
-  ext [label="extension", fillcolor="#dcf6e8", color="#217858", penwidth=1.8]
+  compose [label="tyse-api/compose", fillcolor="#dcf6e8", color="#217858", penwidth=1.8]
+  flow [label="tyse-api/flow", fillcolor="#dcf6e8", color="#217858", penwidth=1.8]
   root [label="pagelayout"]
   prep [label="preparation/typography"]
   paint [label="paint"]
   core [label="css-box-layout/layout", fillcolor="#fff3db", color="#97642d"]
   content [label="content"]
-  {rank=same; ext; prep; root}
+  registers [label="css-box-layout/registers", fillcolor="#fff3db", color="#97642d"]
+  {rank=same; compose; flow; prep; root}
+  {rank=same; core; registers}
   paint -> root
   paint -> content
   paint -> core
   root -> content
-  root -> core
+  root -> {core registers}
   prep -> content
   prep -> core
-  ext -> {content core} [penwidth=2.2, color="#217858"]
-  content -> core
+  compose -> {content core} [penwidth=2.2, color="#217858"]
+  flow -> {content core registers} [penwidth=2.2, color="#217858"]
+  content -> {core registers}
 }

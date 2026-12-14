@@ -13,7 +13,6 @@ import (
 	boxtext "github.com/npillmayer/css-box-layout/text"
 	"github.com/npillmayer/khipu/dimen"
 	"github.com/npillmayer/pagelayout/content"
-	"github.com/npillmayer/pagelayout/extension"
 	typestyle "github.com/npillmayer/typography/style"
 	"github.com/npillmayer/uax/bidi"
 	"github.com/npillmayer/w3c-dom/style"
@@ -182,67 +181,4 @@ func TestGroupFromStyledTextRejectsIncompleteInput(t *testing.T) {
 		e.Range != (boxtext.TextRange{Start: 2, End: 5}) {
 		t.Fatal("lost whitespace processor diagnostic", err)
 	}
-}
-
-func TestGroupFromStyledTextServiceAndProducer(t *testing.T) {
-	s := typestyle.Initial()
-	accent := s
-	accent.Color = "#a52244"
-	req := authoredParagraph(t, s, authoredRun{"sun", s}, authoredRun{"light", accent})
-	input, err := GroupFromStyledText(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	backend, calls := testBackend(t)
-	service, err := extension.NewTextService(backend, FittingAdapter())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer service.Close()
-	direct, err := service.PrepareGroup(t.Context(), input)
-	if err != nil {
-		t.Fatal(err)
-	}
-	producer, err := extension.NewProducer("caption", nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	callback := extension.ProducerFunc(func(r extension.ProduceRequest) (extension.Content, error) {
-		g, err := GroupFromStyledText(req)
-		if err != nil {
-			return extension.Content{}, err
-		}
-		return r.Services.PrepareGroup(g)
-	})
-	execution, err := extension.NewExecution(extension.ExecutionConfig{
-		TextService: service,
-		Producers:   []extension.ProducerBinding{{Producer: producer, Callback: callback}},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer execution.Close()
-	scoped, err := execution.Produce(t.Context(), producer)
-	if err != nil || scoped.Producer() != producer.Capability() {
-		t.Fatal("producer did not publish its paragraph", err)
-	}
-	for _, paragraph := range []extension.Content{direct, scoped} {
-		result, err := service.Layout(t.Context(), paragraph, extension.LayoutRequest{Width: 180})
-		if err != nil || !result.Progress() || !result.Rest().Empty() {
-			t.Fatal("incomplete layout", err)
-		}
-		f, err := InspectFragment(extensionFragment(result))
-		if err != nil || len(f.Groups()) != 1 {
-			t.Fatal("missing paragraph", err)
-		}
-		got, ok := f.Group(f.Groups()[0])
-		if !ok || got.Input.Generated != req.Origin || got.Input.Text != "sunlight" ||
-			!slices.Equal(got.Input.Paint, input.Paint) || !slices.Equal(got.Input.Styles, input.Styles) {
-			t.Fatal("prepared styles or origin changed", got.Input)
-		}
-	}
-	if !slices.Equal(calls.shapes, []shapeCall{{"sunlight", s.EmSize}, {"sunlight", s.EmSize}}) {
-		t.Fatal("paint boundary split shaping or layout reshaped the text", calls.shapes)
-	}
-	checkFinished(t, calls)
 }

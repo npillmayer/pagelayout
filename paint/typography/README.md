@@ -157,7 +157,7 @@ into an application. Supply the font path explicitly.
 ## Finished Box assemblies
 
 `WalkBox(ctx, box, x, y, orderer, decorations, glyphs)` takes the same finished
-`layout.Box` returned by `extension.Selection.Box()` and composition functions.
+`layout.Box` returned by `compose.Selection.Box()` and composition functions.
 It uses the neutral WalkBox traversal and the same paragraph/atomic playback as
 WalkPage. `x/y` and decoration rectangles are CSS pixels; glyph callback origins
 are already converted to big points. Only the supplied glyph range is painted.
@@ -169,6 +169,6 @@ closed, but borrowed font/image resources must remain valid. No shaping, fitting
 or child layout occurs. Inspect `paint.Error.Occurrence` for the containing manual
 placement on failure; native paragraph/source context remains available too.
 
-See the [text and image example](../../extension/testdata/proof/box-composition.svg)
-and the [comparison of three paragraph inputs](../../extension/testdata/proof/supplied-group.svg).
+See the [text and image example](../../../tyse-api/compose/testdata/proof/box-composition.svg)
+and the [comparison of three paragraph inputs](../../../tyse-api/compose/testdata/proof/supplied-group.svg).
 Both use finished boxes after the preparation sessions close.

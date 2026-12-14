@@ -242,7 +242,7 @@ the initial newline is preserved and each tab expands to four spaces.
 `prepared.Document()` returns nil. Inspect `group.Generated` or
 `PreparationError.Generated` for the origin and use the original string
 for source ranges. To let a service manage sessions, see
-[extension.NewTextService](../extension/README.md#prepare-supplied-text).
+[compose.NewTextService](../../tyse-api/compose/README.md#prepare-supplied-text).
 
 ## Author a paragraph with multiple styles
 
@@ -489,7 +489,7 @@ numeric failures return no result. This operation does not certify physical fit.
 The existing neutral `FitFragment` contains the frozen result. Unlike whole-tree
 `content.Layout`, this operation can start at an exact retained checkpoint.
 For clients that should not handle checkpoints or sessions, use
-[`extension.LayoutService.Layout`](../extension/README.md).
+[`compose.LayoutService.Layout`](../../tyse-api/compose/README.md).
 
 ## Inspect remaining prepared children
 
@@ -506,7 +506,7 @@ consumption of this child's own material or opening edges. Consumed children are
 omitted. An opened ancestor does not make an untouched child continued.
 
 This operation inspects immutable source and exact checkpoint facts, including
-within-offset paragraph progress. The [extension API](../extension/README.md)
+within-offset paragraph progress. The [extension API](../../tyse-api/compose/README.md)
 exposes the same inspection through `Content.Items()` without a caller-visible
 cursor. Checked block extraction is a separate native operation:
 
@@ -693,7 +693,7 @@ must still fit. For complete layout use `result.Paragraphs()`.
 ## Finished Box adaptation
 
 Convert a selected alternative to a finished `layout.Box` for
-[composition](../extension/README.md#compose-finished-results) or
+[composition](../../tyse-api/compose/README.md#compose-finished-results) or
 [painting](../paint/README.md#finished-box-assemblies).
 
 ```go
@@ -720,7 +720,7 @@ matching snapshot, root and exact checkpoint. For a custom formatter, pass
 one slice of complete alternatives per required input to `ValidateComposition`.
 Include empty inputs. Inspect `*CompositionCoverageError` with `errors.As`
 for a missing input or an output that did not come from those trials.
-See the [producer and formatter examples](../extension/README.md#scoped-producers-and-formatters).
+See the [producer and formatter examples](../../tyse-api/compose/README.md#scoped-producers-and-formatters).
 
 ## Explicit custom blocks
 
@@ -743,9 +743,9 @@ if selected.Progress() {
 
 Place `selected.Box()` only on progress. A partially consumed entry remains
 at the front of `Rest()`. A zero-height entry can also advance. Use
-[custom block flow](../extension/README.md#custom-block-flow) to try a
+[custom block flow](../../tyse-api/compose/README.md#custom-block-flow) to try a
 selection against a persistent queue and
-[declare vertical breaks](../extension/README.md#declare-shallow-vertical-breaks)
+[declare vertical breaks](../../tyse-api/compose/README.md#declare-shallow-vertical-breaks)
 to split a vertical stack between children.
 
 ## Native tables and repeated headers
@@ -782,4 +782,4 @@ Leave `TableBreakSpec.Groups` empty to allow a break after each row. For
 five rows, `[]int{2, 1, 2}` keeps each pair together. Supply a matching
 fragmenter in `BlockRequest.Fragments` on every call. The continuation keeps
 the original column widths and needs space for the header plus a row group.
-See the [repeated header example](../extension/README.md#repeated-table-headers).
+See the [repeated header example](../../tyse-api/compose/README.md#repeated-table-headers).
