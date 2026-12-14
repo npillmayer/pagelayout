@@ -153,6 +153,25 @@ func detachFragment(input *FitFragment) (*FitFragment, layout.BoxAttachment, []b
 		}
 		attachment.Allocations = append(attachment.Allocations, layout.RetainedAllocation{Source: box.SourceIdentity(), Bounds: g.Frame, X: x, Y: y})
 	}
+	if len(input.interiors) != 0 {
+		out.interiors = make(map[Box]layout.Box, len(input.interiors))
+		for wrapper, interior := range input.interiors {
+			out.interiors[d.retain(wrapper)] = interior
+		}
+		// Keep the interior at its selected wrapper in reading order. Only
+		// its physical facts enter the enclosing finished box's bounds.
+		err := input.visitInteriorBounds(func(a layout.RetainedAllocation) bool {
+			attachment.Allocations = append(attachment.Allocations, a)
+			return true
+		}, func(p layout.RetainedParagraph, x, y float64) bool {
+			p.X, p.Y = float32(x), float32(y)
+			attachment.Paragraphs = append(attachment.Paragraphs, p)
+			return true
+		})
+		if err != nil {
+			return nil, layout.BoxAttachment{}, nil, err
+		}
+	}
 	for _, c := range input.containers {
 		c.Box = d.retain(c.Box)
 		out.containers = append(out.containers, c)
@@ -178,8 +197,7 @@ func detachFragment(input *FitFragment) (*FitFragment, layout.BoxAttachment, []b
 		if u, ok := input.used[p.Owner]; ok {
 			width = u.ContentWidth
 		}
-		attachment.Paragraphs = append(attachment.Paragraphs, layout.RetainedParagraph{Owner: p.Owner.SourceIdentity(), X: p.X, Y: p.Y,
-			Extent: p.Extent, TextBounds: p.TextBounds, OwnerWidth: width, AllowTextOverflow: p.AllowTextOverflow})
+		attachment.Paragraphs = append(attachment.Paragraphs, p.retainedParagraph(width))
 		if p.From.Compare(p.To) < 0 {
 			claims = append(claims, boxClaim{source: p.Group.SourceIdentity(), kind: 3, from: p.From, to: p.To})
 		}
@@ -325,6 +343,23 @@ func validateBoxClaims(box layout.Box, seen map[layout.BoxSourceRef][]boxClaim) 
 				}
 			}
 			seen[claim.source] = append(seen[claim.source], claim)
+		}
+		// Embedded interiors are selected by CSS wrappers, so WalkBox does
+		// not encounter them as manual placements of this assembly.
+		if f := p.fragment; f != nil && len(f.interiors) != 0 {
+			for _, c := range f.containers {
+				if inner, ok := f.interiors[c.Box]; ok {
+					if err := validateBoxClaims(inner, seen); err != nil {
+						// The containing native attachment is the occurrence
+						// in this assembly's placement namespace.
+						var conflict *CoverageError
+						if errors.As(err, &conflict) {
+							return &CoverageError{Source: conflict.Source, Path: path}
+						}
+						return err
+					}
+				}
+			}
 		}
 		return nil
 	})

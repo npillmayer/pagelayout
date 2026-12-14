@@ -576,6 +576,12 @@ paint, geometry and the `First` and `Last` flags. For a paragraph, pass its
 occurrence ID to `bundle.Group(id)` after calling
 `prep.InspectFragment(fragment)`.
 
+For a custom wrapper, `node.Interior()` returns the finished `layout.Box`
+selected in this fragment. Check `Valid()` before inspecting it. Ordinary
+nodes and invalid handles return a zero box. The interior starts at the
+wrapper's `Geometry.Content` origin and remains available after session
+closure. It has its own layout and does not appear in `node.Children()`.
+
 Container geometry uses the content origin named by `Geometry.RelativeTo`.
 Paragraph `X` and `Y` are already receiver-relative. Add the frame's content
 origin once when placing the result on a page. Keep borrowed fonts valid

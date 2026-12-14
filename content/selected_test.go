@@ -2,6 +2,7 @@ package content
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"slices"
 	"testing"
@@ -16,6 +17,88 @@ func selectedFit(t *testing.T, p *PreparedSnapshot, s *PreparationSession, f *Fi
 		t.Fatalf("fit: %d alternatives, %v", len(all), err)
 	}
 	return all
+}
+
+func TestSelectedCustomInteriors(t *testing.T) {
+	image, err := NewImageBox(ImageSpec{Name: "chart", Width: 40, Height: 20, Output: &neutralFitPayload{text: []byte("sales")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spacer, err := layout.EmptyBox(30, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := loaded(t, `<body><div></div><section></section></body>`, LoadOptions{
+		ResolveBox: func(src SourceInfo) (layout.Box, bool, error) {
+			switch src.Name {
+			case "div":
+				return image, true, nil
+			case "section":
+				return spacer, true, nil
+			}
+			return layout.Box{}, false, nil
+		},
+	})
+	p, s := prepared(t, d, &mockPreparer{})
+	f, err := NewFitter(p, s, d.Residual().Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	options := selectedFit(t, p, s, f, FitRequest{Width: 100, Height: 30, IncludeEmpty: true}, neutralFitter{})
+	if len(options) != 3 || !options[0].Complete() || options[1].Complete() || options[2].Progress() {
+		t.Fatal("expected a full selection, a prefix and an empty alternative")
+	}
+	full, prefix, empty := options[0].Fragment(), options[1].Fragment(), options[2].Fragment()
+	suffix := selectedFit(t, p, s, f, FitRequest{Width: 80, Height: 10, Continuation: options[1].Continuation()}, neutralFitter{})[0].Fragment()
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	children := full.SelectedRoot().Children()
+	if len(children) != 2 || children[0].Interior() != image || children[1].Interior() != spacer {
+		t.Fatal("lost the association between wrappers and finished interiors")
+	}
+	if full.SelectedRoot().Interior().Valid() || empty.SelectedRoot().Interior().Valid() {
+		t.Fatal("ordinary or unselected container has an interior")
+	}
+	for i, fragment := range []*FitFragment{prefix, suffix} {
+		node, ok := fragment.Selected(children[i].Box())
+		if !ok || node.Interior() != children[i].Interior() || len(node.Children()) != 0 {
+			t.Fatalf("fragment %d lost its selected custom leaf", i)
+		}
+		if other, ok := fragment.Selected(children[1-i].Box()); ok || other.Interior().Valid() {
+			t.Fatalf("fragment %d exposed the other wrapper", i)
+		}
+	}
+	// Detaching the selection replaces the wrapper's source handle while
+	// preserving the finished image and its claim on the generated source.
+	box, err := options[0].Box()
+	if err != nil {
+		t.Fatal(err)
+	}
+	detached, err := BoxFragment(box)
+	if err != nil || detached == nil {
+		t.Fatal(detached, err)
+	}
+	chart := detached.SelectedRoot().Children()[0]
+	if chart.Box().node() != nil || chart.Box().SourceIdentity() != children[0].Box().SourceIdentity() || chart.Interior() != image {
+		t.Fatal("detached custom interior retained a source tree or lost its association")
+	}
+	for _, pair := range [][]layout.Box{{box, image}, {image, box}} {
+		duplicate, err := layout.HBox(pair...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var conflict *CoverageError
+		if err := ValidateBox(duplicate); !errors.As(err, &conflict) || !slices.Equal(conflict.Path, []int{1}) {
+			t.Fatal("detaching lost the image claim or its placement", err)
+		}
+	}
+	// A selected handle survives replacement of the caller's fragment wrapper.
+	*full = FitFragment{}
+	got, ok, err := BoxImage(children[0].Interior())
+	if err != nil || !ok || string(got.Output.(*neutralFitPayload).text) != "sales" {
+		t.Fatal("lost frozen image", got, err)
+	}
 }
 
 func TestSelectedBoxContinuedContainer(t *testing.T) {

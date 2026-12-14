@@ -10,7 +10,8 @@ import (
 )
 
 // FrameComposition places independent branch fragments in source order inside
-// one receiver. Fragments keep source identity and frozen paragraph payloads.
+// one receiver. Fragments keep source identity, frozen paragraph payloads
+// and the immutable interiors of selected custom wrappers.
 // Fits checks allocation and physical bounds, including each paragraph owner's
 // width, except explicitly permitted horizontal text overflow. Finite intermediate
 // arrangements can be too tall until a following branch collapses a trailing margin.
@@ -155,34 +156,51 @@ func ComposeFragments(width, height float32, parts []*FitFragment) (FrameComposi
 				return fail()
 			}
 		}
-		for j := range q.containers {
-			q.containers[j].Geometry = q.geometry[q.containers[j].Box]
+		// Completion may have bypassed finite fitting. Check each paragraph
+		// against its own allocation, including paragraphs inside custom boxes.
+		checkText := func(g layout.RetainedParagraph, x, y float64) bool {
+			b := g.TextBounds
+			if g.Extent.W > g.OwnerWidth || !g.AllowTextOverflow && (b.X < 0 || float64(b.X)+float64(b.W) > float64(g.OwnerWidth)) {
+				out.Fits = false
+			}
+			left, top := x+float64(b.X), y+float64(b.Y)
+			if top < 0 || top+float64(b.H) > float64(height) || !g.AllowTextOverflow && (left < 0 || left+float64(b.W) > float64(width)) {
+				out.Fits = false
+			}
+			return partOccupied.add(b, x, y) && occupied.add(b, x, y)
 		}
 		for j := range q.paragraphs {
 			g := &q.paragraphs[j]
 			g.X += dx
 			g.Y += dy
-			b := g.TextBounds
-			if !partOccupied.add(b, float64(g.X), float64(g.Y)) || !occupied.add(b, float64(g.X), float64(g.Y)) {
-				return fail()
-			}
 			owner, ok := q.used[g.Owner]
-			if !ok {
+			if !ok || !checkText(g.retainedParagraph(owner.ContentWidth), float64(g.X), float64(g.Y)) {
 				return fail()
-			}
-			// Completion may have bypassed finite fitting. The receiving frame's
-			// width cannot replace the exact owner's narrower content allocation.
-			if g.Extent.W > owner.ContentWidth || !g.AllowTextOverflow && (b.X < 0 || float64(b.X)+float64(b.W) > float64(owner.ContentWidth)) {
-				out.Fits = false
-			}
-			left, top := float64(g.X)+float64(b.X), float64(g.Y)+float64(b.Y)
-			right, bottom := left+float64(b.W), top+float64(b.H)
-			if top < 0 || bottom > float64(height) || !g.AllowTextOverflow && (left < 0 || right > float64(width)) {
-				out.Fits = false
 			}
 			if !checkPart(layout.Rect{X: g.X, Y: g.Y, W: g.Extent.W, H: g.Extent.H}) {
 				return fail()
 			}
+		}
+		// The wrapper has already advanced the flow. Its finished interior
+		// contributes physical bounds at the translated content origin only.
+		checkInterior := func(a layout.RetainedAllocation) bool {
+			r, x, y := a.Bounds, a.X, a.Y
+			left, top := x+float64(r.X), y+float64(r.Y)
+			if left < 0 || top < 0 || left+float64(r.W) > float64(width) || top+float64(r.H) > float64(height) {
+				out.Fits = false
+			}
+			return partAllocated.add(r, x, y) && partOccupied.add(r, x, y) && allocated.add(r, x, y) && occupied.add(r, x, y)
+		}
+		for j := range q.containers {
+			c := &q.containers[j]
+			c.Geometry = q.geometry[c.Box]
+		}
+		checkParagraph := func(p layout.RetainedParagraph, x, y float64) bool {
+			return checkInterior(layout.RetainedAllocation{Bounds: layout.Rect{W: p.Extent.W, H: p.Extent.H}, X: x, Y: y}) &&
+				checkText(p, x, y)
+		}
+		if err := q.visitInteriorBounds(checkInterior, checkParagraph); err != nil {
+			return FrameComposition{}, err
 		}
 		var ok bool
 		q.allocationBounds, ok = partAllocated.rect()

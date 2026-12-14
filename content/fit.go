@@ -464,10 +464,11 @@ type FitContainer struct {
 }
 
 // FitFragment is renderable selected material without continuation, fitter,
-// session or backend. Geometry/paint are copied; paragraph payloads are cloned
-// on inspection. It includes consumed atomic interiors, never suffix interiors.
+// session or backend. Geometry and paint are copied. Paragraph payloads are cloned
+// on inspection. Only selected atomic and custom interiors are included.
 type FitFragment struct {
 	selected                        map[Box]retainedSelection
+	interiors                       map[Box]layout.Box
 	markers                         []PlacedMarker
 	root                            Box
 	extent                          layout.InlineExtent
@@ -573,10 +574,30 @@ func (f *Fitter) freezeFragment(a layout.FitAlternative) (*FitFragment, error) {
 	for id, u := range a.UsedValues() {
 		out.used[f.boxes[id]] = u
 	}
+	custom := a.CustomSelections()
+	if len(custom) != 0 {
+		out.interiors = make(map[Box]layout.Box, len(custom))
+	}
 	for _, c := range a.Containers() {
 		box := f.boxes[c.Box]
-		info, _ := box.Info()
+		info, ok := box.Info()
+		if !ok {
+			return nil, ErrPreparationProtocol
+		}
+		if info.Kind == layout.BoxCustom {
+			selection, ok := custom[c.Box]
+			if !ok || !selection.Matches(box.node().Custom) || selection.First() != c.First || selection.Last() != c.Last {
+				return nil, fmt.Errorf("%w: mismatched custom interior for box %d", ErrPreparationProtocol, c.Box)
+			}
+			// Only the finished interior belongs to the page. The input and
+			// any continuation stay with the fitter.
+			out.interiors[box] = selection.Box()
+			delete(custom, c.Box)
+		}
 		out.containers = append(out.containers, FitContainer{box, c.First, c.Last, c.Geometry, c.Edges, info.Paint})
+	}
+	if len(custom) != 0 {
+		return nil, fmt.Errorf("%w: custom interior without a selected wrapper", ErrPreparationProtocol)
 	}
 	paragraphs := map[Box]layout.ParagraphFragment{}
 	add := func(p layout.ParagraphFragment) error {

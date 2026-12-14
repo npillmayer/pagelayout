@@ -5,7 +5,61 @@ import (
 	"math"
 	"reflect"
 	"testing"
+
+	"github.com/npillmayer/css-box-layout/layout"
 )
+
+func TestComposeFragmentsCustomInterior(t *testing.T) {
+	// A descendant extends 4px below the 20px interior. Its bounds must
+	// travel with the padded wrapper without increasing the CSS advance.
+	child, err := layout.EmptyBox(5, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	panel, err := layout.Compose(layout.CompositionSpec{Width: 40, Height: 20,
+		Children: []layout.Placement{{Box: child, Y: 19}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const source = `<body><aside style="flow-into:lead">A</aside><div style="padding-top:3px"></div></body>`
+	d := loaded(t, source, LoadOptions{ResolveBox: func(src SourceInfo) (layout.Box, bool, error) {
+		return panel, src.Name == "div", nil
+	}})
+	p, s := prepared(t, d, &mockPreparer{})
+	var parts []*FitFragment
+	for _, root := range []Box{d.Branches("lead")[0].Root, d.Residual().Root} {
+		f, err := NewFitter(p, s, root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		parts = append(parts, selectedFit(t, p, s, f, FitRequest{Width: 100, Complete: true}, neutralFitter{})[0].Fragment())
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	before := parts[1].SelectedRoot()
+	for _, height := range []float32{36, 37} {
+		frame, err := ComposeFragments(100, height, parts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		moved := frame.Fragments[1].SelectedRoot()
+		wrapper := moved.Children()[0]
+		parent, _ := moved.Container()
+		host, _ := wrapper.Container()
+		if wrapper.Interior() != panel || parent.Geometry.Content.Y+host.Geometry.Content.Y != 13 {
+			t.Fatal("lost custom interior or translated its origin twice")
+		}
+		want := layout.Rect{Y: 10, W: 100, H: 27}
+		if frame.Fits != (height == 37) || frame.Extent.H != 33 || frame.AllocationBounds.H != 37 ||
+			frame.Fragments[1].AllocationBounds() != want || frame.Fragments[1].ContentBounds() != want {
+			t.Fatalf("height %g: wrong composed bounds %+v, part %+v", height, frame, frame.Fragments[1].AllocationBounds())
+		}
+	}
+	if root, _ := before.Container(); root.Geometry.Content.Y != 0 || before.Children()[0].Interior() != panel {
+		t.Fatal("composition changed the original selection")
+	}
+}
 
 func TestComposeFragmentsPreservesSnapshotsAndBounds(t *testing.T) {
 	d := loaded(t, `<body style="hyphens:none"><aside style="flow-into:notes;margin-bottom:10px;margin-right:10px">A</aside><aside style="flow-into:notes;margin-top:20px;margin-right:10px">B</aside></body>`, LoadOptions{})

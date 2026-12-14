@@ -73,6 +73,16 @@ func (b SelectedBox) Valid() bool { return b.fragment != nil }
 // Box returns the qualified source box, or the zero Box for an invalid handle.
 func (b SelectedBox) Box() Box { return b.box }
 
+// Interior returns the immutable finished box selected for a custom wrapper.
+// Its origin is the wrapper's Geometry.Content origin. It has no separate
+// CSS child in Children. Invalid handles and other boxes return a zero box.
+func (b SelectedBox) Interior() layout.Box {
+	if !b.Valid() {
+		return layout.Box{}
+	}
+	return b.fragment.interiors[b.box]
+}
+
 // Children returns an independent slice of immediate inspection children in
 // normalized structural order, not paint order. Containers expose selected
 // block/group children. Paragraph groups expose selected immediate inline-block

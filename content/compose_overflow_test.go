@@ -43,6 +43,53 @@ func (b *compositionFitter) FitGroup(_ context.Context, h GroupHandle, r GroupFi
 	return layout.FitExhausted, nil
 }
 
+func TestComposeFragmentsCustomParagraphBounds(t *testing.T) {
+	for _, tc := range []struct {
+		mode string
+		fits bool
+	}{{"normal", false}, {"pre", true}} {
+		t.Run(tc.mode, func(t *testing.T) {
+			// A finished paragraph can contain text wider than its 40px owner.
+			// Only the inner paragraph's white-space policy permits overflow.
+			d := loaded(t, `<body style="white-space:`+tc.mode+`">target</body>`, LoadOptions{})
+			p, s := prepared(t, d, &mockPreparer{})
+			f, err := NewFitter(p, s, d.Residual().Root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			backend := &compositionFitter{textBounds: &layout.Rect{W: 102, H: 10}}
+			inner, err := selectedFit(t, p, s, f, FitRequest{Width: 40, Complete: true}, backend)[0].Box()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := s.Close(); err != nil {
+				t.Fatal(err)
+			}
+			host := loaded(t, `<div style="padding-left:4px"></div>`, LoadOptions{ResolveBox: func(src SourceInfo) (layout.Box, bool, error) {
+				return inner, src.Name == "div", nil
+			}})
+			p, s = prepared(t, host, &mockPreparer{})
+			f, err = NewFitter(p, s, host.Residual().Root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			whole := selectedFit(t, p, s, f, FitRequest{Width: 100, Complete: true}, neutralFitter{})[0]
+			frame, err := ComposeFragments(100, 10, []*FitFragment{whole.Fragment()})
+			if err != nil || frame.Fits != tc.fits || frame.AllocationBounds.W != 100 || frame.ContentBounds.W != 106 {
+				t.Fatal("custom paragraph lost its text bounds or overflow policy", frame, err)
+			}
+			box, err := whole.Box()
+			if err != nil {
+				t.Fatal(err)
+			}
+			info, _ := box.Info()
+			if fits, err := layout.BoxFits(box, 100, 10); err != nil || fits != tc.fits || info.ContentBounds != frame.ContentBounds {
+				t.Fatal("detached paragraph bounds differ from frame", info, fits, err)
+			}
+		})
+	}
+}
+
 func TestPRE4CompositionChecksExactOwnerAfterCompletion(t *testing.T) {
 	for _, tc := range []struct {
 		name, body string
