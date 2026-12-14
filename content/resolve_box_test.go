@@ -3,6 +3,7 @@ package content
 import (
 	"errors"
 	"image/color"
+	"io/fs"
 	"reflect"
 	"slices"
 	"strings"
@@ -78,6 +79,90 @@ func TestResolveBoxDeclined(t *testing.T) {
 	}
 }
 
+func checkBoxLoadFailure(t *testing.T, doc *Document, err error, host SourceRef, code string, cause error) {
+	t.Helper()
+	var failure *LoadError
+	if doc != nil || !errors.As(err, &failure) {
+		t.Fatalf("expected no document and a LoadError, got %v, %v", doc, err)
+	}
+	var diag Diagnostic
+	if !errors.As(err, &diag) || len(failure.Diagnostics()) != 1 || diag.Stage != "normalization" || diag.Code != code {
+		t.Fatalf("expected one normalization diagnostic with code %s, got %v", code, err)
+	}
+	if diag.Source != host || host.Name != "report.html" || host.NodeID == 0 || host.Path == "" {
+		t.Fatalf("expected failure at %+v, got %+v", host, diag.Source)
+	}
+	if !errors.Is(err, cause) || !errors.Is(diag, cause) {
+		t.Fatalf("lost cause %v in %v", cause, err)
+	}
+}
+
+func TestResolveBoxRequiresValidPartition(t *testing.T) {
+	for _, tc := range []struct{ name, input, stage string }{
+		{"positioned host", `<div style="position:fixed"></div>`, "profile"},
+		{"replaced element", `<img>`, "input"},
+		{"invalid route", `<span style="flow-into:notes"></span>`, "routing"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Even an earlier valid element must wait for whole-source validation.
+			doc, err := Load(strings.NewReader(`<section></section>`+tc.input), LoadOptions{
+				ResolveBox: func(src SourceInfo) (layout.Box, bool, error) {
+					t.Fatalf("resolved %s before %s validation", src.Name, tc.stage)
+					return layout.Box{}, false, nil
+				},
+			})
+			var diag Diagnostic
+			if doc != nil || !errors.As(err, &diag) || diag.Stage != tc.stage {
+				t.Fatalf("expected %s rejection, got %v, %v", tc.stage, doc, err)
+			}
+		})
+	}
+}
+
+func TestResolveBoxError(t *testing.T) {
+	const input = `<body><div></div><section></section><footer></footer></body>`
+	first, err := layout.EmptyBox(40, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		box  layout.Box
+		bind bool
+	}{
+		{"declined with error", first, false},
+		{"invalid box with error", layout.Box{}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// The error takes precedence over both the binding decision and
+			// box validation, even after an earlier host was accepted.
+			fault := &fs.PathError{Op: "open", Path: "chart.svg", Err: fs.ErrNotExist}
+			var host SourceRef
+			var visited []string
+			opts := LoadOptions{SourceName: "report.html", ResolveBox: func(src SourceInfo) (layout.Box, bool, error) {
+				visited = append(visited, src.Name)
+				switch src.Name {
+				case "div":
+					return first, true, nil
+				case "section":
+					host = src.Source
+					return tc.box, tc.bind, fault
+				}
+				return layout.Box{}, false, nil
+			}}
+			doc, err := Load(strings.NewReader(input), opts)
+			checkBoxLoadFailure(t, doc, err, host, "box.resolve", fs.ErrNotExist)
+			var original *fs.PathError
+			if !errors.As(err, &original) || original != fault {
+				t.Fatal("lost original resolver error", err)
+			}
+			if !slices.Equal(visited, []string{"body", "div", "section"}) {
+				t.Fatalf("expected resolution to stop at the failing host, visited %v", visited)
+			}
+		})
+	}
+}
+
 func TestResolveBoxClaimScope(t *testing.T) {
 	image, err := NewImageBox(ImageSpec{Name: "chart", Width: 40, Height: 20, Output: &neutralFitPayload{}})
 	if err != nil {
@@ -87,27 +172,104 @@ func TestResolveBoxClaimScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A second host cannot consume the same image through a different
-	// assembly. The failure must not reserve the image for future loads.
-	var second SourceRef
-	opts := LoadOptions{ResolveBox: func(src SourceInfo) (layout.Box, bool, error) {
+	duplicate, err := layout.HBox(panel, panel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, ok, err := BoxImage(image)
+	if err != nil || !ok {
+		t.Fatal("missing image identity", err)
+	}
+	for _, tc := range []struct {
+		name  string
+		input string
+		box   layout.Box
+		path  []int
+	}{
+		{"within one host", `<section></section>`, duplicate, []int{1, 0}},
+		{"across hosts", `<div></div><section></section>`, panel, []int{0}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var host SourceRef
+			opts := LoadOptions{SourceName: "report.html", ResolveBox: func(src SourceInfo) (layout.Box, bool, error) {
+				switch src.Name {
+				case "div":
+					return image, true, nil
+				case "section":
+					host = src.Source
+					return tc.box, true, nil
+				}
+				return layout.Box{}, false, nil
+			}}
+			doc, err := Load(strings.NewReader(tc.input), opts)
+			checkBoxLoadFailure(t, doc, err, host, "box.interior", ErrOverlappingContent)
+			var conflict *CoverageError
+			if !errors.As(err, &conflict) || conflict.Source != info.Source || !slices.Equal(conflict.Path, tc.path) {
+				t.Fatalf("expected image conflict at placement %v, got %v", tc.path, conflict)
+			}
+			// A failed load must not reserve the image for future loads.
+			loaded(t, `<div></div>`, opts)
+		})
+	}
+}
+
+func TestResolveBoxParagraphClaims(t *testing.T) {
+	// Fit the paragraph alone so only its text ranges and completion are
+	// claimed. A repeated CSS opening edge would mask a range conflict.
+	source := loaded(t, `<p>AB</p>`, LoadOptions{})
+	p, session := prepared(t, source, &mockPreparer{})
+	g := p.Groups()[0]
+	start, err := p.ParagraphChild(g.Owner, FitContinuation{}, g.Group)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := NewFitterFrom(p, session, start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fit := func(from FitContinuation, height float32, want string) (layout.Box, FitContinuation) {
+		t.Helper()
+		req := FitRequest{Width: 100, Height: height, Continuation: from}
+		choice := selectedFit(t, p, session, f, req, neutralFitter{})[0]
+		paragraphs := choice.Fragment().Paragraphs()
+		if len(paragraphs) != 1 || string(paragraphs[0].Output.(*neutralFitPayload).text) != want {
+			t.Fatalf("expected a selection of %q, got %+v", want, paragraphs)
+		}
+		box, err := choice.Box()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return box, choice.Continuation()
+	}
+	prefix, rest := fit(start, 10, "A")
+	suffix, _ := fit(rest, 10, "B")
+	whole, _ := fit(start, 20, "AB")
+	if err := session.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	const input = `<div></div><section></section>`
+	var host SourceRef
+	second := whole
+	opts := LoadOptions{SourceName: "report.html", ResolveBox: func(src SourceInfo) (layout.Box, bool, error) {
 		switch src.Name {
 		case "div":
-			return image, true, nil
+			return prefix, true, nil
 		case "section":
-			second = src.Source
-			return panel, true, nil
+			host = src.Source
+			return second, true, nil
 		}
 		return layout.Box{}, false, nil
 	}}
-	d, err := Load(strings.NewReader(`<div></div><section></section>`), opts)
-	var diag Diagnostic
+	doc, err := Load(strings.NewReader(input), opts)
+	checkBoxLoadFailure(t, doc, err, host, "box.interior", ErrOverlappingContent)
 	var conflict *CoverageError
-	if d != nil || !errors.As(err, &diag) || diag.Source != second ||
-		!errors.As(err, &conflict) || !errors.Is(err, ErrOverlappingContent) {
-		t.Fatalf("expected conflicting claims at the second host, got %v, %v", d, err)
+	if !errors.As(err, &conflict) || conflict.Source != g.Group.SourceIdentity() {
+		t.Fatal("expected overlap on the original paragraph", err)
 	}
-	loaded(t, `<section></section>`, opts)
+	// The same two hosts can consume adjacent ranges of that paragraph.
+	second = suffix
+	loaded(t, input, opts)
 }
 
 func TestResolveBoxAdmission(t *testing.T) {
@@ -123,6 +285,10 @@ func TestResolveBoxAdmission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	foreign, err := layout.NewRetainedBox(layout.CompositionSpec{}, layout.BoxAttachment{Payload: &neutralFitPayload{}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		name, input string
 		box         layout.Box
@@ -130,27 +296,31 @@ func TestResolveBoxAdmission(t *testing.T) {
 		cause       error
 	}{
 		{"inline", `<div style="display:inline"></div>`, fixed, "box.host", layout.ErrUnsupportedCapability},
+		{"inline block", `<div style="display:inline-block"></div>`, fixed, "box.host", layout.ErrUnsupportedCapability},
+		{"markerless list item", `<div style="display:list-item;list-style:none"></div>`, fixed, "box.host", layout.ErrUnsupportedCapability},
+		{"inline ancestor", `<span><div></div></span>`, fixed, "box.host", layout.ErrUnsupportedCapability},
 		{"atomic ancestor", `<section style="display:inline-block"><div></div></section>`, fixed, "box.host", layout.ErrUnsupportedCapability},
+		{"marked ancestor", `<ul><li><div></div></li></ul>`, fixed, "box.host", layout.ErrUnsupportedCapability},
+		{"table ancestor", `<table><thead><tr><th style="vertical-align:top"><div></div></th></tr></thead></table>`, fixed, "box.host", layout.ErrUnsupportedCapability},
 		{"text", `<div>A</div>`, fixed, "box.host", layout.ErrUnsupportedCapability},
+		{"collapsible whitespace", `<div> </div>`, fixed, "box.host", layout.ErrUnsupportedCapability},
+		{"empty child", `<div><span></span></div>`, fixed, "box.host", layout.ErrUnsupportedCapability},
 		{"suppressed child", `<div><span style="display:none"></span></div>`, fixed, "box.host", layout.ErrUnsupportedCapability},
 		{"routed child", `<div><aside style="flow-into:notes">Note</aside></div>`, fixed, "box.host", layout.ErrUnsupportedCapability},
 		{"invalid box", `<div></div>`, layout.Box{}, "box.interior", layout.ErrInvalidBox},
 		{"declared cuts", `<div></div>`, split, "box.interior", layout.ErrUnsupportedCapability},
+		{"foreign attachment", `<div></div>`, foreign, "box.interior", ErrUnsupportedBox},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var host SourceRef
-			d, err := Load(strings.NewReader(tc.input), LoadOptions{ResolveBox: func(src SourceInfo) (layout.Box, bool, error) {
+			d, err := Load(strings.NewReader(tc.input), LoadOptions{SourceName: "report.html", ResolveBox: func(src SourceInfo) (layout.Box, bool, error) {
 				if src.Name != "div" {
 					return layout.Box{}, false, nil
 				}
 				host = src.Source
 				return tc.box, true, nil
 			}})
-			var diag Diagnostic
-			if d != nil || !errors.As(err, &diag) || !errors.Is(err, tc.cause) ||
-				diag.Code != tc.code || diag.Source != host || host.NodeID == 0 {
-				t.Fatalf("expected rejection at %+v, got %v, %v", host, d, err)
-			}
+			checkBoxLoadFailure(t, d, err, host, tc.code, tc.cause)
 		})
 	}
 }
