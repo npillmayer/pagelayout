@@ -2,8 +2,8 @@ package content
 
 import "github.com/npillmayer/css-box-layout/layout"
 
-// EmptyRange certifies a source range with no text, atomics, paint, spacing or
-// nonzero definite width. It is conservative: unproved cases return false.
+// EmptyRange certifies a source range with no text, atomics, custom interiors,
+// paint, spacing or nonzero definite width. Unproved cases return false.
 // Endpoints must lie within the supplied block root. This only inspects prepared
 // source values; callers still need a real structural continuation to advance.
 // Empty owning annotations remain in the source and must be processed before
@@ -40,7 +40,7 @@ func (p *PreparedSnapshot) EmptyRange(root Box, from, to LogicalPosition) bool {
 		if !intersects(n.BoxID) {
 			return true
 		}
-		if n.Marker != nil || n.Box == layout.BoxInlineBlock || n.Style == nil {
+		if n.Marker != nil || n.Box == layout.BoxInlineBlock || n.Box == layout.BoxCustom || n.Style == nil {
 			return false
 		}
 		style := n.Style

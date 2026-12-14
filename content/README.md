@@ -623,10 +623,10 @@ to a block boundary without paragraph coverage. Source positions never authorize
 resumption or establish that an anchor was placed.
 
 `prepared.EmptyRange(root, from, to)` can certify a range without text, atomics,
-paint, spacing or nonzero definite width. False also covers invalid or unproved
-ranges. True is not a continuation: a custom coordinator must still advance via
-the fitter and account for owning annotations. Use root pagination to handle
-empty spans automatically.
+custom interiors, paint, spacing or nonzero definite width. False also covers
+invalid or unproved ranges. Even when the result is true, a custom coordinator
+must advance via the fitter and account for owning annotations. Use root
+pagination to handle empty spans automatically.
 
 ## Supply a custom backend
 

@@ -76,3 +76,31 @@ func TestEmptyRangeStopsAtSourceBoundary(t *testing.T) {
 		t.Fatal("accepted interval outside subtree")
 	}
 }
+
+func TestEmptyRangeCustomInterior(t *testing.T) {
+	// Only the middle span has material. Its CSS wrapper has no children,
+	// text, decoration or spacing of its own.
+	const source = `<body><section></section><div style="break-before:page"></div>` +
+		`<section style="break-before:page"></section></body>`
+	d := loaded(t, source, LoadOptions{ResolveBox: func(src SourceInfo) (layout.Box, bool, error) {
+		if src.Name != "div" {
+			return layout.Box{}, false, nil
+		}
+		box, err := layout.EmptyBox(40, 20)
+		return box, true, err
+	}})
+	p, _ := prepared(t, d, &mockPreparer{})
+	tree := d.Residual()
+	from, to := d.TreeBounds(tree.Tree)
+	events, err := d.EventPositions()
+	if err != nil || len(events) != 2 {
+		t.Fatal(events, err)
+	}
+	start, end := events[0].Position, events[1].Position
+	if p.EmptyRange(tree.Root, from, to) || p.EmptyRange(tree.Root, start, end) {
+		t.Fatal("certified a range containing a custom interior as empty")
+	}
+	if !p.EmptyRange(tree.Root, from, start) || !p.EmptyRange(tree.Root, end, to) {
+		t.Fatal("custom interior prevented certification of an adjacent empty span")
+	}
+}

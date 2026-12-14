@@ -134,7 +134,9 @@ vectors cannot establish interchangeable continuations.
 material to the current stop using the structural fitter. It processes due
 owners without manufacturing a page. An empty main interval can still require
 a notes-only page. Spacing, paint, definite widths and atomics can prevent
-certification. Page numbering or metadata alone never justifies a new page.
+certification. A range containing a custom interior always requires fitting,
+even when its wrapper has no text or children. Page numbering or metadata
+alone never justifies a new page.
 
 ## One page attempt
 
