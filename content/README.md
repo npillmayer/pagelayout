@@ -73,6 +73,50 @@ Content is styled in its original HTML context. Selectors and inheritance use
 that document, including ancestors outside a routed branch. Receiving frames
 and template styles have no effect on these source styles.
 
+## Insert a fixed box between paragraphs
+
+Use [`LoadOptions.ResolveBox`](load.go) when a chart or panel should travel
+with the surrounding text. Give it an empty block where it belongs.
+
+```html
+<p>Quarterly sales</p>
+<div data-tyse-box="sales-chart" style="padding:4px"></div>
+<p>December was the busiest month.</p>
+```
+
+The [runnable example](resolve_box_example_test.go) matches the attribute
+and calls `content.NewImageBox` with the monthly totals. The attribute
+is an application convention. An ordinary load leaves the `div` empty.
+Run the example from the `pagelayout` module root.
+
+```sh
+go test ./content -run '^ExampleLoadOptions_resolveBox$' -count=1 -v
+```
+
+`Load` calls the resolver synchronously after routing, before normalization.
+It offers a copy of `SourceInfo` for each participating main-tree element
+in source order, including `body`. The callback receives no frame width.
+
+| Return | Effect |
+| --- | --- |
+| `layout.Box{}, false, nil` | Keep ordinary HTML processing. Omitting the resolver does the same. |
+| `box, true, nil` | Bind the finished box. The element retains its source identity, CSS edges and paint. |
+| Any non-nil error | Stop loading. The returned document is nil and the error retains the cause. |
+
+Choose a static block in normal block flow. Leave **no children**, even
+whitespace or hidden elements. A list item cannot host the box. Inline,
+inline-block, table and visibly marked list ancestors exclude a binding.
+Use a finished box without declared cuts, and keep source claims disjoint
+across bindings. See [admission and diagnostics](../doc/CONTENT-LOADING.md#fixed-box-bindings)
+for the checks.
+
+Prepare and [paginate the document](../README.md#paginate-and-deliver-a-document)
+as usual. The box can move intact to a later frame. Its size stays fixed.
+To inspect it, use [`SelectedBox.Interior`](#inspect-selected-box-subtrees).
+To draw it, call [`WalkPage`](../paint/README.md#order-and-placement) and
+supply `Decorations.Image` for any image attachments. Keep borrowed fonts
+and images available through painting.
+
 ## Work with channels and residual content
 
 `Channels()` returns `main` first, then secondary names in first-occurrence order.
@@ -161,8 +205,9 @@ original styles. Content CSS is never applied to a template collection implicitl
 The accepted profile includes static block/inline flow, inline-block interiors,
 content-box sizing, positive font sizes, normal/pre whitespace and normal
 line-height and the bounded native table profile below. Hyphenation metadata is
-preserved as authored. Floats, image content, constrained heights and unsupported
-resource requirements produce errors.
+preserved as authored. Floats, HTML `img` elements, constrained heights and
+unsupported resource requirements produce errors. A [supplied image box](#insert-a-fixed-box-between-paragraphs)
+gets its data and dimensions from the caller.
 Scripts do not execute and no resources are fetched.
 
 For unordered lists, choose `disc`, `circle`, `square` or `none` and set the
@@ -730,7 +775,9 @@ See the [producer and formatter examples](../../tyse-api/compose/README.md#scope
 
 ## Explicit custom blocks
 
-Wrap a fixed or responsive interior in `NewBlock`. Start with
+For a separate region supplied by the caller, wrap a fixed or responsive
+interior in `NewBlock`. For a position in HTML, use
+[`ResolveBox`](#insert-a-fixed-box-between-paragraphs). Start an explicit block with
 `layout.DefaultComputedStyle()` for auto width and zero edges.
 Use `MeasureBlock` for intrinsic widths and `FitBlocks` for a finite receiver.
 

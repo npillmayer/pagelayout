@@ -50,6 +50,12 @@ The [executable Go example](example_test.go) prepares and selects a real page,
 closes preparation, and walks text around an inline-block with its own paragraph.
 It reports glyph and decoration callbacks without requiring a PDF backend.
 
+The [bookshop example](../../../tyse-api/internal/integration/paint_custom_document_test.go)
+uses one `WalkPage` call for the [entire page](../../../tyse-api/compose/testdata/proof/custom-document.svg).
+The same glyph callback receives the HTML paragraphs and the chart's generated
+labels. `Image` receives the bars in between. The supplied positions already
+include the frame, wrapper padding and placement within each chart row.
+
 ## Consume only the supplied glyph range
 
 This diagnostic callback writes the selected GIDs and final page origins. The

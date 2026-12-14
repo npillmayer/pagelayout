@@ -5,8 +5,10 @@ prepared material and keep one result. A trial leaves its input reusable. Its
 result separates **what to paint** from **where to resume**. A formatter can
 arrange children without gaining authority to advance a page register.
 
-The [composition guide](../../tyse-api/compose/README.md) and
-[block flow guide](../../tyse-api/flow/README.md) contain client examples.
+For a box at a particular place in HTML, start with
+[fixed boxes in document flow](#fixed-boxes-in-document-flow). The
+[composition guide](../../tyse-api/compose/README.md) and
+[block flow guide](../../tyse-api/flow/README.md) cover caller-managed regions.
 [Open design questions](#open-design-questions) describe capabilities outside
 the current Go API.
 
@@ -229,7 +231,7 @@ none. Its children remain inspectable through `layout.WalkBox`. Detached handles
 join to source facts by `SourceIdentity()`. `content.NewImageBox` associates
 explicit dimensions and a fresh generated identity with a named, cloneable
 immutable image resource. `BoxImage` provides inspection. The host supplies
-the decoded resource.
+the payload and its drawing callback.
 
 [`paint.WalkBox`](../paint/README.md) and its
 [typography counterpart](../paint/typography/README.md) preflight coverage,
@@ -288,6 +290,33 @@ Synchronous preparation is checked around the call. A failed service operation
 aborts the invocation even if the callback ignores its error. Newly created
 preparations roll back on failure, preserving earlier values and cleanup causes.
 `*layout.ExtensionError` associates the cause with the capability.
+
+## Fixed boxes in document flow
+
+The application returns a finished `layout.Box` from
+[`content.LoadOptions.ResolveBox`](../content/README.md#insert-a-fixed-box-between-paragraphs).
+The [loader](CONTENT-LOADING.md#fixed-box-bindings) attaches it to an empty
+static block in the main tree. The wrapper's `content.Box` identifies the
+source element. The two boxes have different jobs.
+
+1. **Fit the wrapper.** CSS resolves the outer width and edges in each
+   candidate frame. The interior retains its allocation. The structural
+   fitter accounts for preceding siblings and can break before or after
+   the block. [`EmptyRange`](../content/empty.go) cannot skip a custom
+   wrapper even when it is the document's only material.
+2. **Freeze the choice.** [Fragment construction](../content/fit.go) pairs
+   each selected wrapper with its entry from `CustomSelections()`.
+   [Frame composition](../content/compose.go) checks the translated bounds.
+   The wrapper already accounts for the interior's height.
+3. **Deliver the page.** [`SelectedBox.Interior()`](../content/selected.go)
+   returns the selected box separately from `Children()`. [`WalkPage`](PAINT.md#traversal-order)
+   enters it at the wrapper's content origin. The selection survives session
+   closure while the caller keeps borrowed rendering resources available.
+
+The [bookshop example](../../tyse-api/internal/integration/paint_custom_document_test.go)
+uses `compose` to build a chart. The engine receives only the finished box.
+The binding accepts neither a responsive formatter nor declared cuts.
+The independent operations below support both in caller-supplied regions.
 
 ## Custom blocks and persistent flows
 

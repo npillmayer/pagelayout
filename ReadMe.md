@@ -29,6 +29,12 @@ packages. Use [`compose`](../tyse-api/compose/README.md#prepare-supplied-text)
 to lay out a paragraph without a template and [`flow`](../tyse-api/flow/README.md)
 to try a queue of custom blocks in a region you supply.
 
+For a chart between HTML paragraphs, [bind a fixed box](content/README.md#insert-a-fixed-box-between-paragraphs)
+with `content.LoadOptions.ResolveBox`. The chart and paragraphs share the
+main branch. The paginator chooses their frames and page breaks. See the
+[bookshop example](../tyse-api/internal/integration/paint_custom_document_test.go)
+and [rendered page](../tyse-api/compose/testdata/proof/custom-document.svg).
+
 ## Prepare the inputs
 
 A template frame receives a channel through `flow-from`. Use `flow-from: main`
@@ -203,7 +209,9 @@ frame widths, inline-blocks, manual hyphenation and deferred notes/figures.
 Use [`paint.WalkPage`](paint/README.md) for the supported box painting order.
 Supply page/frame/box decoration callbacks and a paragraph consumer that enters
 atomic interiors at its existing playback anchors. The walker handles shared
-block phases, frame attachment and continuation edges.
+block phases, frame attachment and continuation edges. It also visits each
+selected custom interior at its wrapper's content origin. Supply `Marker`
+and `Image` callbacks whenever those resources occur, including in a chart.
 [`paint/typography.WalkPage`](paint/typography/README.md) supplies the paragraph join
 for frozen typography output, submitting glyph ranges around existing atomic
 anchors. Drawing and page lifecycle remain with the consumer.

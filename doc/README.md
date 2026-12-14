@@ -51,6 +51,7 @@ go test . -run '^TestPaginateTwoSpansAndExactTransition$' -count=1 -v
 | Express frame relationships in HTML | [Constraint language](CONSTRAINT-AUTHORING.md) | [Parser API](../template/dsl/README.md) and [collections](../examples/constraints/README.md) |
 | Fit notes by content height or supply a Go solver | [Frame geometry and page trials](FRAME-CONSTRAINTS.md) | [Constrained pagination](../frame_constraints_example_test.go) |
 | Inspect source styles, routes, lists or tables | [Content loading](CONTENT-LOADING.md) | [Content API](../content/README.md) and [expected queues](../content/testdata/README.md) |
+| Insert a finished box between paragraphs | [Fixed boxes in document flow](API.md#fixed-boxes-in-document-flow) | [Resolver example](../content/resolve_box_example_test.go) and [rendered page](../../tyse-api/compose/testdata/proof/custom-document.svg) |
 | Supply fonts, measure a block or resume a paragraph | [Preparation and fitting](PREPARATION.md) | [Typography setup](../preparation/typography/README.md) and [two widths](../preparation/typography/testdata/README.md) |
 | Trace a collapsed space, preserved LF or overflow | [Whitespace](WHITESPACE.md) | [Source and continuation cases](../preparation/typography/pre_admission_test.go) |
 | Prepare a label, compose boxes or bind a custom formatter | [Extension API design](API.md) | [Extension examples](../../tyse-api/compose/README.md) and [rendered assemblies](../../tyse-api/compose/testdata/proof/README.md) |

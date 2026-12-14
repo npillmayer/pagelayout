@@ -20,15 +20,19 @@ callback interfaces.
 1. Draw the page decoration. Visit frames in catalog order, including unused
    frames. Use the actual `Page.Frames()` geometry. For a content-sized frame
    the catalog's defaults can differ from the selected rectangles.
-2. Within each frame draw its decoration, then ordinary block decorations in
-   structural preorder across **all** selected roots. Draw each background
-   before its borders. A routed root, flow-root or anonymous block does not
-   introduce an extra pass.
+2. Within each frame draw its decoration, then block decorations in structural
+   preorder across **all** selected roots, including custom wrappers. Draw
+   each background before its borders. A routed root, flow-root or anonymous
+   block does not introduce an extra pass.
 3. Visit the contents in order. Outside list markers precede their item's
    contents. Inside markers precede their selected paragraph, even in a
    detached paragraph scope. Use the selected occurrence's rectangle and
    local ink. A consumed marker has no second occurrence on continuation.
-4. When a paragraph reaches an inline-block anchor, enter that atomic
+4. On reaching a [custom wrapper](API.md#fixed-boxes-in-document-flow),
+   visit its finished interior at the resolved content origin, then continue
+   with the next sibling. `SelectedBox.Interior()` gives inspection access.
+   Painting it separately from `WalkPage` would duplicate the output.
+5. When a paragraph reaches an inline-block anchor, enter that atomic
    interior. Apply the same decoration and content phases inside it, then
    continue the outer paragraph. Empty selected paragraphs and objects
    still participate even when there are no glyphs.
@@ -49,9 +53,11 @@ For [finished assemblies](API.md#finished-geometry-and-logical-coverage),
 manual children follow declaration order. Spacers paint nothing. Native
 attachments reuse the same block and paragraph traversal. A path from the
 assembly root identifies a placement independently of source identity.
-`WalkBox` omits page and frame callbacks. It validates attachments, coverage
-and required callbacks before drawing, including image and marker callbacks
-when applicable. Image decoding and drawing belong to the host.
+`WalkBox` omits page and frame callbacks. Both walkers check the required
+callbacks for finished assemblies before drawing. For example, a missing
+`Decorations.Image` inside a [nested custom box](../paint/custom_box_test.go)
+fails before the first page callback. Image decoding and drawing belong to
+the host.
 
 ## Coordinate systems
 
@@ -60,7 +66,8 @@ when applicable. Image decoding and drawing belong to the host.
 | Frame border and `ContentBox` | Page-local CSS pixels. Content origin already includes the frame position and edges. |
 | Frozen fragment and composed paragraph | Relative to the frame's content origin, with sibling placement included. |
 | `Decorations.Box` rectangle | Page-local CSS pixels after resolving the `RelativeTo` chain through parent content origins. Effective split edges are already selected. |
-| `Paragraph.PageX` and `PageY` | Composed paragraph origin plus the frame's content origin once. |
+| `Decorations.Image` rectangle | Page-local CSS pixels, including wrapper padding and all manual placements. |
+| `Paragraph.PageX` and `PageY` | Page-local CSS pixels, including frame attachment and any enclosing finished-box placements. |
 | Typed glyph callback | Translation and local glyph coordinates in big points (bp), Y increasing downwards. |
 
 For a frame content origin of (20, 40) px and a composed paragraph origin

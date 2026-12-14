@@ -105,6 +105,10 @@ template, content and neutral paint packages stay independent of typography.
 
 - For a preview, the catalog is enough. Previewing a valid arrangement cannot
   establish that content drains or that the dynamic pagination profile accepts it.
+- For a chart in the main text, [bind a finished box](API.md#fixed-boxes-in-document-flow)
+  to an empty block during loading. The element owns the CSS wrapper. The
+  paginator selects the entire interior with that wrapper and the page
+  walker visits it between the surrounding paragraphs.
 - For a paragraph or custom panel, the [extension guide](../../tyse-api/compose/README.md)
   covers layout without a template. A custom block queue is separate from the
   source document's channel queues. See [the design](API.md#custom-blocks-and-persistent-flows).

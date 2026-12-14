@@ -45,12 +45,7 @@ requires explicit [ownership](SHIPOUT.md#ownership-and-pagespans).
 4. [Validate routes and partition](../content/route.go) independent render
    trees. Each active source belongs to exactly one destination. Suppressed,
    inert and metadata nodes retain provenance without entering a queue.
-5. Optionally [resolve fixed interiors](../content/resolve_box.go) using
-   `LoadOptions.ResolveBox`. The loader offers copied element facts in main
-   tree order. Only an empty static block can host an indivisible interior.
-   The element retains its source identity and computed outer style. Failure
-   aborts loading with a source-located diagnostic. [Page painting](../paint/README.md#order-and-placement)
-   visits the selected interior at the wrapper's content origin.
+5. Optionally [resolve fixed interiors](#fixed-box-bindings) in the main tree.
 6. [Normalize](../content/normalize.go) each tree through
    `layout.BuildLayoutTreesWithProvenance`. The core creates anonymous boxes,
    splits inline structures around blocks and handles collapsible indentation.
@@ -95,6 +90,39 @@ first-occurrence order, including names with no matching template.
 A queue entry denotes a whole branch root. Deriving a queue or bank leaves
 the old value usable. A partial head's exact cursor belongs to pagination
 state. Registers hold neither preparation handles nor mutable progress.
+
+## Fixed box bindings
+
+[`LoadOptions.ResolveBox`](../content/load.go) runs after input, CSS profile
+and routing checks succeed. The [resolver walk](../content/resolve_box.go)
+offers a copied `SourceInfo` for each participating main-tree element in
+preorder, starting at `body`. It skips text, suppressed subtrees and branches
+routed to other channels. The copy still describes the original source
+children and computed text style. The loader supplies no frame width.
+The application can prepare labels using its own services and `src.TextStyle`.
+
+The callback can decline any element. Only a positive binding triggers the
+host and interior checks. The loader calls `layout.FixedBlock(box)` and
+stores its result in `RenderNode.Custom` on the private projection.
+Normalization preserves the
+element's source identity, outer style and paint on a `BoxCustom` leaf.
+Its finished contents add no HTML paragraph group or queue entry. See the
+[loader example](../content/resolve_box_example_test.go) and
+[document fitting contract](API.md#fixed-boxes-in-document-flow).
+
+| Normalization diagnostic | Cause |
+| --- | --- |
+| `box.resolve` | The callback returned an error, regardless of its other results. |
+| `box.host` | The host has source children, is replaced or is a list item. The host and its ancestors must be static block flow or flow-root boxes without visible list markers. Even collapsible whitespace, suppressed elements and routed children count as children. |
+| `box.interior` | The returned box is invalid, declares fragmentation, contains an unsupported attachment or conflicts with another source claim. |
+
+[Coverage checks](../content/finished_box.go) include nested interiors and
+span all bindings in one load. Two disjoint ranges of a paragraph can
+coexist. Reusing the same image box or overlapping paragraph ranges fails
+with `content.ErrOverlappingContent`. A source-less spacer can be reused.
+The [first failure](../content/resolve_box_test.go) stops resolution and
+returns a nil document. The `*content.LoadError` locates the element and
+preserves the cause for `errors.Is` and `errors.As`.
 
 ## Supported HTML and CSS
 

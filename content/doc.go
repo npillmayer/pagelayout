@@ -10,6 +10,11 @@
 // Readers remain caller-owned; no resources or fonts are fetched and no scripts
 // are executed. [LoadError] preserves ordered source/CSS diagnostics and causes.
 //
+// To embed a finished, indivisible box between paragraphs, set ResolveBox
+// on [LoadOptions]. The loader keeps the empty main-flow block's source and
+// CSS style. [SelectedBox.Interior] exposes its interior after fitting.
+// The page walker visits it automatically at the wrapper's content origin.
+//
 // [Document.Bank] holds whole branch-root [Box] values in source order. Derived
 // banks do not mutate the document. Box identity includes snapshot and tree;
 // inspection returns copied source, style and structural descriptions. Boxes keep

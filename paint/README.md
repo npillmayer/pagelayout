@@ -105,6 +105,12 @@ scope. Ordinary block phases span all roots in the receiving frame. Paragraph
 children are visited only by atomic entry; there is no second flat paragraph pass.
 Empty selected paragraphs and atomic boxes still receive their callbacks.
 
+For example, the [padded chart test](custom_box_test.go) places the wrapper
+at (13, 33) px. Its 4 px left and 3 px top padding put the image at (17, 36).
+Draw the wrapper in `Box` and the chart in `Image` using their supplied
+rectangles. Calling `WalkBox` from `Box` would draw the chart twice and too
+early. The walker visits it between the two paragraph callbacks.
+
 All supplied coordinates use CSS pixels. Page and frame descriptors are already
 page-local. A box's additional `pageBorder` rectangle resolves its `RelativeTo`
 chain of parent content origins and adds the receiving frame's content origin
@@ -147,6 +153,7 @@ From the pagelayout module directory, with the module's sibling checkouts:
 
 ```sh
 go test ./paint -run '^Example' -v
+go test ./paint -run '^Test(CustomBoxPaginationAndPaint|NestedCustomBoxPainting)$' -count=1 -v
 ```
 
 The example uses the sibling Gentium Plus font and reports the origin of
