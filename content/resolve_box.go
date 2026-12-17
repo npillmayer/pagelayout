@@ -7,18 +7,18 @@ import (
 
 // Walk the private residual projection. SourceInfo still describes the original
 // HTML children, including those omitted by styling or routed to another tree.
-func resolveBoxes(p *partitionProjection, sources []SourceInfo, opts LoadOptions) error {
+func resolveBoxes(p *partitionProjection, s *snapshot, opts LoadOptions) error {
 	claims := make(map[layout.BoxSourceRef][]boxClaim)
-	bound := make(map[layout.Capability]bool)
+
 	var visit func(*layout.RenderNode, bool) error
 	visit = func(n *layout.RenderNode, blocked bool) error {
-		src := sources[n.ID]
+		src := s.sources[n.ID]
 		if src.Kind != html.ElementNode {
 			return nil
 		}
 		id := sourceID(n.ID)
 		var box layout.Box
-		var custom layout.CustomBlock
+		var custom ContainerDeclaration
 		var fixed, formatted bool
 		var err error
 		if opts.ResolveBox != nil {
@@ -45,15 +45,21 @@ func resolveBoxes(p *partitionProjection, sources []SourceInfo, opts LoadOptions
 				return materialError(p, id, "box.host", "custom interior requires an empty static block in normal flow", layout.ErrUnsupportedCapability)
 			}
 			if formatted {
-				key := custom.Capability()
+				key := custom.block.Capability()
 				if !key.Valid() {
 					return materialError(p, id, "box.interior", "formatted declaration required", layout.ErrInvalidCapability)
 				}
-				if bound[key] {
+				if _, exists := s.containers[key]; exists {
 					return materialError(p, id, "box.interior", "formatter capability already bound to another host", layout.ErrInvalidCapability)
 				}
-				bound[key] = true
-				n.Custom = custom
+				if err := custom.reserve(claims); err != nil {
+					return materialError(p, id, "box.interior", "responsive input already claimed", err)
+				}
+				if s.containers == nil {
+					s.containers = make(map[layout.Capability]ContainerDeclaration)
+				}
+				s.containers[key] = custom
+				n.Custom = custom.block
 				return nil
 			}
 			if box.Fragmentation().Valid() {

@@ -158,6 +158,50 @@ func TestImageBoxOwnershipAndLogicalCoverage(t *testing.T) {
 	}
 }
 
+func TestFinishedBoxOwnsNativeGeometry(t *testing.T) {
+	input, session := generatedFixture(t)
+	box, _ := trialParagraph(t, input, session, 100, 20)
+	info, ok := box.Info()
+	if !ok {
+		t.Fatal("missing paragraph box")
+	}
+	a, err := box.Attachment()
+	if err != nil || len(a.Paragraphs) != 1 {
+		t.Fatal(a, err)
+	}
+	spec := layout.CompositionSpec{Width: info.Width, Height: info.Height}
+	// Even an exact copy of the inspection data cannot transfer ownership.
+	// The second case changes just the owner's text overflow policy.
+	for _, changePolicy := range []bool{false, true} {
+		a.Paragraphs[0].AllowTextOverflow = changePolicy
+		copy, err := layout.NewRetainedBox(spec, a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		parent, err := layout.VBox(copy)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := ValidateBox(parent); !errors.Is(err, ErrUnsupportedBox) {
+			t.Fatal("accepted copied payload", changePolicy, err)
+		}
+		if f, err := BoxFragment(copy); f != nil || !errors.Is(err, ErrUnsupportedBox) {
+			t.Fatal("exposed mismatched paint data", f, err)
+		}
+	}
+	// A genuine placement may overflow its parent. Finite fit is separate.
+	parent, err := layout.Compose(layout.CompositionSpec{Width: 100, Height: 1, Children: []layout.Placement{{Box: box}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateBox(parent); err != nil {
+		t.Fatal(err)
+	}
+	if fits, err := layout.BoxFits(parent, 100, 1); err != nil || fits {
+		t.Fatal("lost descendant bounds", fits, err)
+	}
+}
+
 func TestFinishedBoxCoversEmptyAtomicInteriorContainers(t *testing.T) {
 	doc := loaded(t, `<body><span style="display:inline-block;width:10px"><p></p></span></body>`, LoadOptions{})
 	p, s := prepared(t, doc, &mockPreparer{})

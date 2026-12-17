@@ -231,6 +231,7 @@ type materialTree struct {
 }
 
 type snapshot struct {
+	containers    map[layout.Capability]ContainerDeclaration
 	cellAlignment map[layout.NodeID]string
 	generated     *generatedSource // Native paragraph source without HTML/DOM identity.
 	// Non-nil only for detached output inspection. All source/execution fields

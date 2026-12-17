@@ -53,12 +53,11 @@ func (t Table) Geometry() layout.TableSnapshot {
 // BoxTable inspects a completed native table root, without layout or preparation.
 // A plain Box or an enclosing CSS block is not implicitly converted to a table.
 func BoxTable(box layout.Box) (Table, error) {
-	a, err := box.Attachment()
+	p, err := nativePayload(box)
 	if err != nil {
 		return Table{}, err
 	}
-	p, ok := a.Payload.(*finishedBoxPayload)
-	if !ok || p == nil || p.table == nil {
+	if p == nil || p.table == nil {
 		return Table{}, layout.ErrUnsupportedTable
 	}
 	return Table{p.table}, nil
@@ -181,8 +180,7 @@ func retainedTablePart(input *FitFragment, root Box) (layout.Box, error) {
 	if err != nil {
 		return layout.Box{}, err
 	}
-	attachment.Payload = &finishedBoxPayload{fragment: detached, claims: claims}
-	return layout.NewRetainedBox(layout.CompositionSpec{Width: w, Height: h}, attachment)
+	return newFinishedBox(layout.CompositionSpec{Width: w, Height: h}, attachment, finishedBoxPayload{fragment: detached, claims: claims})
 }
 
 // TableBreakSpec explicitly declares grouping and a client fragmenter capability.
@@ -230,7 +228,8 @@ func NewTableBlock(box layout.Box, spec TableBreakSpec) (Block, error) {
 	}
 	permit := &headerPermission{}
 	hi, _ := t.header.Info()
-	prefix, err := layout.NewRetainedBox(layout.CompositionSpec{Width: hi.Width, Height: hi.Height, Children: []layout.Placement{{Box: t.header}}}, layout.BoxAttachment{Payload: &finishedBoxPayload{header: permit}})
+	specHeader := layout.CompositionSpec{Width: hi.Width, Height: hi.Height, Children: []layout.Placement{{Box: t.header}}}
+	prefix, err := newFinishedBox(specHeader, layout.BoxAttachment{}, finishedBoxPayload{header: permit})
 	if err != nil {
 		return Block{}, err
 	}

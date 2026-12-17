@@ -19,6 +19,7 @@ type pageEnumeration struct {
 	t           *template.Template
 	budget      workBudget
 	backend     *pageFitter
+	containers  layout.ContainerExecutor
 	frames      []PageFrame
 	chains      map[string][]int
 	queues      map[string][]content.Box
@@ -46,6 +47,9 @@ func newPageEnumeration(ctx context.Context, r *Pagination, s State, t *template
 		x.cursors = map[string]fitCursor{}
 	}
 	x.backend = &pageFitter{backend: r.backend, budget: &x.budget, ctx: ctx}
+	if !nilFittingBackend(r.containers) {
+		x.containers = pageContainers{r.containers, &x.budget}
+	}
 	x.facts.MainRemaining = s.mainRemaining()
 	x.facts.PendingAtEntry = x.pending(s)
 	for i, f := range t.Frames() {
@@ -134,7 +138,7 @@ func (x *pageEnumeration) fill(ci, fi, hi int, cursor fitCursor, parts []*conten
 		if remaining == 0 {
 			return pageExecutionError(where, ErrLimit)
 		}
-		choices, err := content.Fit(x.ctx, x.r.prepared, x.r.session, f, content.FitRequest{Width: frame.ContentBox.W, Height: frame.ContentBox.H, Continuation: cursor.continuation, Stop: stop, MaxSteps: remaining, DeferVerticalBounds: true}, x.backend)
+		choices, err := content.Fit(x.ctx, x.r.prepared, x.r.session, f, content.FitRequest{Containers: x.containers, Width: frame.ContentBox.W, Height: frame.ContentBox.H, Continuation: cursor.continuation, Stop: stop, MaxSteps: remaining, DeferVerticalBounds: true}, x.backend)
 		if err != nil {
 			return pageExecutionError(where, err)
 		}

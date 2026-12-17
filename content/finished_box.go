@@ -11,7 +11,8 @@ import (
 // ErrOverlappingContent rejects undeclared duplicate logical consumption.
 var ErrOverlappingContent = errors.New("overlapping finished-box content")
 
-// ErrUnsupportedBox denotes an attachment not owned by this content adapter.
+// ErrUnsupportedBox denotes a foreign attachment or a native payload copied
+// onto a different box.
 var ErrUnsupportedBox = errors.New("unsupported finished-box attachment")
 
 // CoverageError identifies the second occurrence of overlapping logical content.
@@ -73,16 +74,29 @@ func (d *sourceDetacher) retain(b Box) Box {
 	return Box{owner, b.tree, b.id}
 }
 
-// A claim is source-qualified logical coverage, not an occurrence ID or a
-// resumable checkpoint. Structural opening/closing obligations are distinct;
-// paragraph ranges include backend steps and explicit empty completion.
+type claimKind uint8
+
+const (
+	claimOpening claimKind = iota + 1
+	claimClosing
+	claimParagraphRange
+	claimMarker
+	claimImage
+	claimParagraphCompletion // includes empty paragraphs
+	claimCustomRange
+	claimReservation // a responsive host reserves every range and edge at load time
+)
+
+// A claim records logical consumption of one source. Paragraph ranges
+// include backend steps. Custom ranges count whole fragmentation units.
 type boxClaim struct {
 	source   layout.BoxSourceRef
-	kind     uint8 // 1 opening, 2 closing, 3 paragraph range, 4 marker, 5 image, 6 paragraph completion, 7 custom unit range
+	kind     claimKind
 	from, to layout.ParagraphPosition
 }
 
 type finishedBoxPayload struct {
+	owner    layout.Box
 	table    *retainedTable
 	header   *headerPermission
 	fragment *FitFragment
@@ -91,6 +105,36 @@ type finishedBoxPayload struct {
 }
 
 func (p *finishedBoxPayload) Clone() layout.FitPayload { return p }
+
+// Bind paint data to the immutable allocation, child placements and owner
+// overflow policies checked by the fitter. A copied attachment can otherwise
+// retain the paint data while omitting its bounds. Set the back-reference
+// once before publication. Wrapping or moving the whole box preserves it.
+func newFinishedBox(spec layout.CompositionSpec, facts layout.BoxAttachment, payload finishedBoxPayload) (layout.Box, error) {
+	facts.Payload = &payload
+	box, err := layout.NewRetainedBox(spec, facts)
+	if err != nil {
+		return layout.Box{}, err
+	}
+	payload.owner = box
+	return box, nil
+}
+
+// Plain compositions carry no native data of their own.
+func nativePayload(box layout.Box) (*finishedBoxPayload, error) {
+	a, err := box.Attachment()
+	if err != nil {
+		return nil, err
+	}
+	if a.Payload == nil && len(a.Allocations) == 0 && len(a.Paragraphs) == 0 {
+		return nil, nil
+	}
+	p, ok := a.Payload.(*finishedBoxPayload)
+	if !ok || p == nil || p.owner != box {
+		return nil, ErrUnsupportedBox
+	}
+	return p, nil
+}
 
 // Box adapts a native alternative to the shared finished value. It preserves
 // published extent and signed geometry, snapshots source/paint facts and clones
@@ -107,15 +151,14 @@ func (a FitAlternative) Box() (layout.Box, error) {
 	if err != nil {
 		return layout.Box{}, err
 	}
-	payload := &finishedBoxPayload{fragment: f, claims: claims}
+	payload := finishedBoxPayload{fragment: f, claims: claims}
 	if info, ok := a.fragment.root.Info(); ok && info.Kind == layout.BoxTable {
 		payload.table, err = retainTable(a.fragment)
 		if err != nil {
 			return layout.Box{}, err
 		}
 	}
-	attachment.Payload = payload
-	return layout.NewRetainedBox(layout.CompositionSpec{Width: f.extent.W, Height: f.extent.H}, attachment)
+	return newFinishedBox(layout.CompositionSpec{Width: f.extent.W, Height: f.extent.H}, attachment, payload)
 }
 
 func detachFragment(input *FitFragment) (*FitFragment, layout.BoxAttachment, []boxClaim, error) {
@@ -199,10 +242,10 @@ func detachFragment(input *FitFragment) (*FitFragment, layout.BoxAttachment, []b
 		}
 		attachment.Paragraphs = append(attachment.Paragraphs, p.retainedParagraph(width))
 		if p.From.Compare(p.To) < 0 {
-			claims = append(claims, boxClaim{source: p.Group.SourceIdentity(), kind: 3, from: p.From, to: p.To})
+			claims = append(claims, boxClaim{source: p.Group.SourceIdentity(), kind: claimParagraphRange, from: p.From, to: p.To})
 		}
 		if p.Complete {
-			claims = append(claims, boxClaim{source: p.Group.SourceIdentity(), kind: 6})
+			claims = append(claims, boxClaim{source: p.Group.SourceIdentity(), kind: claimParagraphCompletion})
 		}
 		p.Group, p.Owner, p.ParentAtomic, p.Output = d.retain(p.Group), d.retain(p.Owner), d.retain(p.ParentAtomic), payload
 		out.paragraphs = append(out.paragraphs, p)
@@ -211,7 +254,7 @@ func detachFragment(input *FitFragment) (*FitFragment, layout.BoxAttachment, []b
 		m.Marker.Item, m.Marker.Group = d.retain(m.Marker.Item), d.retain(m.Marker.Group)
 		out.markers = append(out.markers, m)
 		ref := m.Marker.Item.SourceIdentity().Scope().Ref(m.Marker.ID)
-		claims = append(claims, boxClaim{source: ref, kind: 4})
+		claims = append(claims, boxClaim{source: ref, kind: claimMarker})
 		x, y, err := absolute(layout.LayoutGeometry{Frame: m.Geometry.Rect, RelativeTo: m.Geometry.RelativeTo})
 		if err != nil {
 			return nil, layout.BoxAttachment{}, nil, err
@@ -231,10 +274,10 @@ func detachFragment(input *FitFragment) (*FitFragment, layout.BoxAttachment, []b
 		if v.isContainer {
 			v.container.Box = d.retain(v.container.Box)
 			if v.container.First {
-				structuralClaims = append(structuralClaims, boxClaim{source: v.container.Box.SourceIdentity(), kind: 1})
+				structuralClaims = append(structuralClaims, boxClaim{source: v.container.Box.SourceIdentity(), kind: claimOpening})
 			}
 			if v.container.Last {
-				structuralClaims = append(structuralClaims, boxClaim{source: v.container.Box.SourceIdentity(), kind: 2})
+				structuralClaims = append(structuralClaims, boxClaim{source: v.container.Box.SourceIdentity(), kind: claimClosing})
 			}
 		}
 		for _, child := range node.Children() {
@@ -252,27 +295,21 @@ func detachFragment(input *FitFragment) (*FitFragment, layout.BoxAttachment, []b
 // The returned wrapper is independent, contains detached source facts and keeps
 // no execution state. SourceIdentity joins detached and original source handles.
 func BoxFragment(box layout.Box) (*FitFragment, error) {
-	attachment, err := box.Attachment()
+	payload, err := nativePayload(box)
 	if err != nil {
 		return nil, err
 	}
-	if attachment.Payload == nil {
-		return nil, nil
-	}
-	payload, ok := attachment.Payload.(*finishedBoxPayload)
-	if !ok || payload == nil {
-		return nil, ErrUnsupportedBox
-	}
-	if payload.fragment == nil {
+	if payload == nil || payload.fragment == nil {
 		return nil, nil
 	}
 	copy := *payload.fragment
 	return &copy, nil
 }
 
-// ValidateBox checks every nested native claim, including assemblies made through
-// lower-level core functions. It performs no fitting or source consumption.
-// Reusing alternatives is legal; duplicate claims within one result are not.
+// ValidateBox checks that native payloads remain on their original boxes and
+// that each nested source claim is unique within this assembly. Place whole
+// boxes as children when composing. Copying a payload to another allocation
+// returns [ErrUnsupportedBox]. Validation consumes no source material.
 func ValidateBox(box layout.Box) error {
 	return validateBoxClaims(box, make(map[layout.BoxSourceRef][]boxClaim))
 }
@@ -294,27 +331,19 @@ func validateBoxClaims(box layout.Box, seen map[layout.BoxSourceRef][]boxClaim) 
 	return layout.WalkBox(box, func(v layout.BoxVisit) error {
 		path := v.Occurrence.Path()
 		if sequence := v.Box.Sequence(); sequence.Valid() {
-			a, err := sequence.Prefix().Attachment()
+			p, err := nativePayload(sequence.Prefix())
 			if err != nil {
 				return err
 			}
-			p, ok := a.Payload.(*finishedBoxPayload)
-			if !ok || p == nil || p.header == nil || p.header.sequence != sequence.Identity() {
+			if p == nil || p.header == nil || p.header.sequence != sequence.Identity() {
 				return ErrUnsupportedRepetition
 			}
 			prefixPath := append(slices.Clone(path), 0)
 			scopes = append(scopes, repeatScope{prefixPath, sequence.Identity(), sequence.First(), sequence.Prefix()})
 		}
-		a, err := v.Box.Attachment()
-		if err != nil {
+		p, err := nativePayload(v.Box)
+		if err != nil || p == nil {
 			return err
-		}
-		if a.Payload == nil && len(a.Allocations) == 0 && len(a.Paragraphs) == 0 {
-			return nil
-		}
-		p, ok := a.Payload.(*finishedBoxPayload)
-		if !ok || p == nil {
-			return ErrUnsupportedBox
 		}
 		if p.header != nil {
 			found := false
@@ -366,10 +395,13 @@ func validateBoxClaims(box layout.Box, seen map[layout.BoxSourceRef][]boxClaim) 
 }
 
 func claimsOverlap(a, b boxClaim) bool {
+	if a.kind == claimReservation || b.kind == claimReservation {
+		return true
+	}
 	if a.kind != b.kind {
 		return false
 	}
-	if a.kind != 3 && a.kind != 7 {
+	if a.kind != claimParagraphRange && a.kind != claimCustomRange {
 		return true
 	}
 	return a.from.Compare(b.to) < 0 && b.from.Compare(a.to) < 0

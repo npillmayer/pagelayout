@@ -53,9 +53,9 @@ type boxItem struct {
 	where    Error
 }
 
-// Both entry points have checked logical coverage: WalkBox on input and
-// WalkPage through the loader's admission of fixed interiors. Snapshot the
-// drawing inputs here so nested resources are checked before any output.
+// WalkBox validates its input directly. WalkPage receives fixed interiors
+// checked at load time and responsive interiors checked during fitting.
+// Snapshot drawing inputs so nested resources are checked before any output.
 func (w *walker) prepareBox(where Error, box layout.Box, x, y float64) ([]boxItem, error) {
 	var items []boxItem
 	err := layout.WalkBox(box, func(v layout.BoxVisit) error {

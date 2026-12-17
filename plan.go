@@ -213,7 +213,7 @@ func Plan(d *content.Document) (*SpanPlan, error) {
 	for _, e := range events {
 		if e.Event.Kind == content.SourcePageBreak {
 			if e.UnsupportedBreak {
-				fail("unsupported-break-location", e.Event.Source, "forced breaks require block-level main material outside atomics")
+				fail("unsupported-break-location", e.Event.Source, "forced breaks require an ordinary main-flow block outside atomics, such as a section around a custom host")
 				continue
 			}
 			initial := false

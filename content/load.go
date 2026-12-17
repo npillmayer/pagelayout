@@ -37,10 +37,10 @@ type LoadOptions struct {
 	// ResolveContainer optionally declares a responsive interior for the
 	// same eligible hosts as ResolveBox. It receives a fresh copy of the
 	// source facts when ResolveBox is absent or declines. Return a result
-	// from layout.FormattedBlock and true to bind it. Each host needs its
+	// from NewContainerDeclaration and true to bind it. Each host needs its
 	// own capability. False leaves ordinary processing unchanged. Any error
 	// aborts loading. Load neither invokes nor retains a formatter.
-	ResolveContainer func(SourceInfo) (layout.CustomBlock, bool, error)
+	ResolveContainer func(SourceInfo) (ContainerDeclaration, bool, error)
 }
 
 // Load parses, styles, routes and normalizes a complete content document. It

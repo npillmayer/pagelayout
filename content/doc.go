@@ -10,9 +10,11 @@
 // Readers remain caller-owned; no resources or fonts are fetched and no scripts
 // are executed. [LoadError] preserves ordered source/CSS diagnostics and causes.
 //
-// To embed a finished, indivisible box between paragraphs, set ResolveBox
-// on [LoadOptions]. The loader keeps the empty main-flow block's source and
-// CSS style. [SelectedBox.Interior] exposes its interior after fitting.
+// An empty static main-flow block can host an indivisible interior. Set
+// [LoadOptions.ResolveBox] for fixed geometry or [LoadOptions.ResolveContainer]
+// for generated paragraphs that reflow at each trial width. The loader keeps
+// the host's source and CSS style. Put forced breaks on an enclosing ordinary
+// block. [SelectedBox.Interior] exposes the chosen result after fitting.
 // The page walker visits it automatically at the wrapper's content origin.
 //
 // [Document.Bank] holds whole branch-root [Box] values in source order. Derived
@@ -58,6 +60,11 @@
 // continuations. Reuse the same fitter for changed-width continuation. Failed or
 // interrupted enumeration returns no partial candidate set. [ComposeFragments]
 // places branch fragments in one receiver with normal margin collapse.
+//
+// For responsive hosts, supply the same executor in [FitRequest.Containers]
+// for every trial and in [IntrinsicRequest.Containers] for [Fitter.MeasureIntrinsic].
+// Use separate sessions for generated inputs. The document session is already
+// in use during each callback.
 //
 // [FitFragment.SelectedRoot] and [FitFragment.Selected] expose read-only selected
 // box subtrees. [SelectedBox.Children] follows normalized structural order,

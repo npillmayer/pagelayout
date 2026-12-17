@@ -35,6 +35,12 @@ main branch. The paginator chooses their frames and page breaks. See the
 [bookshop example](../tyse-api/internal/integration/paint_custom_document_test.go)
 and [rendered page](../tyse-api/compose/testdata/proof/custom-document.svg).
 
+For a warning that wraps to the frame width, [declare a responsive host](content/README.md#declare-a-responsive-host)
+with `content.LoadOptions.ResolveContainer`. Pass the bound executor to
+`PaginationConfig.Containers`. Ordinary page search can try several widths
+from the same checkpoint. The warning moves as a whole when space runs out.
+Content-height templates do not support custom hosts.
+
 ## Prepare the inputs
 
 A template frame receives a channel through `flow-from`. Use `flow-from: main`
@@ -56,8 +62,10 @@ before the next chapter's span begins. Queues retain source order, so an earlier
 unconsumed item can block a later target.
 
 `break-before: page`, `left`, `right`, `recto` and `verso` all force a page boundary
-without parity rules or blank-page insertion. Use them on main-flow blocks,
-outside inline-blocks. Initial and coincident breaks do not create empty pages.
+without parity rules or blank-page insertion. Use them on ordinary main-flow
+blocks outside inline-blocks. For a fixed or responsive custom host, put the
+break on an [enclosing section](content/README.md#rules-for-both-bindings).
+Initial and coincident breaks do not create empty pages.
 
 Load templates with `template.Load`, `LoadFS` or `LoadFile`, and content with
 `content.Load`. Construct a typography backend using the
@@ -258,6 +266,7 @@ Set these fields on `PaginationConfig` before creating a run:
 | `BeamWidth` | Maximum unfinished sequences retained per search round. Zero selects 32. A positive larger width can explore more alternatives at greater cost. |
 | `Policy` | Pointer to adjusted `DefaultLossPolicy()` weights. Nil selects defaults. Keep page cost positive. |
 | `Limits` | Pointer to positive `WorkLimits`. Nil selects `DefaultWorkLimits()`. Use context cancellation for deadlines. |
+| `Containers` | Borrowed formatter executor for responsive hosts. Keep bindings stable through all trials. Each measurement or composition costs one local step. |
 | `Eligible` | Deterministic template filter. Nil allows every template. An error aborts search. |
 
 For example, reserve an opening template for the first page:

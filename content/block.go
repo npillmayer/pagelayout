@@ -262,24 +262,25 @@ func (b Block) retain(selection layout.CustomSelection, g layout.LayoutGeometry,
 	c := FitContainer{Box: source, First: selection.First(), Last: selection.Last(), Geometry: g, Edges: layout.BoxEdges{Margin: u.Margin, Padding: u.Padding, Border: u.Border}, Paint: info.Paint}
 	f := &FitFragment{allocationBounds: g.Frame, contentBounds: g.Frame, root: source, extent: layout.InlineExtent{W: g.Frame.W, H: g.Frame.H}, geometry: map[Box]layout.LayoutGeometry{source: g}, used: map[Box]layout.UsedValues{source: u}, containers: []FitContainer{c}, selected: map[Box]retainedSelection{source: {container: c, isContainer: true}}}
 	ref := source.SourceIdentity()
-	claims := []boxClaim{{source: ref, kind: 7, from: layout.ParagraphPosition{Step: b.data.offset}, to: layout.ParagraphPosition{Step: b.data.offset + selection.Progress()}}}
+	claims := []boxClaim{{source: ref, kind: claimCustomRange, from: layout.ParagraphPosition{Step: b.data.offset}, to: layout.ParagraphPosition{Step: b.data.offset + selection.Progress()}}}
 	if selection.First() {
-		claims = append(claims, boxClaim{source: ref, kind: 1})
+		claims = append(claims, boxClaim{source: ref, kind: claimOpening})
 	}
 	if selection.Last() {
-		claims = append(claims, boxClaim{source: ref, kind: 2})
+		claims = append(claims, boxClaim{source: ref, kind: claimClosing})
 	}
 	if b.data.tableBody.Valid() {
 		body := b.data.tableBody.SourceIdentity()
 		if selection.First() {
-			claims = append(claims, boxClaim{source: body, kind: 1})
+			claims = append(claims, boxClaim{source: body, kind: claimOpening})
 		}
 		if selection.Last() {
-			claims = append(claims, boxClaim{source: body, kind: 2})
+			claims = append(claims, boxClaim{source: body, kind: claimClosing})
 		}
 	}
-	attachment := layout.BoxAttachment{Allocations: []layout.RetainedAllocation{{Source: ref, Bounds: g.Frame}}, Payload: &finishedBoxPayload{fragment: f, claims: claims}}
-	return layout.NewRetainedBox(layout.CompositionSpec{Width: g.Frame.W, Height: g.Frame.H, Children: []layout.Placement{{Box: interior, X: g.Content.X, Y: g.Content.Y}}}, attachment)
+	attachment := layout.BoxAttachment{Allocations: []layout.RetainedAllocation{{Source: ref, Bounds: g.Frame}}}
+	spec := layout.CompositionSpec{Width: g.Frame.W, Height: g.Frame.H, Children: []layout.Placement{{Box: interior, X: g.Content.X, Y: g.Content.Y}}}
+	return newFinishedBox(spec, attachment, finishedBoxPayload{fragment: f, claims: claims})
 }
 
 // MeasureBlock returns intrinsic border-box widths in CSS pixels. Width

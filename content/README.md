@@ -117,18 +117,75 @@ To draw it, call [`WalkPage`](../paint/README.md#order-and-placement) and
 supply `Decorations.Image` for any image attachments. Keep borrowed fonts
 and images available through painting.
 
-### Declare a responsive host
+## Declare a responsive host
+
+Use this binding when the interior must reflow during page search. For
+a chart with a known allocation, [return the finished box](#insert-a-fixed-box-between-paragraphs)
+instead. The [runnable binding example](../../tyse-api/compose/document_example_test.go)
+uses a single empty `div` and fits it twice. Run it from `tyse-api`.
+
+```sh
+go test ./compose -run '^ExampleContainer_DocumentBlock$' -count=1 -v
+```
 
 `LoadOptions.ResolveContainer` receives a fresh copy of the same source
 facts when `ResolveBox` is absent or declines. Return a declaration from
-`layout.FormattedBlock` or `compose.Container.FormattedBlock()` and `true`
+`NewContainerDeclaration` or `compose.Container.DocumentBlock()` and `true`
 to bind it. Use a distinct capability for each host. A fixed binding or
 an error stops dispatch for that element.
 
-This supports loading and normalization only. Document fitting still lacks
-the executor needed to format a responsive host. Use `ResolveBox` for
-end-to-end pagination until [formatter integration](../../tyse-api/doc/RESPONSIVE-BOXES-PLAN.md)
-is complete.
+Supply one or more complete, independently prepared generated paragraphs.
+Each host reserves its paragraphs and their owners for this load. A fixed
+box cannot claim any part of a reserved paragraph, regardless of host order.
+The formatter may add source-less spacing around the paragraphs. Each
+successful trial must place every declared paragraph whole and exactly once.
+
+Pass a `layout.ContainerExecutor` such as `*compose.Execution` in
+`FitRequest.Containers` on each call to `Fit`, including retries and
+resumptions. For `Fitter.MeasureIntrinsic`, supply it separately in
+`IntrinsicRequest.Containers`. Measurement receives the containing width.
+Composition receives the CSS content width and must return that exact
+allocation width without declared cuts. The fitter borrows the executor
+only for the call. A failed callback invalidates the entire candidate set.
+
+For ordinary page search, set [`PaginationConfig.Containers`](../README.md#configure-selection-and-work-limits)
+to the same executor. Keep its bindings and the separate text service live
+through the final trial. Content-height templates retain their restricted
+paragraph profile.
+
+With `compose.Execution`, register the generated text service and leave
+out services borrowing the document session. Each invocation checks all
+registered services while the fitter holds that session. An unused
+document service can therefore trigger `ErrSessionBusy` before the callback.
+Use the [document entry points](../../tyse-api/compose/README.md#reflow-a-warning-in-a-document)
+above for a responsive host inside a native scope.
+
+A resolver failure returns a located `*LoadError`. Missing execution,
+unsupported measurement, invalid output or missing children fail the
+trial. Use `errors.As` to inspect `*layout.ExtensionError`. A valid box
+that lacks space may be tried again in a later frame. After the last
+trial close the execution and its borrowed services separately. Keep
+fonts live for `WalkPage`. See the [two-width proof](../../tyse-api/compose/testdata/proof/responsive-document.svg)
+and [admission rules](../doc/CONTENT-LOADING.md#responsive-box-bindings).
+
+### Rules for both bindings
+
+Place native results intact as children of a composition. The allocation,
+overflow permissions and paint data belong to the same immutable box.
+Reattaching the payload to a new box returns `ErrUnsupportedBox` during
+loading for a fixed box or during fitting for a responsive one.
+
+Put a forced break on an ordinary enclosing block. A break on the host
+itself passes loading but fails `pagelayout.Plan` with
+`unsupported-break-location`. For example, the following section starts
+a new span after the paragraph.
+
+```html
+<p>Before the warning.</p>
+<section style="break-before:page">
+  <div data-tyse-box="backup"></div>
+</section>
+```
 
 ## Work with channels and residual content
 
@@ -790,7 +847,8 @@ See the [producer and formatter examples](../../tyse-api/compose/README.md#scope
 
 For a separate region supplied by the caller, wrap a fixed or responsive
 interior in `NewBlock`. For a position in HTML, use
-[`ResolveBox`](#insert-a-fixed-box-between-paragraphs). Start an explicit block with
+[`ResolveBox`](#insert-a-fixed-box-between-paragraphs) or
+[`ResolveContainer`](#declare-a-responsive-host). Start an explicit block with
 `layout.DefaultComputedStyle()` for auto width and zero edges.
 Use `MeasureBlock` for intrinsic widths and `FitBlocks` for a finite receiver.
 

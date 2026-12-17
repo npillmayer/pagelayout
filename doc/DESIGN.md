@@ -109,6 +109,9 @@ template, content and neutral paint packages stay independent of typography.
   to an empty block during loading. The element owns the CSS wrapper. The
   paginator selects the entire interior with that wrapper and the page
   walker visits it between the surrounding paragraphs.
+- For a warning that wraps to the frame, [declare its generated paragraphs](API.md#responsive-boxes-in-document-flow)
+  and supply the formatter through `PaginationConfig.Containers`. The page
+  retains the selected interior for the same traversal as the chart.
 - For a paragraph or custom panel, the [extension guide](../../tyse-api/compose/README.md)
   covers layout without a template. A custom block queue is separate from the
   source document's channel queues. See [the design](API.md#custom-blocks-and-persistent-flows).

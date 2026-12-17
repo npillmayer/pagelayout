@@ -98,9 +98,11 @@ normalizes `page`, `left`, `right`, `recto` and `verso` to forced page breaks.
 There is no parity adjustment or blank-page insertion. Avoidance, column and
 region breaks and the legacy `page-break-before` property are unsupported.
 
-Effective forced breaks require main-flow block boundaries outside atomics.
-Active secondary and inline locations fail planning. Suppression removes
-active breaks. A first in-flow child's boundary propagates to include its
+Effective forced breaks require ordinary main-flow block boundaries outside
+atomics. Active secondary, inline and custom host locations fail planning
+with `unsupported-break-location`. For a fixed or responsive host, put
+the break on an [enclosing block](../content/README.md#rules-for-both-bindings).
+Suppression removes active breaks. A first in-flow child's boundary propagates to include its
 container's opening edges. Coincident and initial boundaries coalesce.
 Terminal exhaustion still processes attached events and drains all targets.
 

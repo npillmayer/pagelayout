@@ -6,13 +6,15 @@ import (
 	"math"
 	"slices"
 
+	"github.com/npillmayer/css-box-layout/layout"
 	"github.com/npillmayer/css-box-layout/registers"
 	"github.com/npillmayer/pagelayout/content"
 	"github.com/npillmayer/pagelayout/template"
 )
 
 // WorkLimits are provisional configurable work-unit caps, never deadlines.
-// LocalSteps spans a whole page attempt. Bounded content-height enumeration
+// LocalSteps spans a whole page attempt, including one unit per
+// responsive measurement or composition. Bounded content-height enumeration
 // counts exploration visits, fits, backend calls/alternatives, compositions and
 // geometry resolutions. Each core fit also caps structural work by the remaining
 // budget. Loading, preparation and input inspection are outside these caps;
@@ -37,7 +39,10 @@ type PaginationConfig struct {
 	Limits    *WorkLimits
 	BeamWidth int
 	Fitter    content.GroupFitter
-	Eligible  TemplateEligibility
+	// Containers is borrowed for responsive document hosts. Keep bindings live
+	// and deterministic across repeated trials at the same or different widths.
+	Containers layout.ContainerExecutor
+	Eligible   TemplateEligibility
 }
 type stateContext struct {
 	plan        *SpanPlan
@@ -53,14 +58,15 @@ type stateContext struct {
 // Pagination owns execution access, not a mutable current position. Callers
 // serialize use and keep borrowed services live; it never closes the session.
 type Pagination struct {
-	context  *stateContext
-	catalog  template.Catalog
-	prepared *content.PreparedSnapshot
-	session  *content.PreparationSession
-	backend  content.GroupFitter
-	fitters  map[content.Box]*content.Fitter
-	busy     bool
-	eligible TemplateEligibility
+	context    *stateContext
+	catalog    template.Catalog
+	prepared   *content.PreparedSnapshot
+	session    *content.PreparationSession
+	backend    content.GroupFitter
+	containers layout.ContainerExecutor
+	fitters    map[content.Box]*content.Fitter
+	busy       bool
+	eligible   TemplateEligibility
 }
 
 // NewPagination binds a matching source plan, catalog and preparation/session to
@@ -109,7 +115,7 @@ func NewPagination(config PaginationConfig) (*Pagination, error) {
 		}
 		c.branches[b.Material.Root] = b
 	}
-	return &Pagination{context: c, catalog: *config.Catalog, prepared: &prepared, session: config.Session, backend: config.Fitter, fitters: map[content.Box]*content.Fitter{}, eligible: config.Eligible}, nil
+	return &Pagination{context: c, catalog: *config.Catalog, prepared: &prepared, session: config.Session, backend: config.Fitter, containers: config.Containers, fitters: map[content.Box]*content.Fitter{}, eligible: config.Eligible}, nil
 }
 
 // Policy returns the run's scoring coefficients by value.

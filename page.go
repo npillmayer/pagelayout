@@ -181,7 +181,7 @@ func (r *Pagination) pageAttempt(ctx context.Context, input State, templateID st
 	return result, err
 }
 
-func nilFittingBackend(b content.GroupFitter) bool {
+func nilFittingBackend(b any) bool {
 	if b == nil {
 		return true
 	}
@@ -205,7 +205,7 @@ func pageExecutionError(where DiagnosticLocation, err error) error {
 	switch {
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		kind = Cancelled
-	case errors.Is(err, layout.ErrFitLimit), errors.Is(err, ErrLimit):
+	case errors.Is(err, layout.ErrFitLimit), errors.Is(err, layout.ErrWorkLimit), errors.Is(err, ErrLimit):
 		kind = LimitReached
 	case errors.Is(err, layout.ErrUnsupportedFit), errors.Is(err, ErrUnsupported):
 		kind = Unsupported
@@ -266,4 +266,33 @@ func (b *pageFitter) FitGroup(ctx context.Context, h content.GroupHandle, r cont
 		return layout.FitFailed, err
 	}
 	return status, nil
+}
+
+// pageContainers shares the attempt budget with paragraph fitting. Forward the
+// caller's context unchanged so execution can enforce its own nested limits.
+type pageContainers struct {
+	executor layout.ContainerExecutor
+	budget   *workBudget
+}
+
+func (b pageContainers) MeasureContainer(ctx context.Context, key layout.Capability, q layout.ContainerRequest) (layout.IntrinsicWidths, error) {
+	if err := b.budget.before(ctx); err != nil {
+		return layout.IntrinsicWidths{}, err
+	}
+	w, err := b.executor.MeasureContainer(ctx, key, q)
+	if err != nil {
+		return layout.IntrinsicWidths{}, err
+	}
+	return w, b.budget.after(ctx)
+}
+
+func (b pageContainers) ComposeContainer(ctx context.Context, key layout.Capability, q layout.ContainerRequest) (layout.Box, error) {
+	if err := b.budget.before(ctx); err != nil {
+		return layout.Box{}, err
+	}
+	box, err := b.executor.ComposeContainer(ctx, key, q)
+	if err != nil {
+		return layout.Box{}, err
+	}
+	return box, b.budget.after(ctx)
 }

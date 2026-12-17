@@ -12,6 +12,8 @@ import (
 // Zero Continuation starts the fitter's whole scope. Width is in CSS pixels and
 // does not impose a paragraph line measure. No material is consumed.
 type IntrinsicRequest struct {
+	// Containers supplies measurement only and is borrowed for this call.
+	Containers   layout.ContainerExecutor
 	Width        float32
 	Continuation FitContinuation
 }
@@ -27,6 +29,8 @@ func (f *Fitter) MeasureIntrinsic(ctx context.Context, p *PreparedSnapshot, s *P
 		if f == nil || f.id == nil || f.id.preparation != p.ID() || !p.Covers(f.Root()) || nilInterface(backend) || ctx == nil || req.Continuation.id != nil && req.Continuation.id != f.id {
 			return &PreparationError{Stage: StageAccess, Err: ErrInvalidPreparation}
 		}
+		f.relay.containers = req.Containers
+		defer func() { f.relay.containers = nil }()
 		m := scopeMeasurer{ctx: ctx, fitter: f, state: st, backend: backend}
 		var err error
 		out, err = f.core.MeasureIntrinsic(ctx, layout.IntrinsicRequest{Width: req.Width, Continuation: req.Continuation.core}, m)

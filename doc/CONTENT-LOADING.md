@@ -45,7 +45,7 @@ requires explicit [ownership](SHIPOUT.md#ownership-and-pagespans).
 4. [Validate routes and partition](../content/route.go) independent render
    trees. Each active source belongs to exactly one destination. Suppressed,
    inert and metadata nodes retain provenance without entering a queue.
-5. Optionally [resolve fixed interiors](#fixed-box-bindings) in the main tree.
+5. Optionally resolve [fixed](#fixed-box-bindings) or [responsive](#responsive-box-bindings) interiors in the main tree.
 6. [Normalize](../content/normalize.go) each tree through
    `layout.BuildLayoutTreesWithProvenance`. The core creates anonymous boxes,
    splits inline structures around blocks and handles collapsible indentation.
@@ -123,6 +123,31 @@ with `content.ErrOverlappingContent`. A source-less spacer can be reused.
 The [first failure](../content/resolve_box_test.go) stops resolution and
 returns a nil document. The `*content.LoadError` locates the element and
 preserves the cause for `errors.Is` and `errors.As`.
+
+## Responsive box bindings
+
+When `ResolveBox` is absent or declines, the same walk offers a fresh
+`SourceInfo` copy to `LoadOptions.ResolveContainer`. A fixed binding or
+an error ends dispatch. The same empty static host rules apply. Declining
+both leaves ordinary HTML processing intact.
+
+[`NewContainerDeclaration`](../content/container.go) accepts one or more
+whole generated paragraphs at their initial checkpoints. The declaration
+stores the formatted CSS block, group and owner identities and processed
+byte lengths. It retains no text service or callback. Each host reserves
+a unique capability and all claims on those sources for this load.
+A fixed prefix and a responsive binding conflict in either order. The
+disjoint-range rule still applies between two fixed boxes.
+
+A callback returning a construction error produces `box.resolve`.
+An invalid declaration, repeated capability or conflicting reservation
+produces `box.interior`. See the [execution contract](API.md#responsive-boxes-in-document-flow)
+for checks deferred until the receiving width is known.
+
+For both bindings, the host becomes a `BoxCustom` leaf. Loading preserves
+its break declarations. During [span planning](SHIPOUT.md#forced-boundaries)
+an active forced break on that leaf produces `unsupported-break-location`.
+Place the break on an ordinary enclosing block.
 
 ## Supported HTML and CSS
 

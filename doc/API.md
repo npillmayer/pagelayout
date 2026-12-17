@@ -6,7 +6,8 @@ result separates **what to paint** from **where to resume**. A formatter can
 arrange children without gaining authority to advance a page register.
 
 For a box at a particular place in HTML, start with
-[fixed boxes in document flow](#fixed-boxes-in-document-flow). The
+[fixed boxes](#fixed-boxes-in-document-flow) or
+[responsive boxes](#responsive-boxes-in-document-flow). The
 [composition guide](../../tyse-api/compose/README.md) and
 [block flow guide](../../tyse-api/flow/README.md) cover caller-managed regions.
 [Open design questions](#open-design-questions) describe capabilities outside
@@ -212,7 +213,15 @@ detach source associations. Frozen output keeps copied facts or immutable
 storage, including consumed atomics, without retaining source trees, callbacks,
 fitting checkpoints or sessions.
 
-`content.ValidateBox` checks coverage through nested attachments, including
+The adapter binds each native payload to the immutable box that owns its
+allocation, child placements, paragraph bounds and text overflow permissions.
+`content.ValidateBox` checks this identity even for a custom Go executor.
+Moving the entire box into a new composition preserves it. Installing a
+copied payload on a new box returns `content.ErrUnsupportedBox`, even if
+the declared dimensions match. This keeps the geometry used for frame
+containment consistent with the detached material used for painting.
+
+Validation also checks coverage through nested attachments, including
 structural edges, paragraph completion, markers and images. A placement path
 identifies an occurrence within an assembly. Qualified source identity and
 logical ranges determine whether two occurrences claim the same material.
@@ -315,8 +324,44 @@ source element. The two boxes have different jobs.
 
 The [bookshop example](../../tyse-api/internal/integration/paint_custom_document_test.go)
 uses `compose` to build a chart. The engine receives only the finished box.
-The binding accepts neither a responsive formatter nor declared cuts.
-The independent operations below support both in caller-supplied regions.
+Use this simpler binding when the allocation is known at load time.
+
+## Responsive boxes in document flow
+
+The [loader](CONTENT-LOADING.md#responsive-box-bindings) accepts a
+`content.ContainerDeclaration` through `ResolveContainer`. The application
+binds the same capability through `PaginationConfig.Containers`. Ordinary
+frame trials borrow a `layout.ContainerExecutor` and charge one local work
+unit per measurement or composition. Direct callers supply `Containers`
+on each `content.FitRequest` or `content.IntrinsicRequest`. Keep the
+executor and its borrowed services live through the last trial.
+
+The fitter holds the document session throughout a callback. For
+`compose.Execution`, register the separate generated text service and
+omit services borrowing this document session. Execution checks each
+registered service before dispatch. Including the busy session causes
+`content.ErrSessionBusy` even if the formatter would never use it.
+
+Measurement receives the containing width. Composition receives the
+CSS content width. The returned allocation must match it exactly and
+declare no cuts. Each result must cover every declared generated paragraph
+once from its beginning through completion. Source-less spacing is allowed.
+`compose.Execution` additionally verifies that the placed trials were
+issued during the callback. These checks repeat independently at each width.
+
+A valid warning may move intact to a later frame. A callback or validation
+failure discards the candidate set, preserving the cause and capability.
+Only the chosen interior survives on the page. Close execution and
+preparation services before replay if desired, keeping rendering resources
+live. Use the same `WalkPage` traversal as for a fixed chart. Content-height
+templates retain their restricted paragraph profile.
+
+For fixed and responsive hosts, place forced breaks on an
+[ordinary enclosing block](SHIPOUT.md#forced-boundaries).
+
+See the [binding example](../../tyse-api/compose/document_example_test.go),
+[service lifecycle](../../tyse-api/compose/README.md#reflow-a-warning-in-a-document)
+and [comparison proof](../../tyse-api/compose/testdata/proof/responsive-document.svg).
 
 ## Custom blocks and persistent flows
 
@@ -327,9 +372,12 @@ and zero edges. Inner margins stay inside. CSS resolves the responsive
 interior width and the returned allocation must match it. These are explicit
 custom entries with no fabricated DOM element.
 
-`Execution.Layout` and `Execution.Fill` accept native scopes through matching
-services and custom entries through their capabilities. A fixed entry needs
-no formatter. `Content.FlowBlock` exposes an available custom `content.Block`.
+`Execution.Layout` and `Execution.Fill` accept ordinary native scopes through
+matching services and explicit custom entries through their capabilities.
+Their native path has no container executor. Reaching a responsive host
+inside such a scope returns `layout.ErrUnsupportedCapability`. Use the
+[document fitter](#responsive-boxes-in-document-flow) for that scope.
+A fixed entry needs no formatter. `Content.FlowBlock` exposes an available custom `content.Block`.
 An original paragraph can be a formatter input or become a finished box first.
 
 [`flow.NewBlockFlow`](../../tyse-api/flow/block_flow.go) holds a persistent FIFO of uniquely identified

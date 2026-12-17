@@ -71,8 +71,8 @@ func TestResolveBoxDeclined(t *testing.T) {
 		return layout.Box{}, false, nil
 	}}
 	with := loaded(t, input, opts)
-	opts.ResolveContainer = func(SourceInfo) (layout.CustomBlock, bool, error) {
-		return layout.CustomBlock{}, false, nil
+	opts.ResolveContainer = func(SourceInfo) (ContainerDeclaration, bool, error) {
+		return ContainerDeclaration{}, false, nil
 	}
 	both := loaded(t, input, opts)
 	// An ordinary empty block still owns an empty anonymous inline group.
@@ -155,11 +155,11 @@ func TestResolveBoxError(t *testing.T) {
 				}
 				return layout.Box{}, false, nil
 			}}
-			opts.ResolveContainer = func(src SourceInfo) (layout.CustomBlock, bool, error) {
+			opts.ResolveContainer = func(src SourceInfo) (ContainerDeclaration, bool, error) {
 				if src.Name != "body" {
 					t.Fatalf("unexpected fallback for %s", src.Name)
 				}
-				return layout.CustomBlock{}, false, nil
+				return ContainerDeclaration{}, false, nil
 			}
 			doc, err := Load(strings.NewReader(input), opts)
 			checkBoxLoadFailure(t, doc, err, host, "box.resolve", fs.ErrNotExist)
@@ -300,6 +300,19 @@ func TestResolveBoxAdmission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	image, err := NewImageBox(ImageSpec{Name: "chart", Width: 40, Height: 20, Output: &neutralFitPayload{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := image.Attachment()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Allocations = nil
+	resized, err := layout.NewRetainedBox(layout.CompositionSpec{Width: 40, Height: 1}, a)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		name, input string
 		box         layout.Box
@@ -321,6 +334,7 @@ func TestResolveBoxAdmission(t *testing.T) {
 		{"invalid box", `<div></div>`, layout.Box{}, "box.interior", layout.ErrInvalidBox},
 		{"declared cuts", `<div></div>`, split, "box.interior", layout.ErrUnsupportedCapability},
 		{"foreign attachment", `<div></div>`, foreign, "box.interior", ErrUnsupportedBox},
+		{"resized image", `<div></div>`, resized, "box.interior", ErrUnsupportedBox},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var host SourceRef
@@ -333,9 +347,9 @@ func TestResolveBoxAdmission(t *testing.T) {
 			}})
 			checkBoxLoadFailure(t, d, err, host, tc.code, tc.cause)
 			if tc.code == "box.host" {
-				d, err = Load(strings.NewReader(tc.input), LoadOptions{SourceName: "report.html", ResolveContainer: func(src SourceInfo) (layout.CustomBlock, bool, error) {
+				d, err = Load(strings.NewReader(tc.input), LoadOptions{SourceName: "report.html", ResolveContainer: func(src SourceInfo) (ContainerDeclaration, bool, error) {
 					if src.Name != "div" {
-						return layout.CustomBlock{}, false, nil
+						return ContainerDeclaration{}, false, nil
 					}
 					host = src.Source
 					return warningDeclaration(t), true, nil

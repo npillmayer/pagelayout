@@ -148,11 +148,12 @@ func newFitter(p *PreparedSnapshot, s *PreparationSession, root Box, from FitCon
 			f.order = append(f.order, group)
 		}
 		f.relay = &fitRelay{fitter: f}
+		options := layout.StructuralFitOptions{Intrinsic: f.relay, Markers: markerService{root}, Containers: f.relay}
 		var err error
 		if from.Valid() {
-			f.core, err = layout.NewStructuralFitterFrom(from.core, f.relay, layout.StructuralFitOptions{Intrinsic: f.relay, Markers: markerService{root}})
+			f.core, err = layout.NewStructuralFitterFrom(from.core, f.relay, options)
 		} else {
-			f.core, err = layout.NewStructuralFitterWithOptions(root.node(), f.relay, layout.StructuralFitOptions{Intrinsic: f.relay, Markers: markerService{root}})
+			f.core, err = layout.NewStructuralFitterWithOptions(root.node(), f.relay, options)
 		}
 		if err != nil {
 			return fitFailure(root, err)
@@ -284,6 +285,8 @@ func (f *Fitter) BoundaryAt(p LogicalPosition) (FitBoundary, error) {
 // IncludeEmpty permits the core's nonprogressing alternative. MaxSteps zero imposes
 // no core work cap. Dimensions must be finite and nonnegative.
 type FitRequest struct {
+	// Containers is borrowed only for this call. Supply it again when resuming responsive hosts.
+	Containers    layout.ContainerExecutor
 	Width, Height float32
 	// Complete lays out the entire available scope, retaining finite overflow.
 	// Height, Stop, IncludeEmpty and DeferVerticalBounds must be zero.
@@ -310,7 +313,8 @@ func Fit(ctx context.Context, p *PreparedSnapshot, s *PreparationSession, f *Fit
 			return fitFailure(f.Root(), ErrInvalidPreparation)
 		}
 		f.relay.state, f.relay.backend, f.relay.ctx = st, backend, ctx
-		defer func() { f.relay.state, f.relay.backend, f.relay.ctx = nil, nil, nil }()
+		f.relay.containers = req.Containers
+		defer func() { *f.relay = fitRelay{fitter: f} }()
 		var choices []layout.FitAlternative
 		status, err := f.core.Enumerate(ctx, layout.FitRequest{Width: req.Width, Height: req.Height, Complete: req.Complete, Continuation: req.Continuation.core, Stop: req.Stop.core, IncludeEmpty: req.IncludeEmpty, MaxSteps: req.MaxSteps, DeferVerticalBounds: req.DeferVerticalBounds}, func(a layout.FitAlternative) bool { choices = append(choices, a); return true })
 		if err != nil {
@@ -381,10 +385,47 @@ func fitFailure(root Box, err error) error {
 }
 
 type fitRelay struct {
-	ctx     context.Context
-	fitter  *Fitter
-	state   *preparationState
-	backend GroupFitter
+	containers layout.ContainerExecutor
+	ctx        context.Context
+	fitter     *Fitter
+	state      *preparationState
+	backend    GroupFitter
+}
+
+func (r *fitRelay) ComposeContainer(ctx context.Context, key layout.Capability, req layout.ContainerRequest) (layout.Box, error) {
+	d, ok := r.fitter.Root().owner.containers[key]
+	if !ok || nilInterface(r.containers) {
+		return layout.Box{}, &layout.ExtensionError{Capability: key, Op: "compose", Err: layout.ErrUnsupportedCapability}
+	}
+	box, err := d.compose(ctx, r.containers, req)
+	if err != nil {
+		return layout.Box{}, containerFailure(key, "compose", err)
+	}
+	// CSS checks exact allocation width before enumerating splits.
+	return box, nil
+}
+
+func (r *fitRelay) MeasureContainer(ctx context.Context, key layout.Capability, req layout.ContainerRequest) (layout.IntrinsicWidths, error) {
+	if _, ok := r.fitter.Root().owner.containers[key]; !ok || nilInterface(r.containers) {
+		return layout.IntrinsicWidths{}, &layout.ExtensionError{Capability: key, Op: "measure", Err: layout.ErrUnsupportedCapability}
+	}
+	w, err := r.containers.MeasureContainer(ctx, key, req)
+	// Reject invalid bounds here so the error still identifies the formatter.
+	if err == nil && (!finiteBound(float64(w.MinContent)) || !finiteBound(float64(w.MaxContent)) || w.MinContent < 0 || w.MaxContent < w.MinContent) {
+		err = layout.ErrInvalidBox
+	}
+	if err != nil {
+		return layout.IntrinsicWidths{}, containerFailure(key, "measure", err)
+	}
+	return w, nil
+}
+
+func containerFailure(key layout.Capability, op string, err error) error {
+	var detail *layout.ExtensionError
+	if errors.As(err, &detail) && detail.Capability == key {
+		return err
+	}
+	return &layout.ExtensionError{Capability: key, Op: op, Err: err}
 }
 
 func (r *fitRelay) EnumerateParagraph(ctx context.Context, req layout.ParagraphFitRequest, yield func(layout.ParagraphAlternative) bool) (layout.FitEnumeration, error) {
@@ -588,6 +629,9 @@ func (f *Fitter) freezeFragment(a layout.FitAlternative) (*FitFragment, error) {
 			selection, ok := custom[c.Box]
 			if !ok || !selection.Matches(box.node().Custom) || selection.First() != c.First || selection.Last() != c.Last {
 				return nil, fmt.Errorf("%w: mismatched custom interior for box %d", ErrPreparationProtocol, c.Box)
+			}
+			if box.node().Custom.Capability().Valid() && (!c.First || !c.Last || selection.Rest().Valid()) {
+				return nil, fmt.Errorf("%w: partial responsive interior for box %d", ErrPreparationProtocol, c.Box)
 			}
 			// Only the finished interior belongs to the page. The input and
 			// any continuation stay with the fitter.

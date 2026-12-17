@@ -42,26 +42,18 @@ func NewImageBox(spec ImageSpec) (layout.Box, error) {
 	spec.Output = output
 	ref := layout.NewBoxSourceScope().Ref(1)
 	image := &ImageInfo{ImageSpec: spec, Source: ref}
-	return layout.NewRetainedBox(layout.CompositionSpec{Width: spec.Width, Height: spec.Height}, layout.BoxAttachment{
+	return newFinishedBox(layout.CompositionSpec{Width: spec.Width, Height: spec.Height}, layout.BoxAttachment{
 		Allocations: []layout.RetainedAllocation{{Source: ref, Bounds: layout.Rect{W: spec.Width, H: spec.Height}}},
-		Payload:     &finishedBoxPayload{image: image, claims: []boxClaim{{source: ref, kind: 5}}},
-	})
+	}, finishedBoxPayload{image: image, claims: []boxClaim{{source: ref, kind: claimImage}}})
 }
 
 // BoxImage returns copied native image data, or false for other supported Boxes.
 func BoxImage(box layout.Box) (ImageInfo, bool, error) {
-	a, err := box.Attachment()
+	p, err := nativePayload(box)
 	if err != nil {
 		return ImageInfo{}, false, err
 	}
-	if a.Payload == nil {
-		return ImageInfo{}, false, nil
-	}
-	p, ok := a.Payload.(*finishedBoxPayload)
-	if !ok || p == nil {
-		return ImageInfo{}, false, ErrUnsupportedBox
-	}
-	if p.image == nil {
+	if p == nil || p.image == nil {
 		return ImageInfo{}, false, nil
 	}
 	copy := *p.image

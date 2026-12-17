@@ -28,7 +28,8 @@ callback interfaces.
    contents. Inside markers precede their selected paragraph, even in a
    detached paragraph scope. Use the selected occurrence's rectangle and
    local ink. A consumed marker has no second occurrence on continuation.
-4. On reaching a [custom wrapper](API.md#fixed-boxes-in-document-flow),
+4. On reaching a [fixed](API.md#fixed-boxes-in-document-flow) or
+   [responsive](API.md#responsive-boxes-in-document-flow) custom wrapper,
    visit its finished interior at the resolved content origin, then continue
    with the next sibling. `SelectedBox.Interior()` gives inspection access.
    Painting it separately from `WalkPage` would duplicate the output.

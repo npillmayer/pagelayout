@@ -70,7 +70,7 @@ func normalizePartition(p *partitionProjection, opts LoadOptions) (*Document, er
 		}
 	}
 	if p.residual != nil && (opts.ResolveBox != nil || opts.ResolveContainer != nil) {
-		if err := resolveBoxes(p, s.sources, opts); err != nil {
+		if err := resolveBoxes(p, s, opts); err != nil {
 			return nil, err
 		}
 	}
