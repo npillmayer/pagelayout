@@ -85,6 +85,13 @@ span. A trailing link can stay in the closing span. A preserved LF can carry
 an event without glyph coverage. [Source positions](../content/positions.go)
 and [fitting](PREPARATION.md#finite-height-fitting) keep these facts separate.
 
+For [structured paragraphs](CONTENT-LOADING.md#structured-paragraph-bindings)
+the HTML host establishes source order. The generated group identifies
+the supplied bytes. In the [five-page test](../page_structure_test.go),
+an enclosing owner activates once on the first page. An empty link just
+before the host attaches to its opening. One just after it, with no
+following material in the block, attaches to its closing on page five.
+
 All queues retain author order. A target that becomes eligible before an
 earlier head must wait. In [cross-span-fifo.html](../testdata/pagination/content/cross-span-fifo.html)
 the head belongs to a later span and blocks a current target. The ownership
@@ -99,9 +106,10 @@ There is no parity adjustment or blank-page insertion. Avoidance, column and
 region breaks and the legacy `page-break-before` property are unsupported.
 
 Effective forced breaks require ordinary main-flow block boundaries outside
-atomics. Active secondary, inline and custom host locations fail planning
+atomics. A structured host remains an ordinary block and accepts the break
+directly. Active secondary, inline and `BoxCustom` locations fail planning
 with `unsupported-break-location`. For a fixed or responsive host, put
-the break on an [enclosing block](../content/README.md#rules-for-both-bindings).
+the break on an [enclosing block](../content/README.md#rules-for-fixed-and-responsive-interiors).
 Suppression removes active breaks. A first in-flow child's boundary propagates to include its
 container's opening edges. Coincident and initial boundaries coalesce.
 Terminal exhaustion still processes attached events and drains all targets.
@@ -138,7 +146,26 @@ owners without manufacturing a page. An empty main interval can still require
 a notes-only page. Spacing, paint, definite widths and atomics can prevent
 certification. A range containing a custom interior always requires fitting,
 even when its wrapper has no text or children. Page numbering or metadata
-alone never justifies a new page.
+alone never justifies a new page. Supplied paragraphs count as material
+even when the HTML element had no source children.
+
+### A warning across unequal frames
+
+The [worked example](../../tyse-api/compose/README.md#let-a-warning-span-frames)
+uses a heading kept with the first paragraph. If only the heading fits
+after the preceding text, the entire pair waits. The opening border and
+padding wait with it. When the body may split, the second frame takes
+two lines of the last paragraph. The successor retains the paragraph
+checkpoint and open section. Resuming at 426 px of inner width uses one
+line for the suffix. Resuming at 220 px uses two. Both continuations
+consume the same remaining bytes. The last fragment pays the bottom
+padding and border, with no second top margin on the continued paragraph.
+
+A keep that cannot fit never produces an empty progress page. A different
+template may still work. Only exhaustive failure establishes
+`SearchInfeasible`. Beam pruning and work limits have separate
+[outcomes](#searching-one-pagespan). Content-height enumeration excludes
+structured descendants even when the host is the body itself.
 
 ## One page attempt
 

@@ -18,7 +18,8 @@ type paragraphObligation struct {
 	end          uint64 // processed UTF-8 bytes
 }
 
-// NewContainerDeclaration admits distinct, whole generated paragraphs only.
+// NewContainerDeclaration admits distinct, whole standalone generated paragraphs.
+// Preparing a document paragraph independently preserves its document ownership.
 func NewContainerDeclaration(key layout.Capability, inputs ...PreparedInput) (ContainerDeclaration, error) {
 	if len(inputs) == 0 {
 		return ContainerDeclaration{}, layout.ErrUnsupportedCapability
@@ -28,7 +29,7 @@ func NewContainerDeclaration(key layout.Capability, inputs ...PreparedInput) (Co
 	seen := make(map[layout.BoxSourceRef]bool)
 	for i, in := range inputs {
 		g, ok := in.prepared.Input(in.root)
-		if !ok || !g.Generated.Valid() || !in.from.Valid() {
+		if !ok || !g.Group.owner.standalone || !g.Generated.Valid() || !in.from.Valid() {
 			return ContainerDeclaration{}, layout.ErrUnsupportedCapability
 		}
 		pos := in.from.core.Info()

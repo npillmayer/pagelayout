@@ -99,7 +99,7 @@ in source order, including `body`. The callback receives no frame width.
 
 | Return | Effect |
 | --- | --- |
-| `layout.Box{}, false, nil` | Offer the element to `ResolveContainer` if configured, otherwise keep ordinary HTML processing. |
+| `layout.Box{}, false, nil` | Try `ResolveContainer`, then `ResolveStructure`, skipping absent hooks. If all decline, keep ordinary HTML processing. |
 | `box, true, nil` | Bind the finished box. The element retains its source identity, CSS edges and paint. |
 | Any non-nil error | Stop loading. The returned document is nil and the error retains the cause. |
 
@@ -168,7 +168,7 @@ trial close the execution and its borrowed services separately. Keep
 fonts live for `WalkPage`. See the [two-width proof](../../tyse-api/compose/testdata/proof/responsive-document.svg)
 and [admission rules](../doc/CONTENT-LOADING.md#responsive-box-bindings).
 
-### Rules for both bindings
+### Rules for fixed and responsive interiors
 
 Place native results intact as children of a composition. The allocation,
 overflow permissions and paint data belong to the same immutable box.
@@ -186,6 +186,42 @@ a new span after the paragraph.
   <div data-tyse-box="backup"></div>
 </section>
 ```
+
+## Supply structured paragraphs
+
+Use [`LoadOptions.ResolveStructure`](load.go) when a warning or other
+generated text can span frames. The loader tries this hook last, after
+`ResolveBox` and `ResolveContainer`. The same empty static block rules apply.
+The host retains its CSS edges and paint. A forced break can go directly
+on this host.
+
+The [runnable example](resolve_structure_example_test.go) uses the section's
+`TextStyle`, makes the heading bold and keeps it with the first paragraph.
+The last paragraph can break between lines. Run it from the module root.
+
+```sh
+go test ./content -run '^ExampleLoadOptions_resolveStructure$' -count=1 -v
+```
+
+Return a [`NewStructure`](structure.go) result, `true` and the construction
+error. Give each `StructuredParagraph` one `TextRequest` with a resolved
+style, named origin and text that survives whitespace processing. Its
+`SpaceBefore` becomes a nonnegative top margin in CSS pixels. A
+`ParagraphGroup` with `KeepTogether` set must fit in one frame, including
+every line of every paragraph. Separate keeps permit a break between them.
+
+Each match adds fresh paragraph groups to the main flow. Call
+`pagelayout.Plan` and `content.Prepare` as usual. These groups use the
+document session and need no `Containers` executor. Close the session
+after the last trial. Keep borrowed fonts available for replay.
+The [three-frame example](../../tyse-api/compose/structure_example_test.go)
+shows both grouping choices and replays the selected pages twice.
+
+An invalid group or paragraph returns a [`StructureError`](structure.go).
+If your resolver returns it, use `errors.As` on the load failure to get
+both the HTML location and the one-based group and paragraph numbers.
+See [structured paragraph bindings](../doc/CONTENT-LOADING.md#structured-paragraph-bindings)
+for source ranges and diagnostics.
 
 ## Work with channels and residual content
 
@@ -227,9 +263,10 @@ branch; it does not extract another branch.
 | `box.Info()` | Copied constraints, paint, source context and text reference; false for an invalid handle. Widths can still be auto or percentages. |
 | `doc.Groups(tree)` | Groups in normalized preorder, including empty groups and inline-block interiors. |
 | `GroupInfo.Owner` / `TextStyle` | The paragraph owner's box and source typography, also for empty groups. |
+| `GroupInfo.Generated` / `Source` | For supplied document text, the declared origin and the hosting HTML element. The generated owner, group and leaf each report that host in `BoxInfo.Context` and an empty `BoxInfo.Source`. |
 | `GroupInfo.Atomics` / `ParentAtomic` | Immediate inline-block boundaries and the nearest containing inline-block. Interior text belongs to its own group. |
 | `doc.NodeSource(id)` | Original source ancestry, attributes, classification and resolved source typography. |
-| `doc.TextSource(id)` | Raw decoded UTF-8 text, including excluded or omitted source text. |
+| `doc.TextSource(id)` | Raw decoded HTML text or the original supplied string. Use the leaf's `BoxInfo.Text.Source` as the lookup key. |
 
 For example, after loading `doc`:
 
@@ -330,6 +367,7 @@ Choose the entry point that matches your input.
 | A string with resolved runs | [`content.NewGeneratedGroup`](#author-a-paragraph-with-multiple-styles), then `content.PrepareGroup` |
 | A `styled.Text` value | [`prep.GroupFromStyledText`](../preparation/typography/README.md#author-a-paragraph-with-styledtext), then `content.PrepareGroup` |
 | A paragraph from a prepared snapshot | [`content.PrepareGroup`](#prepare-one-supplied-paragraph) on a copy from `prepared.Input(group)` |
+| Paragraphs for an empty HTML block | [`content.NewStructure` and `ResolveStructure`](#supply-structured-paragraphs), then `content.Prepare` on the loaded document |
 | An entire loaded document | [`content.Prepare`](#prepare-material) |
 
 For a single label, import `github.com/npillmayer/w3c-dom/style/textstyle`.
@@ -551,6 +589,8 @@ cap; zero means no cap. `IncludeEmpty` also requests the unchanged-cursor choice
 Use `Progress`, `Complete` and `StopReached` to distinguish progress, exhaustion
 and arrival at an optional `Stop`. Obtain a structural stop with
 `fitter.Boundary(box, edge)` or `BoundaryAt(position)`.
+A structural edge inside a keep remains inspectable. Using that edge
+as a stop returns `layout.ErrUnsupportedFit`.
 
 Resume with the exact `Continuation`, the same fitter and its matching live
 preparation/session. `End()` and `End().Logical()` are inspection coordinates,

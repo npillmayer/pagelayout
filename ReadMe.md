@@ -39,7 +39,12 @@ For a warning that wraps to the frame width, [declare a responsive host](content
 with `content.LoadOptions.ResolveContainer`. Pass the bound executor to
 `PaginationConfig.Containers`. Ordinary page search can try several widths
 from the same checkpoint. The warning moves as a whole when space runs out.
-Content-height templates do not support custom hosts.
+
+For a warning that can span frames, [supply structured paragraphs](content/README.md#supply-structured-paragraphs)
+through `content.LoadOptions.ResolveStructure`. The ordinary document
+session prepares them. [Compare both break policies](../tyse-api/compose/testdata/proof/structured-document.svg)
+or [run the Go example](../tyse-api/compose/README.md#let-a-warning-span-frames).
+Content-height templates exclude all three bindings.
 
 ## Prepare the inputs
 
@@ -64,7 +69,7 @@ unconsumed item can block a later target.
 `break-before: page`, `left`, `right`, `recto` and `verso` all force a page boundary
 without parity rules or blank-page insertion. Use them on ordinary main-flow
 blocks outside inline-blocks. For a fixed or responsive custom host, put the
-break on an [enclosing section](content/README.md#rules-for-both-bindings).
+break on an [enclosing section](content/README.md#rules-for-fixed-and-responsive-interiors).
 Initial and coincident breaks do not create empty pages.
 
 Load templates with `template.Load`, `LoadFS` or `LoadFile`, and content with

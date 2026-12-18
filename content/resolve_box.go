@@ -19,7 +19,8 @@ func resolveBoxes(p *partitionProjection, s *snapshot, opts LoadOptions) error {
 		id := sourceID(n.ID)
 		var box layout.Box
 		var custom ContainerDeclaration
-		var fixed, formatted bool
+		var structure Structure
+		var fixed, formatted, structured bool
 		var err error
 		if opts.ResolveBox != nil {
 			box, fixed, err = opts.ResolveBox(src.clone())
@@ -33,16 +34,28 @@ func resolveBoxes(p *partitionProjection, s *snapshot, opts LoadOptions) error {
 				return materialError(p, id, "box.resolve", "container resolver failed", err)
 			}
 		}
-		// Inline contexts, tables and visible list markers cannot contain
-		// custom blocks in the structural fitter.
+		if !fixed && !formatted && opts.ResolveStructure != nil {
+			structure, structured, err = opts.ResolveStructure(src.clone())
+			if err != nil {
+				return materialError(p, id, "box.resolve", "structure resolver failed", err)
+			}
+		}
+		// All three bindings require a static block path, without
+		// inline contexts, tables or visible list markers.
 		d := n.Display
 		blocked = blocked || d.Kind != layout.DisplayBox || d.Outer != layout.OuterBlock ||
 			(d.Inner != layout.InnerFlow && d.Inner != layout.InnerFlowRoot) ||
 			n.Style.Position != layout.PositionStatic ||
 			(n.Style.List != nil && n.Style.List.Type != layout.ListMarkerNone)
-		if fixed || formatted {
+		if fixed || formatted || structured {
 			if blocked || d.ListItem || n.Replaced != nil || len(src.Children) != 0 {
 				return materialError(p, id, "box.host", "custom interior requires an empty static block in normal flow", layout.ErrUnsupportedCapability)
+			}
+			if structured {
+				if err := p.bindStructure(n, structure); err != nil {
+					return materialError(p, id, "box.interior", "invalid structured content", err)
+				}
+				return nil
 			}
 			if formatted {
 				key := custom.block.Capability()

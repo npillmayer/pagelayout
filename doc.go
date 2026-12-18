@@ -9,6 +9,11 @@
 // supplies receiving geometry, not a new CSS cascade. Prepare the source with
 // content.Prepare and an explicit backend, such as preparation/typography.
 //
+// A content.LoadOptions.ResolveStructure binding contributes paragraphs
+// to the document session. They can span frames subject to their keeps.
+// Fixed and responsive custom interiors each fit as a unit. Only the
+// responsive binding requires an executor in [PaginationConfig.Containers].
+//
 // [Plan] validates owning links and forced breaks without fitting or advancing
 // material. [NewPagination] binds the plan, catalog, matching preparation/session
 // and fitting backend. Call [Pagination.Paginate] from [Pagination.InitialState]

@@ -158,8 +158,8 @@ func newFitter(p *PreparedSnapshot, s *PreparationSession, root Box, from FitCon
 		if err != nil {
 			return fitFailure(root, err)
 		}
-		if root.owner.generated != nil {
-			// Generated text has no normalization/source provenance. Reuse the
+		if root.owner.standalone {
+			// Standalone text has no normalization provenance. Reuse the
 			// core program's real paragraph cuts for logical inspection instead
 			// of inventing source boundaries or reconstructing a checkpoint.
 			for _, box := range append([]Box{root}, f.order...) {

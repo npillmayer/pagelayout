@@ -37,6 +37,13 @@
 //
 // # Supplied paragraphs
 //
+// [NewStructure] validates an ordered declaration of [ParagraphGroup] values
+// with optional keeps. Return it from [LoadOptions.ResolveStructure] to fill
+// an empty static block after the fixed and responsive resolvers decline.
+// The host remains an ordinary CSS block. Each match adds distinct paragraph
+// groups to [Document.Groups] and uses the document's preparation session.
+// Paragraphs wrap at the receiving width. Keeps forbid breaks within a range.
+//
 // [NewGeneratedGroup] constructs a [GroupInput] from plain UTF-8 and resolved
 // style runs. [PrepareText] uses the same constructor for single-style text.
 // [AdmitGroup] checks and snapshots one supplied text paragraph without any

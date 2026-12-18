@@ -5,9 +5,10 @@ prepared material and keep one result. A trial leaves its input reusable. Its
 result separates **what to paint** from **where to resume**. A formatter can
 arrange children without gaining authority to advance a page register.
 
-For a box at a particular place in HTML, start with
-[fixed boxes](#fixed-boxes-in-document-flow) or
-[responsive boxes](#responsive-boxes-in-document-flow). The
+For an empty block at a particular place in HTML, choose
+[fixed geometry](#fixed-boxes-in-document-flow), a
+[responsive interior](#responsive-boxes-in-document-flow) that stays
+together or [paragraphs that can span frames](#structured-paragraphs-in-document-flow). The
 [composition guide](../../tyse-api/compose/README.md) and
 [block flow guide](../../tyse-api/flow/README.md) cover caller-managed regions.
 [Open design questions](#open-design-questions) describe capabilities outside
@@ -26,9 +27,9 @@ arrows originate in the two extension packages.
 
 | Package | Contract at the extension boundary |
 | --- | --- |
-| `css-box-layout/layout` | Owns geometry, immutable finished boxes, composition, capability identities, exact cuts and neutral container and fragmentation interfaces. |
-| [`content`](../content/) | Connects core boxes and continuations to source identity, preparation, fitting, logical coverage, paint and retained paragraph payloads. Uses core `text` and `registers`, the DOM and style packages and `internal/generatedstyle`. |
-| [`tyse-api/compose`](../../tyse-api/compose/) | Presents immutable values and scoped Go services, checks associations and binds application callbacks for a run. |
+| `css-box-layout/layout` | Builds generated paragraph descendants and enforces keeps. Owns geometry, immutable finished boxes, composition, capabilities, cuts and neutral container and fragmentation interfaces. |
+| [`content`](../content/) | Admits all three bindings. Connects core boxes and continuations to source identity, preparation, fitting, logical coverage, paint and retained paragraph payloads. |
+| [`tyse-api/compose`](../../tyse-api/compose/) | Builds paragraph groups, presents scoped Go services, checks associations and binds application callbacks for a run. |
 | [`tyse-api/flow`](../../tyse-api/flow/) | Tries and accepts prefixes of an independent queue of `content.Block` entries. |
 | [`preparation/typography`](../preparation/typography/) | Supplies implementations of the paragraph services through `content` interfaces. Concrete typography and khipu stay on this side of the interface. |
 | [`pagelayout`](../state.go) | Owns source pagination, registers of `content.Box` entries and frame trials against `template` catalogs. |
@@ -108,10 +109,12 @@ offset zero. Only the exact returned continuation can resume a trial.
 ### Supplied paragraphs and identity
 
 [Supplied text](../../tyse-api/compose/text.go) enters the same preparation boundary as
-source text. A text service owns the resulting preparations.
+source text. A text service owns its independent preparations. Paragraphs
+supplied during loading use the document session.
 
 | Input | Admission and identity |
 | --- | --- |
+| [`content.NewStructure`](#structured-paragraphs-in-document-flow) | Ordered, unprepared paragraphs with optional keeps. Each resolver match creates distinct document occurrences. |
 | `PrepareText` | Literal UTF-8 string, resolved `textstyle.Style` and `GeneratedOrigin` with a nonblank name and optional template association. A fresh generated identity has no invented HTML ranges. Markup, U+FFFC and placeholders are literal text. |
 | `content.NewGeneratedGroup` | A fresh paragraph with owner defaults or explicit nonempty, contiguous, UTF-8-aligned byte runs covering the original string. Runs agree with the owner on direction, bidi, whitespace and hyphenation. |
 | `preparation/typography.GroupFromStyledText` | Converts concrete typography styles and a supplied owner, including for empty input. Keeps paint separate. The supported mapping uses normal bidi and line height and disabled hyphenation. |
@@ -362,6 +365,31 @@ For fixed and responsive hosts, place forced breaks on an
 See the [binding example](../../tyse-api/compose/document_example_test.go),
 [service lifecycle](../../tyse-api/compose/README.md#reflow-a-warning-in-a-document)
 and [comparison proof](../../tyse-api/compose/testdata/proof/responsive-document.svg).
+
+## Structured paragraphs in document flow
+
+The [loader](CONTENT-LOADING.md#structured-paragraph-bindings) tries
+`ResolveStructure` after the fixed and responsive hooks. It receives
+unprepared data for an empty static main-flow block. Each
+`content.StructuredParagraph` has literal text in a single resolved
+style, a named origin and a top margin in CSS pixels. A
+`content.ParagraphGroup` with `KeepTogether` set forbids breaks throughout
+that range. [`compose.Paragraphs` and `compose.KeepTogether`](../../tyse-api/compose/structure.go)
+copy their inputs. The immutable declaration can be reused across loads.
+
+The host remains an ordinary block. The [preparation session](PREPARATION.md#paragraphs-supplied-to-a-document)
+owns handles for the supplied paragraphs alongside the HTML groups.
+The [structural fitter](../../css-box-layout/doc/Fitting.md#paragraph-keeps)
+checks legal prefixes. The paginator carries the chosen continuation
+inside the original main branch. This path requires no `Containers`
+executor or custom queue. Content-height receivers exclude these hosts.
+
+Inspect `SelectedBox.Children()` for the selected paragraph owners.
+`SelectedBox.Interior()` is empty. The page walker visits the ordinary
+paragraphs once in reading order. Close the document session after the
+last trial and keep borrowed fonts live for replay. See the [complete
+Go example](../../tyse-api/compose/structure_example_test.go) and
+[two-policy comparison](../../tyse-api/compose/testdata/proof/structured-document.svg).
 
 ## Custom blocks and persistent flows
 

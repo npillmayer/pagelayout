@@ -53,6 +53,11 @@ func (g *GroupInput) sameTree(b Box) bool {
 	return b.owner == g.Group.owner && b.tree == g.Group.tree && b.Valid()
 }
 
+// Equal generated names, styles and bytes do not establish ownership.
+func (g *GroupInput) sameParagraphSource(b Box) bool {
+	return g.sameTree(b) && b.generatedSource() == g.Group.generatedSource()
+}
+
 func (g *GroupInput) hasSource(ref SourceRef) bool {
 	sources := g.Group.owner.sources
 	return ref.NodeID > 0 && uint64(ref.NodeID) < uint64(len(sources)) &&
@@ -63,7 +68,7 @@ func (g *GroupInput) validateContext() error {
 	s := g.Group.owner
 	group, gok := g.Group.Info()
 	owner, ook := g.Owner.Info()
-	if !gok || !ook || g.Owner.owner != s || g.Owner.tree != g.Group.tree || group.Kind != layout.BoxAnonymousInline ||
+	if !gok || !ook || !g.sameParagraphSource(g.Owner) || group.Kind != layout.BoxAnonymousInline ||
 		!layout.IsBlockContainer(owner.Kind) ||
 		g.Source != owner.Context || g.Generated != owner.Generated || g.TextStyle != owner.TextStyle || !utf8.ValidString(g.Text) {
 		return invalidGroup("invalid group/owner/text context")
@@ -143,7 +148,7 @@ func (g *GroupInput) validateAtomics(coverage []byteCoverage) error {
 func (g *GroupInput) validateTextSources(coverage []byteCoverage) error {
 	for _, span := range g.TextSources {
 		info, ok := span.Box.Info()
-		if !ok || !g.sameTree(span.Box) || info.Kind != layout.BoxText || span.Source != info.Source ||
+		if !ok || !g.sameParagraphSource(span.Box) || info.Kind != layout.BoxText || span.Source != info.Source ||
 			span.Style != info.TextStyle ||
 			!validByteRange(g.Text, span.Start, span.End) || span.Range.Start < info.Text.Range.Start || span.Range.End > info.Text.Range.End {
 			return invalidGroup("invalid text-source correspondence")
@@ -195,7 +200,7 @@ func (g *GroupInput) validateHyphens(coverage []byteCoverage) error {
 	var end uint64
 	for _, span := range g.Hyphens {
 		info, ok := span.Box.Info()
-		if !ok || !g.sameTree(span.Box) || info.Kind != layout.BoxText || span.Source != info.Source ||
+		if !ok || !g.sameParagraphSource(span.Box) || info.Kind != layout.BoxText || span.Source != info.Source ||
 			span.Policy != info.TextStyle.Hyphens ||
 			!validByteRange(g.Text, span.Start, span.End) || span.Start == span.End || span.Start < end ||
 			span.Range.Start < info.Text.Range.Start || span.Range.End > info.Text.Range.End {
@@ -258,11 +263,17 @@ func validByteRange(text string, start, end uint64) bool {
 // Validate source-event coordinates separately from shaping/style coverage.
 func validateGroupEvents(g GroupInput) error {
 	for _, event := range g.Events {
-		if !g.hasSource(event.Source) || !g.hasSource(event.CoverageSource) ||
+		if !g.hasSource(event.Source) ||
 			!validByteRange(g.Text, event.Start, event.End) || event.Kind != SourceFlowAnchor {
 			return fmt.Errorf("%w: invalid source-event coordinates", ErrInvalidPreparation)
 		}
-		if !event.Atomic && event.Affinity != AffinityStructural {
+		if r := g.Group.generatedSource(); r != nil {
+			if event.Atomic || event.CoverageSource != (SourceRef{}) || !validByteRange(r.Text, event.Range.Start, event.Range.End) {
+				return fmt.Errorf("%w: invalid generated event source range", ErrInvalidPreparation)
+			}
+		} else if !g.hasSource(event.CoverageSource) {
+			return fmt.Errorf("%w: invalid event coverage source", ErrInvalidPreparation)
+		} else if !event.Atomic && event.Affinity != AffinityStructural {
 			raw, ok := g.Group.owner.texts[boxtext.TextSourceID(event.CoverageSource.NodeID)]
 			if !ok || !validByteRange(raw.Text, event.Range.Start, event.Range.End) {
 				return fmt.Errorf("%w: invalid event source range", ErrInvalidPreparation)

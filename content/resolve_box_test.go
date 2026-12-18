@@ -355,6 +355,14 @@ func TestResolveBoxAdmission(t *testing.T) {
 					return warningDeclaration(t), true, nil
 				}})
 				checkBoxLoadFailure(t, d, err, host, tc.code, tc.cause)
+				d, err = Load(strings.NewReader(tc.input), LoadOptions{SourceName: "report.html", ResolveStructure: func(src SourceInfo) (Structure, bool, error) {
+					if src.Name != "div" {
+						return Structure{}, false, nil
+					}
+					host = src.Source
+					return structuredWarning(t), true, nil
+				}})
+				checkBoxLoadFailure(t, d, err, host, tc.code, tc.cause)
 			}
 		})
 	}

@@ -73,7 +73,7 @@ func (p *PreparedSnapshot) ID() PreparationID {
 // Document returns an independent handle to the fully prepared HTML document.
 // PrepareGroup and PrepareText return snapshots without document coverage.
 func (p *PreparedSnapshot) Document() *Document {
-	if p == nil || p.data == nil || p.data.singleGroup || p.data.source.generated != nil {
+	if p == nil || p.data == nil || p.data.singleGroup || p.data.source.standalone {
 		return nil
 	}
 	return &Document{material: p.data.source}
@@ -208,7 +208,7 @@ func (data *preparedData) preflight(backend Preparer) error {
 		preflight[i] = cloneGroupInput(g)
 	}
 	if err := backend.Preflight(preflight); err != nil {
-		if data.singleGroup || data.source.generated != nil {
+		if data.singleGroup || data.source.standalone {
 			return preparationFailure(StagePreflight, inputs[0].GroupInfo, err)
 		}
 		var detail *PreparationError

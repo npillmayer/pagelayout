@@ -217,6 +217,11 @@ func (m *constrainedEnumeration) validateMaterial(doc *content.Document, b PlanB
 		if len(g.Atomics) != 0 {
 			return unsupported("does not support atomics")
 		}
+		// Even a single paragraph supplied on body has an anonymous
+		// owner inside the host, outside the flat authored profile.
+		if g.Generated.Valid() {
+			return unsupported("does not support structured paragraph hosts")
+		}
 		if !flat {
 			info, _ := g.Owner.Info()
 			source, ok := doc.NodeSource(info.Source.NodeID)

@@ -3,8 +3,8 @@ package content
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
-	"unicode/utf8"
 
 	"github.com/npillmayer/css-box-layout/layout"
 	"github.com/npillmayer/css-box-layout/registers"
@@ -69,9 +69,18 @@ func normalizePartition(p *partitionProjection, opts LoadOptions) (*Document, er
 			s.texts[tid] = TextInfo{ID: tid, Source: v.Source, Text: source.text}
 		}
 	}
-	if p.residual != nil && (opts.ResolveBox != nil || opts.ResolveContainer != nil) {
+	if p.residual != nil && (opts.ResolveBox != nil || opts.ResolveContainer != nil || opts.ResolveStructure != nil) {
 		if err := resolveBoxes(p, s, opts); err != nil {
 			return nil, err
+		}
+	}
+	for host, paragraphs := range p.structures {
+		for _, b := range paragraphs {
+			id := b.ref.Source
+			if _, exists := s.texts[id]; exists || uint64(id) < uint64(len(s.sources)) {
+				return nil, materialError(p, sourceID(host), "material.references", "generated text source ID already reserved", nil)
+			}
+			s.texts[id] = TextInfo{ID: id, Text: b.paragraph.Text.Text}
 		}
 	}
 	build := func(id TreeID, input *layout.RenderNode) error {
@@ -104,7 +113,11 @@ func normalizePartition(p *partitionProjection, opts LoadOptions) (*Document, er
 			return err
 		}
 		s.trees[id].root = root
-		if err := s.indexTree(id); err != nil {
+		var structures map[layout.NodeID][]boundParagraph
+		if id == 1 {
+			structures = maps.Clone(p.structures)
+		}
+		if err := s.indexTree(id, structures); err != nil {
 			var source sourceID
 			if input != nil {
 				source = sourceID(input.ID)
@@ -238,8 +251,7 @@ func (s *snapshot) readText(ref boxtext.TextRef) (string, error) {
 	if !ok || ref.Range.Start > ref.Range.End || ref.Range.End > uint64(len(t.Text)) {
 		return "", fmt.Errorf("invalid text source/range: %+v", ref)
 	}
-	boundary := func(i uint64) bool { return i == uint64(len(t.Text)) || utf8.RuneStart(t.Text[i]) }
-	if !boundary(ref.Range.Start) || !boundary(ref.Range.End) {
+	if !validByteRange(t.Text, ref.Range.Start, ref.Range.End) {
 		return "", fmt.Errorf("text range splits UTF-8: %+v", ref)
 	}
 	return t.Text[ref.Range.Start:ref.Range.End], nil
@@ -248,8 +260,12 @@ func (s *snapshot) readText(ref boxtext.TextRef) (string, error) {
 // indexTree validates source/box correspondence, then consumes the core's shared
 // group enumeration. Only content owns source context and snapshot qualification;
 // group ownership and atomic relationships come from layout.InlineGroups.
-func (s *snapshot) indexTree(id TreeID) error {
+func (s *snapshot) indexTree(id TreeID, pending map[layout.NodeID][]boundParagraph) error {
 	t := &s.trees[id]
+	// Match each record first to the actual descendants, then to the
+	// paragraph in InlineGroups order. Both traversals must exhaust the list.
+	records := t.provenance.GeneratedParagraphs()
+	generatedGroups := records
 	t.scope = layout.NewBoxSourceScope()
 	t.nodes = make(map[layout.BoxID]*layout.LayoutNode)
 	t.contexts = make(map[layout.BoxID]layout.NodeID)
@@ -260,6 +276,9 @@ func (s *snapshot) indexTree(id TreeID) error {
 			return fmt.Errorf("missing or duplicate box identity/style")
 		}
 		t.nodes[n.BoxID] = n
+		if n.GeneratedText != (n.Box == layout.BoxText && t.generated[n.BoxID] != nil) {
+			return fmt.Errorf("unmatched generated text flag on box %d", n.BoxID)
+		}
 		if n.Box == layout.BoxMarker {
 			if n.Marker == nil || n.NodeID != 0 || n.Style != nil || len(n.Children) != 0 || n.Marker.Position != layout.ListPositionInside {
 				return fmt.Errorf("invalid generated marker leaf")
@@ -287,18 +306,29 @@ func (s *snapshot) indexTree(id TreeID) error {
 				return fmt.Errorf("box %d references source outside its tree", n.BoxID)
 			}
 			t.contexts[n.BoxID] = n.NodeID
+			if bound, ok := pending[n.NodeID]; ok {
+				if err := t.indexStructure(n, bound, records); err != nil {
+					return err
+				}
+				records = records[len(bound):]
+				delete(pending, n.NodeID)
+			}
 		} else {
-			if n.Box != layout.BoxAnonymousBlock && n.Box != layout.BoxAnonymousInline {
+			if n.Box != layout.BoxAnonymousBlock && n.Box != layout.BoxAnonymousInline && !n.GeneratedText {
 				return fmt.Errorf("non-anonymous box %d has no source", n.BoxID)
 			}
 			t.contexts[n.BoxID] = context
 		}
 		if n.Box == layout.BoxText {
-			if layout.NodeID(n.Text.Source) != n.NodeID {
+			if !n.GeneratedText && layout.NodeID(n.Text.Source) != n.NodeID {
 				return fmt.Errorf("text box %d references a different source", n.BoxID)
 			}
-			if _, err := s.readText(n.Text); err != nil {
+			text, err := s.readText(n.Text)
+			if err != nil {
 				return err
+			}
+			if n.GeneratedText && text != t.generated[n.BoxID].Text {
+				return fmt.Errorf("generated text mismatch on box %d", n.BoxID)
 			}
 		}
 		if layout.IsBlockContainer(n.Box) {
@@ -316,20 +346,33 @@ func (s *snapshot) indexTree(id TreeID) error {
 		}
 		return nil
 	}
+	if t.root != nil {
+		if err := walk(t.root, 0); err != nil {
+			return err
+		}
+	}
+	if len(pending) != 0 || len(records) != 0 {
+		return fmt.Errorf("unmatched generated paragraphs in tree %d", id)
+	}
 	if t.root == nil {
 		return nil
-	}
-	if err := walk(t.root, 0); err != nil {
-		return err
 	}
 	for g := range layout.InlineGroups(t.root) {
 		if g.Owner == nil {
 			return fmt.Errorf("group %d has no block owner", g.Group.BoxID)
 		}
 		c := s.sources[t.contexts[g.Owner.BoxID]]
-		g.Owner.AllowTextOverflow = c.TextStyle.WhiteSpace == "pre"
 		info := GroupInfo{CellAlignment: s.cellAlignment[g.Owner.NodeID], Group: Box{s, id, g.Group.BoxID}, Owner: Box{s, id, g.Owner.BoxID},
 			Source: c.Source, TextStyle: c.TextStyle}
+		if r := t.generated[g.Group.BoxID]; r != nil {
+			if len(generatedGroups) == 0 || generatedGroups[0].Group != g.Group.BoxID || generatedGroups[0].Owner != g.Owner.BoxID {
+				return fmt.Errorf("unexpected generated group %d or owner %d", g.Group.BoxID, g.Owner.BoxID)
+			}
+			info.Generated, info.TextStyle = r.Origin, r.Style
+			generatedGroups = generatedGroups[1:]
+		} else {
+			g.Owner.AllowTextOverflow = c.TextStyle.WhiteSpace == "pre"
+		}
 		if g.ParentAtomic != nil {
 			info.ParentAtomic = Box{s, id, g.ParentAtomic.BoxID}
 		}
@@ -346,6 +389,9 @@ func (s *snapshot) indexTree(id TreeID) error {
 			info.Markers = append(info.Markers, m)
 		}
 		t.groups = append(t.groups, info)
+	}
+	if len(generatedGroups) != 0 {
+		return fmt.Errorf("generated group count mismatch in tree %d", id)
 	}
 	return nil
 }

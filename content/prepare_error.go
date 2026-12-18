@@ -36,9 +36,10 @@ const (
 )
 
 // PreparationError identifies the failed stage and wraps the original cause.
-// Source names an HTML node. Generated names supplied text. When HasRange is
-// true, Range addresses the decoded node or original supplied string in UTF-8
-// bytes, before whitespace processing. Check HasRange before slicing. Failures
+// For generated text, Generated names the paragraph and Source identifies its
+// HTML host, if any. Range addresses UTF-8 bytes before whitespace processing
+// in the original supplied string or the decoded HTML text node.
+// Check HasRange before slicing. Failures
 // before group construction or during session access can lack box identities.
 //
 // A backend may return a PreparationError with matching Group and Owner to
@@ -75,7 +76,7 @@ func extractionFailure(err error) *PreparationError {
 	var e *extractionError
 	if errors.As(err, &e) {
 		return &PreparationError{Stage: StageExtraction, Group: e.Group, Owner: e.Owner,
-			Source: e.Source, Range: e.Range, HasRange: e.HasRange, Err: err}
+			Source: e.Source, Generated: e.Generated, Range: e.Range, HasRange: e.HasRange, Err: err}
 	}
 	return &PreparationError{Stage: StageExtraction, Err: err}
 }
@@ -89,11 +90,17 @@ func preparationFailure(stage PreparationStage, info GroupInfo, err error) *Prep
 		}
 		// Accept only a location in this group's source tree. Backend errors
 		// without such a location fall back to the owner context.
+		if r := info.Group.generatedSource(); r != nil {
+			// A generated span can omit the host. Its bytes always address
+			// this occurrence's supplied string, even when names repeat.
+			if detail.Generated == r.Origin && (detail.Source == (SourceRef{}) || detail.Source == info.Source) &&
+				detail.HasRange && validByteRange(r.Text, detail.Range.Start, detail.Range.End) {
+				e.Range, e.HasRange = detail.Range, true
+			}
+			return e
+		}
 		s := info.Group.owner
 		id := detail.Source.NodeID
-		if info.Generated.Valid() && detail.Generated == info.Generated && detail.HasRange && s.generated != nil && validByteRange(s.generated.Text, detail.Range.Start, detail.Range.End) {
-			e.Range, e.HasRange = detail.Range, true
-		}
 		if id > 0 && uint64(id) < uint64(len(s.sources)) && s.sources[id].Tree == info.Group.tree && s.sources[id].Source == detail.Source {
 			e.Source = detail.Source
 			if text, ok := s.texts[boxtext.TextSourceID(id)]; detail.HasRange && ok && validByteRange(text.Text, detail.Range.Start, detail.Range.End) {

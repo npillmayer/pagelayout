@@ -3,8 +3,8 @@ digraph preparation_pipeline {
   node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=12,
         penwidth=1.1, color="#396477", fillcolor="#edf5f8", fontcolor="#123745", margin="0.14,0.10"]
   edge [arrowsize=0.72, color="#456779", fontname="Helvetica", fontsize=10, fontcolor="#123745"]
-  source [label="Loaded document\nResidual and named trees"]
-  supplied [label="Supplied text or group\nResolved styles and origin"]
+  source [label="Document preparation\nHTML and ResolveStructure paragraphs"]
+  supplied [label="Independent preparation\nPrepareText or PrepareGroup"]
   extract [label="Detached group inputs\nText, mappings, styles, markers and events"]
   check [label="Validate and preflight all inputs\nNo font or shaping work"]
   prepare [label="PrepareGroup per paragraph\nFont selection and base shaping"]

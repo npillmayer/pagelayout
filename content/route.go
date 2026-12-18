@@ -26,12 +26,14 @@ type routedChannel struct {
 // exactly one entry per material source: zero means residual, otherwise the
 // owning branch's source ID. Excluded sources remain in sources, not owners.
 type partitionProjection struct {
-	sources      []projectedSource
-	rootFontSize dimen.DU
-	residual     *layout.RenderNode
-	branches     []routedBranch
-	channels     []routedChannel
-	owners       map[sourceID]sourceID
+	sources        []projectedSource
+	rootFontSize   dimen.DU
+	residual       *layout.RenderNode
+	branches       []routedBranch
+	channels       []routedChannel
+	owners         map[sourceID]sourceID
+	structures     map[layout.NodeID][]boundParagraph // Residual hosts, before normalization.
+	generatedCount uint64
 }
 
 func loadPartition(r io.Reader, opts LoadOptions) (*partitionProjection, error) {

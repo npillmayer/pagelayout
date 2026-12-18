@@ -17,6 +17,7 @@ import (
 type extractionError struct {
 	Group, Owner Box
 	Source       SourceRef
+	Generated    GeneratedOrigin
 	Range        boxtext.TextRange
 	HasRange     bool
 	Err          error
@@ -54,7 +55,10 @@ type groupExtraction struct {
 }
 
 func (x *groupExtraction) failure(source SourceRef, ref *boxtext.TextRange, err error) error {
-	e := &extractionError{Group: x.info.Group, Owner: x.info.Owner, Source: source, Err: err}
+	if x.info.Generated.Valid() {
+		source = x.info.Source
+	}
+	e := &extractionError{Group: x.info.Group, Owner: x.info.Owner, Source: source, Generated: x.info.Generated, Err: err}
 	if ref != nil {
 		e.Range, e.HasRange = *ref, true
 	}
@@ -77,8 +81,8 @@ func (s *snapshot) extractGroup(tree TreeID, index int) (*GroupInput, error) {
 	owner := info.Owner.node()
 	x.input.Tabs = boxtext.ExpandTabsToFourSpaces
 	x.input.Scopes = []boxtext.InlineScope{{Parent: -1, WhiteSpace: owner.Style.WhiteSpace}}
-	if s.generated != nil {
-		x.collectGenerated(s.generated, root)
+	if r := info.Group.generatedSource(); r != nil {
+		x.collectGenerated(r, root)
 	} else {
 		for _, child := range root.Children {
 			if err := x.walk(child, 0); err != nil {
@@ -109,7 +113,7 @@ func (x *groupExtraction) collectGenerated(r *generatedSource, root *layout.Layo
 		span := child.Text.Range
 		x.addPiece(extractionPiece{
 			start: span.Start, end: span.End, nodeStart: span.Start,
-			box: Box{group.owner, group.tree, child.BoxID}, style: r.styles[child.BoxID],
+			box: Box{group.owner, group.tree, child.BoxID}, style: r.styleFor(child.BoxID),
 		}, 0)
 	}
 }

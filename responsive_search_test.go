@@ -3,12 +3,15 @@ package pagelayout_test
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/npillmayer/css-box-layout/layout"
 	"github.com/npillmayer/pagelayout"
 	"github.com/npillmayer/pagelayout/content"
 	"github.com/npillmayer/pagelayout/internal/warningtest"
+	"github.com/npillmayer/pagelayout/template"
+	"github.com/npillmayer/w3c-dom/style/textstyle"
 )
 
 func warningRun(t *testing.T, cfg pagelayout.PaginationConfig) *pagelayout.Pagination {
@@ -18,6 +21,68 @@ func warningRun(t *testing.T, cfg pagelayout.PaginationConfig) *pagelayout.Pagin
 		t.Fatal(err)
 	}
 	return run
+}
+
+func TestStructuredAlongsideFixedAndResponsive(t *testing.T) {
+	w := warningtest.New(t)
+	panel, err := layout.EmptyBox(20, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	paragraph := func(s string) content.StructuredParagraph {
+		return content.StructuredParagraph{Text: content.TextRequest{
+			Text: s, Style: textstyle.Initial(), Origin: content.GeneratedOrigin{Name: "warning"},
+		}}
+	}
+	structure, err := content.NewStructure(
+		content.ParagraphGroup{Paragraphs: []content.StructuredParagraph{paragraph("H"), paragraph("1")}, KeepTogether: true},
+		content.ParagraphGroup{Paragraphs: []content.StructuredParagraph{paragraph("2")}},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := w.Options()
+	opts.ResolveBox = func(src content.SourceInfo) (layout.Box, bool, error) {
+		return panel, src.Name == "aside", nil
+	}
+	opts.ResolveStructure = func(src content.SourceInfo) (content.Structure, bool, error) {
+		return structure, src.Name == "section", nil
+	}
+	const source = `<body style="margin:0"><aside></aside>` + warningtest.Host + `<section></section></body>`
+	doc, err := content.Load(strings.NewReader(source), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := pagelayout.Plan(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, session, err := content.Prepare(doc, &w.Backend)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	// 10px fixed panel + 50px responsive warning + 20px kept pair.
+	catalog, err := template.Load(strings.NewReader(`<body><template data-type="page" id="mixed"><div style="width:300px;height:300px">
+		<div style="position:fixed;flow-from:main;left:0;top:0;width:214px;height:80px"></div></div></template></body>`), template.LoadOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := warningRun(t, pagelayout.PaginationConfig{Plan: plan, Catalog: catalog, Prepared: p, Session: session,
+		Fitter: &w.Backend, Containers: w, Policy: &pagelayout.LossPolicy{Page: 1}})
+	out, err := r.Paginate(t.Context(), r.InitialState())
+	if err != nil || !out.Complete() || len(out.Spans()) != 1 {
+		t.Fatal(out, err)
+	}
+	pages := out.Spans()[0].Selected().Pages()
+	if len(pages) != 2 || warningtest.Order(pages[0].Page()) != "WWH1" || warningtest.Order(pages[1].Page()) != "2" {
+		t.Fatal("wrong selection", pages)
+	}
+	children := pages[0].Page().Frames()[0].Fragments()[0].SelectedRoot().Children()
+	if len(children) != 3 || children[0].Interior() != panel || !slices.Contains(w.Outputs, children[1].Interior()) ||
+		children[2].Interior().Valid() || len(children[2].Children()) != 2 {
+		t.Fatal("fixed or responsive interior changed, or ordinary paragraph owners missing")
+	}
 }
 
 func TestResponsiveWarningCompetition(t *testing.T) {

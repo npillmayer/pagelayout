@@ -88,8 +88,10 @@ const (
 )
 
 // EventCoverage retains processed bytes, original decoded bytes and the
-// qualified normalized box separately. Atomic coverage denotes an existing
-// atomic occurrence, never a marker introduced for an event.
+// qualified normalized box separately. For generated text, Position identifies
+// the HTML host and the exact group. Source is empty and Range addresses the
+// supplied string. Atomic coverage denotes an existing atomic occurrence,
+// never a marker introduced for an event.
 type EventCoverage struct {
 	Position   LogicalPosition
 	Start, End uint64
@@ -116,7 +118,7 @@ type GroupEvent struct {
 	Kind           SourceEventKind
 	Affinity       EventAffinity
 	Start, End     uint64
-	CoverageSource SourceRef
+	CoverageSource SourceRef // Empty for the containing group's supplied text.
 	Range          boxtext.TextRange
 	Atomic         bool
 }
@@ -239,6 +241,7 @@ func (s *snapshot) positionEvents(inputs []GroupInput) []PositionedEvent {
 	}
 	var material []EventCoverage
 	for _, g := range inputs {
+		generated := g.Generated.Valid()
 		for _, span := range g.TextSources {
 			if span.Start == span.End {
 				continue
@@ -258,7 +261,13 @@ func (s *snapshot) positionEvents(inputs []GroupInput) []PositionedEvent {
 				start += uint64(len(value) - len(strings.TrimLeft(value, " \t\r\n\f")))
 				end -= uint64(len(value) - len(strings.TrimRight(value, " \t\r\n\f")))
 			}
-			p := s.logical(span.Box.tree, before[span.Box], span.Source)
+			// The host locates supplied text in HTML order. It contributes
+			// no decoded bytes to the paragraph's source range.
+			location := span.Source
+			if generated {
+				location = g.Source
+			}
+			p := s.logical(span.Box.tree, before[span.Box], location)
 			p.group = g.Group
 			p.offset = start
 			p.keyOffset = start
@@ -349,7 +358,8 @@ func (s *snapshot) positionEvents(inputs []GroupInput) []PositionedEvent {
 			continue
 		}
 		for _, m := range material {
-			if m.Position.box.tree == e.Tree && s.descendant(m.Source.NodeID, e.Source.NodeID) && accessible(e.Source.NodeID, m.Source.NodeID) {
+			id := m.Position.source.NodeID
+			if m.Position.box.tree == e.Tree && s.descendant(id, e.Source.NodeID) && accessible(e.Source.NodeID, id) {
 				r.Coverage = append(r.Coverage, m)
 			}
 		}
@@ -360,10 +370,11 @@ func (s *snapshot) positionEvents(inputs []GroupInput) []PositionedEvent {
 			var following, preceding *EventCoverage
 			for i := range affinityMaterial {
 				m := &affinityMaterial[i]
-				if m.Position.box.tree != e.Tree || !s.descendant(m.Source.NodeID, block.node().NodeID) || s.descendant(m.Source.NodeID, e.Source.NodeID) || s.descendant(e.Source.NodeID, m.Source.NodeID) || !accessible(e.Source.NodeID, m.Source.NodeID) {
+				id := m.Position.source.NodeID
+				if m.Position.box.tree != e.Tree || !s.descendant(id, block.node().NodeID) || s.descendant(id, e.Source.NodeID) || s.descendant(e.Source.NodeID, id) || !accessible(e.Source.NodeID, id) {
 					continue
 				}
-				if m.Source.NodeID > e.Source.NodeID {
+				if id > e.Source.NodeID {
 					following = m
 					break
 				}
@@ -391,7 +402,7 @@ func (s *snapshot) positionEvents(inputs []GroupInput) []PositionedEvent {
 				}
 				// Crossing into a descendant block attaches at that block's opening
 				// boundary, so a forced break there puts the event into the new span.
-				targetBlock := sourceBlock(chosen.Source.NodeID)
+				targetBlock := sourceBlock(chosen.Position.source.NodeID)
 				if targetBlock.Valid() && targetBlock != block && targetBlock.node().Box == layout.BoxBlock {
 					edge := before[targetBlock]
 					if r.Affinity == AffinityPreceding {

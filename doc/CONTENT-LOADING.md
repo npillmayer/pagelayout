@@ -45,7 +45,8 @@ requires explicit [ownership](SHIPOUT.md#ownership-and-pagespans).
 4. [Validate routes and partition](../content/route.go) independent render
    trees. Each active source belongs to exactly one destination. Suppressed,
    inert and metadata nodes retain provenance without entering a queue.
-5. Optionally resolve [fixed](#fixed-box-bindings) or [responsive](#responsive-box-bindings) interiors in the main tree.
+5. Optionally bind [fixed boxes](#fixed-box-bindings), [responsive interiors](#responsive-box-bindings)
+   or [structured paragraphs](#structured-paragraph-bindings) in the main tree.
 6. [Normalize](../content/normalize.go) each tree through
    `layout.BuildLayoutTreesWithProvenance`. The core creates anonymous boxes,
    splits inline structures around blocks and handles collapsible indentation.
@@ -128,8 +129,8 @@ preserves the cause for `errors.Is` and `errors.As`.
 
 When `ResolveBox` is absent or declines, the same walk offers a fresh
 `SourceInfo` copy to `LoadOptions.ResolveContainer`. A fixed binding or
-an error ends dispatch. The same empty static host rules apply. Declining
-both leaves ordinary HTML processing intact.
+an error ends dispatch. The same empty static host rules apply. A decline
+leaves the element available to `ResolveStructure`.
 
 [`NewContainerDeclaration`](../content/container.go) accepts one or more
 whole generated paragraphs at their initial checkpoints. The declaration
@@ -144,10 +145,51 @@ An invalid declaration, repeated capability or conflicting reservation
 produces `box.interior`. See the [execution contract](API.md#responsive-boxes-in-document-flow)
 for checks deferred until the receiving width is known.
 
-For both bindings, the host becomes a `BoxCustom` leaf. Loading preserves
-its break declarations. During [span planning](SHIPOUT.md#forced-boundaries)
+For fixed and responsive bindings, the host becomes a `BoxCustom` leaf.
+Loading preserves its break declarations. During [span planning](SHIPOUT.md#forced-boundaries)
 an active forced break on that leaf produces `unsupported-break-location`.
 Place the break on an ordinary enclosing block.
+
+## Structured paragraph bindings
+
+The final hook, `LoadOptions.ResolveStructure`, receives a fresh copy of the
+original element after both earlier hooks decline or are skipped. A decline
+here leaves ordinary HTML processing intact. A match requires the same
+empty static host as a fixed binding. An error from any hook stops loading
+even on a decline. A [construction error](../content/structure.go) returned
+by the resolver preserves the group, paragraph and underlying cause through
+`LoadError`. Inspect the host path on the `box.resolve` diagnostic and
+use `errors.As` for `*content.StructureError`. Its group and paragraph
+are one-based, with paragraph relative to the group. A zero coordinate
+means the error applies to the enclosing scope. A match with a zero
+declaration and no resolver error fails with `box.interior`.
+
+The [binding](../content/structure_binding.go) keeps the host as an ordinary
+`BoxBlock` with its CSS paint and edges. Normalization gives each supplied
+paragraph its own block, inline group and text leaf. Reusing the declaration
+creates new occurrences. The original source tree stays unchanged and the
+resolver never visits the generated children. Their boxes report the host
+as `Context` and the supplied origin as `Generated`. Each text source holds
+the caller's string and has an empty HTML `SourceRef`.
+
+The loader reserves all parsed node IDs, including excluded and routed
+sources, before assigning a separate text ID to each supplied paragraph.
+It joins [builder provenance](../../css-box-layout/doc/Tree-Type.md#generated-paragraphs)
+to the host and zero-based ordinal. The [tree index](../content/normalize.go)
+checks actual parent-child relationships, group order, style, text and
+range before publication. A repeated origin name has no effect on identity.
+
+For anchor placement, the host locates the text in HTML order. Each
+`EventCoverage` identifies the paragraph through its position and group.
+`Start` and `End` address processed bytes. `Range` addresses the original
+supplied string and `Source` is empty. The anchor activates once, even
+when the paragraphs occupy several pages.
+
+The document session prepares the paragraphs together with authored text.
+The host and enclosing blocks support ordinary forced page breaks. A keep
+forbids breaks within and between its paragraphs. Other paragraphs may
+continue at a new width using the fitter's continuation. Structured hosts
+are outside the [dynamic height profile](FRAME-CONSTRAINTS.md).
 
 ## Supported HTML and CSS
 
@@ -273,9 +315,9 @@ and [profile checks](../content/table_profile.go) show the boundary.
 | Coordinate or handle | Interpretation |
 | --- | --- |
 | `SourceRef` and `NodeSource` | Original node in this parsed document. A path describes the repaired DOM. |
-| `TextSource` | Decoded UTF-8 bytes within one text node. The HTML spelling `&amp;` contributes one byte. |
-| `content.Box` and `BoxInfo` | Comparable snapshot, tree and box identity. Original handles retain the source. `Context` identifies the source of anonymous owner defaults. |
-| `GroupInfo` | One normalized horizontal group. The nearest enclosing block supplies defaults even for an empty group. `ParentAtomic` links interior groups to the enclosing inline-block. |
+| `TextSource` | Decoded UTF-8 bytes of one HTML text node or supplied paragraph. The HTML spelling `&amp;` contributes one byte. Supplied text is literal. |
+| `content.Box` and `BoxInfo` | Comparable snapshot, tree and box identity. `Source` identifies an actual source node. `Context` identifies the enclosing source for anonymous boxes. |
+| `GroupInfo` | One normalized horizontal group. The owner supplies defaults, including for an empty group. For supplied text, `Source` identifies the host and `Generated` carries the declared origin. |
 | `GroupInput.TextSources` | Map from processed paragraph bytes back to source ranges after whitespace handling. |
 | `LogicalPosition` | Ordered structural or text position for inspection and comparison within its domain. Resumption requires a fitter checkpoint. |
 

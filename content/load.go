@@ -38,9 +38,18 @@ type LoadOptions struct {
 	// same eligible hosts as ResolveBox. It receives a fresh copy of the
 	// source facts when ResolveBox is absent or declines. Return a result
 	// from NewContainerDeclaration and true to bind it. Each host needs its
-	// own capability. False leaves ordinary processing unchanged. Any error
-	// aborts loading. Load neither invokes nor retains a formatter.
+	// own capability. False lets ResolveStructure consider the element.
+	// Any error aborts loading. Load neither invokes nor retains a formatter.
 	ResolveContainer func(SourceInfo) (ContainerDeclaration, bool, error)
+
+	// ResolveStructure supplies paragraphs for an empty static main-flow
+	// block. It receives fresh source facts if ResolveBox and
+	// ResolveContainer are absent or decline. Return a [NewStructure]
+	// result and true to keep the host's CSS box and lay out the paragraphs
+	// as ordinary children. Each match gets fresh text and box identities.
+	// Paragraphs wrap and may split across frames subject to their keeps.
+	// False preserves ordinary processing. Any error aborts loading.
+	ResolveStructure func(SourceInfo) (Structure, bool, error)
 }
 
 // Load parses, styles, routes and normalizes a complete content document. It

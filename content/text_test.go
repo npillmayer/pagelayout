@@ -119,7 +119,7 @@ func TestPreparedTextUsesNativeFittingAndDetachedRetention(t *testing.T) {
 		t.Fatal(err)
 	}
 	i, _ := fragment.Root().Info()
-	if i.Generated != g.Generated || fragment.Root().owner.generated != nil || p.Covers(fragment.Root()) {
+	if i.Generated != g.Generated || fragment.Root().owner.standalone || fragment.Root().generatedSource() != nil || p.Covers(fragment.Root()) {
 		t.Fatal("retention kept input", i)
 	}
 	if err := s.Close(); err != nil {

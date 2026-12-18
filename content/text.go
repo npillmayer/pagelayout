@@ -47,7 +47,22 @@ type GeneratedRun struct {
 
 type generatedSource struct {
 	TextRequest
-	styles map[layout.BoxID]textstyle.Style // Original style of each text leaf.
+	styles map[layout.BoxID]textstyle.Style // Optional leaf overrides for styled runs.
+}
+
+func (r *generatedSource) styleFor(id layout.BoxID) textstyle.Style {
+	if style, ok := r.styles[id]; ok {
+		return style
+	}
+	return r.Style
+}
+
+// Each occurrence has its own record even when origin, style and text recur.
+func (b Box) generatedSource() *generatedSource {
+	if b.node() == nil {
+		return nil
+	}
+	return b.owner.trees[b.tree].generated[b.id]
 }
 
 // NewGeneratedGroup constructs a fresh paragraph without a backend. The request
@@ -70,9 +85,7 @@ func NewGeneratedGroup(request TextRequest, runs []GeneratedRun) (GroupInput, er
 	s := newGeneratedSource(request, runs)
 	g, err := s.extractGroup(1, 0)
 	if err != nil {
-		failure := extractionFailure(err)
-		failure.Generated = request.Origin
-		return GroupInput{}, failure
+		return GroupInput{}, extractionFailure(err)
 	}
 	if err := validateGroupInput(*g); err != nil {
 		return GroupInput{}, preparationFailure(StagePreflight, g.GroupInfo, err)
@@ -128,11 +141,15 @@ func newGeneratedSource(request TextRequest, runs []GeneratedRun) *snapshot {
 		r.styles[id] = run.Style
 	}
 	s := &snapshot{
-		generated: r, sources: make([]SourceInfo, 1), paint: make([]Paint, 1),
+		standalone: true, sources: make([]SourceInfo, 1), paint: make([]Paint, 1),
 		trees: make([]materialTree, 2),
 		texts: map[boxtext.TextSourceID]TextInfo{sourceID: {ID: sourceID, Text: request.Text}},
 	}
-	s.trees[1] = materialTree{scope: layout.NewBoxSourceScope(), root: owner, nodes: nodes}
+	generated := make(map[layout.BoxID]*generatedSource, len(nodes))
+	for id := range nodes {
+		generated[id] = r
+	}
+	s.trees[1] = materialTree{scope: layout.NewBoxSourceScope(), root: owner, nodes: nodes, generated: generated}
 	s.trees[1].groups = []GroupInfo{{
 		Group: Box{s, 1, groupID}, Owner: Box{s, 1, ownerID}, TextStyle: request.Style, Generated: request.Origin,
 	}}

@@ -63,7 +63,7 @@ type SourceInfo struct {
 }
 
 // TextInfo retains raw decoded UTF-8, including excluded/omitted source text.
-// TextRef ranges use byte offsets into Text, not offsets into HTML markup.
+// TextRef ranges use byte offsets into Text. Source is empty for supplied text.
 type TextInfo struct {
 	ID     boxtext.TextSourceID
 	Source SourceRef
@@ -99,7 +99,7 @@ type Box struct {
 // are computed values, with percentages and auto sizes still unresolved.
 // No tree node or writable style from the snapshot is exposed.
 type BoxInfo struct {
-	Generated         GeneratedOrigin // Present for supplied text; Source/Context stay absent.
+	Generated         GeneratedOrigin // Supplied text has no Source. Context identifies its host, if any.
 	Tree              TreeID
 	ID                layout.BoxID
 	Kind              layout.BoxKind
@@ -148,17 +148,13 @@ func (b Box) Info() (BoxInfo, bool) {
 	if n == nil {
 		return BoxInfo{}, false
 	}
-	if r := b.owner.generated; r != nil {
-		style := r.Style
-		if n.Box == layout.BoxText {
-			style = r.styles[b.id]
-		}
-		return BoxInfo{Tree: b.tree, ID: b.id, Kind: n.Box, FormattingContext: n.FC, Constraints: cloneComputedStyle(*n.Style), TextStyle: style, Text: n.Text, Generated: r.Origin}, true
-	}
 	t := b.owner.trees[b.tree]
 	c := b.owner.sources[t.contexts[b.id]]
 	v := BoxInfo{Tree: b.tree, ID: b.id, Kind: n.Box, FormattingContext: n.FC,
 		EstablishesBFC: n.EstablishesBFC, Context: c.Source, TextStyle: c.TextStyle, Text: n.Text}
+	if r := t.generated[b.id]; r != nil {
+		v.Generated, v.TextStyle = r.Origin, r.styleFor(b.id)
+	}
 	if n.NodeID != 0 {
 		v.Source = b.owner.sources[n.NodeID].Source
 		v.Paint = b.owner.paint[n.NodeID]
@@ -203,9 +199,10 @@ type BranchInfo struct {
 }
 
 // GroupInfo identifies an actual anonymous inline group and its nearest block
-// owner. Source/TextStyle come from the owner's source context, even for empty
-// groups and anonymous owners, never from the first text run. Atomics lists the
-// group's inline-block boundaries in order, excluding their interiors.
+// owner. TextStyle is the paragraph default, even for empty groups. For
+// supplied text, Generated names the paragraph and Source identifies its
+// HTML host, if any. Atomics lists the group's inline-block boundaries in
+// order, excluding their interiors.
 // ParentAtomic links an interior group to its nearest enclosing inline-block;
 // it is invalid for groups outside atomics. Groups are not prepared paragraphs.
 type GroupInfo struct {
@@ -227,13 +224,14 @@ type materialTree struct {
 	root        *layout.LayoutNode
 	nodes       map[layout.BoxID]*layout.LayoutNode
 	contexts    map[layout.BoxID]layout.NodeID
+	generated   map[layout.BoxID]*generatedSource // Owner, group and leaves share one occurrence.
 	groups      []GroupInfo
 }
 
 type snapshot struct {
 	containers    map[layout.Capability]ContainerDeclaration
 	cellAlignment map[layout.NodeID]string
-	generated     *generatedSource // Native paragraph source without HTML/DOM identity.
+	standalone    bool // Private source scope created by NewGeneratedGroup.
 	// Non-nil only for detached output inspection. All source/execution fields
 	// remain empty; trees contain qualification tokens only, never nodes.
 	retained map[retainedSourceKey]BoxInfo

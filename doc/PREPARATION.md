@@ -32,6 +32,33 @@ its block owner and enclosing atomic. Preparation consumes detached group input;
 measurement, whole-tree layout and finite-height fitting reuse the same prepared
 handles under receiving constraints.
 
+### Paragraphs supplied to a document
+
+[`ResolveStructure`](CONTENT-LOADING.md#structured-paragraph-bindings)
+adds a distinct owner, inline group and text leaf for each paragraph
+before preparation. The host remains a single block in the main branch.
+For A, a four-paragraph warning and B, `content.Prepare` preflights six
+groups once and prepares six handles in reading order. Neither a keep
+nor the wrapper adds a group. A width trial reuses these handles.
+
+| Coordinate | Embedded paragraph | Standalone `NewGeneratedGroup` |
+| --- | --- | --- |
+| `GroupInfo.Source` and `BoxInfo.Context` | Original HTML host | Empty |
+| `BoxInfo.Source` on generated descendants and `TextSourceSpan.Source` | Empty | Empty |
+| `Generated` | Declared origin for this occurrence | Declared origin for this occurrence |
+| `TextSourceSpan.Range` | Original supplied string for this paragraph | Original supplied string across all runs |
+
+Use the qualified group and owner for identity. `GeneratedOrigin.Name` can
+repeat and its optional `Template` is descriptive. A `PreparationError`
+can report both the host path and the supplied origin. If `HasRange` is
+true for supplied text, slice the original string before whitespace
+processing. The [typography regression](../content/structure_bridge_test.go)
+checks a multibyte word after collapsed spaces.
+
+An independently prepared copy of an eligible embedded paragraph keeps
+its source identity. The independent session does not convert it to a
+standalone source eligible for [responsive declarations](../content/container.go).
+
 The register payload remains `content.Box` throughout. Preparation does not turn
 a box into a mutable prepared node or replace a register version. This preserves
 the CSS core's functional ownership: each execution owns fresh scratch, used
@@ -221,6 +248,14 @@ A reusable `content.Fitter` binds a covered root to preparation identity and the
 core structural program. Its opaque continuation is the only authority to
 resume; logical source positions are for inspection and comparison. Fitter
 identity is distinct even for two fitters over the same root.
+
+Embedded groups use the document's normalization boundaries. Only
+standalone sources need the fitter's own boundary fallback. A
+[keep](../../css-box-layout/doc/Fitting.md#paragraph-keeps) restricts
+stops and emitted alternatives without hiding children. An inspection
+can identify a kept owner even when `BoundaryAt` rejects its opening as
+a stop inside the range. The [position tests](../content/structure_positions_test.go)
+also check child projection after resuming inside a later paragraph.
 
 [`content.Fit`](../content/fit.go) returns the complete set of admissible
 alternatives or an error. Cancellation or an interrupted backend produces

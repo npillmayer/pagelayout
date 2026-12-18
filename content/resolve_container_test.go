@@ -126,6 +126,12 @@ func TestResolveContainerFailure(t *testing.T) {
 					}
 					return ContainerDeclaration{}, false, nil
 				},
+				ResolveStructure: func(src SourceInfo) (Structure, bool, error) {
+					if src.Name != "body" {
+						t.Fatalf("unexpected fallback for %s", src.Name)
+					}
+					return Structure{}, false, nil
+				},
 			})
 			if tc.failure != nil {
 				checkBoxLoadFailure(t, doc, err, host, "box.resolve", fault)
