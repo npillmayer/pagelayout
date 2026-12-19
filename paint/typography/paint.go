@@ -31,9 +31,12 @@
 // finalization. Errors preserve their causes in paint.Error and stop traversal
 // without rolling back earlier output.
 //
-// Use github.com/npillmayer/docrender/adapter/pagelayout for PDF decorations and
-// docrender/pdf.Page.PaintFragmentGlyphs as the glyph callback. These are optional
-// caller integrations, not dependencies of this package. Semantic text and
+// For direct PDF output, pair Decorations from
+// github.com/npillmayer/docrender/adapter/pagelayoutpdf with the same PDF
+// page's PaintFragmentGlyphs method. For capture, bind the adapters in
+// github.com/npillmayer/docrender/adapter/pagelayout and
+// github.com/npillmayer/docrender/adapter/typography to the same target.
+// The caller chooses and imports these adapters. Semantic text and
 // display-list representation remain outside the bridge's scope.
 package typography
 

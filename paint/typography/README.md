@@ -101,19 +101,20 @@ range for the consumer to handle.
 
 ## Connect PDF output
 
-[`docrender/adapter/pagelayout.PDFDecorations`](../../../docrender/adapter/pagelayout/README.md)
-provides the decoration callbacks. Pass the same PDF page's
-`PaintFragmentGlyphs` method as the glyph callback; its signature matches this
-bridge directly. The application sizes each PDF page from template CSS pixels
-using `0.75`, while the bridge already supplies glyph translations in big points.
-Do not convert those glyph translations again.
+For direct PDF painting, pass [`pagelayoutpdf.Decorations(page)`](../../../docrender/adapter/pagelayoutpdf/README.md)
+and `page.PaintFragmentGlyphs` to `WalkPage`. Size the PDF page by multiplying
+the template dimensions in CSS pixels by `0.75`. The bridge already supplies
+glyph translations in big points.
 
-The [runnable tytui demo](../../../tytui/demo/README.md) supplies complete
-HTML/template loading, explicit font configuration, pagination, delivery and PDF
-serialization. Its [notebook example](../../../tytui/demo/testdata/notebook/README.md)
-uses separate HTML, page-template, CSS and font-mapping files. The adapter's paint
-profile and output failure policy belong to that integration; the bridge does
-not select fonts, drawing primitives or a backend.
+To inspect or rewrite a page, pass the same `print.Target` to the
+[neutral decoration and glyph adapters](../../../docrender/adapter/pagelayout/README.md).
+The application selects the callbacks in both cases.
+
+The [runnable tytui demo](../../../tytui/demo/README.md) loads HTML and
+templates, configures fonts, paginates the document and uses capture and
+replay to write a PDF. Its [notebook example](../../../tytui/demo/testdata/notebook/README.md)
+uses separate HTML, page-template, CSS and font-mapping files. The application
+chooses fonts, drawing primitives, the backend and how to handle failures.
 
 ## Paragraph playback
 
