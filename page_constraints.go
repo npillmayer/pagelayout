@@ -297,18 +297,12 @@ func (m *constrainedEnumeration) fit(head content.Box, index int, cursor fitCurs
 	if err := m.tick(&m.work.Fit); err != nil {
 		return nil, err
 	}
-	f := m.r.fitters[head]
-	if f == nil {
-		var err error
-		f, err = content.NewFitter(m.r.prepared, m.r.session, head)
-		if err != nil {
-			return nil, err
-		}
-		m.r.fitters[head] = f
+	f, err := m.r.fitterFor(head)
+	if err != nil {
+		return nil, err
 	}
 	var stop content.FitBoundary
 	if channel == "main" {
-		var err error
 		stop, err = f.BoundaryAt(m.r.context.plan.spans[m.input.data.span-1].End)
 		if err != nil {
 			return nil, err

@@ -63,8 +63,9 @@ type fitIdentity struct {
 }
 
 // Fitter owns one immutable structural program and its preparation identity.
-// It retains no session or backend between calls. NewFitter creates a distinct
-// program identity; NewFitterFrom explicitly binds an existing exact program.
+// It retains no session or backend between calls. [NewFitter] and
+// [NewFitterWithInteriors] create distinct programs. [NewFitterFrom] binds
+// an existing exact program.
 type Fitter struct {
 	id            *fitIdentity
 	core          *layout.StructuralFitter
@@ -78,7 +79,22 @@ type Fitter struct {
 // NewFitter checks the live pair and complete subtree preparation coverage,
 // without executing any backend. The root must be a covered normal-flow block.
 func NewFitter(p *PreparedSnapshot, s *PreparationSession, root Box) (*Fitter, error) {
-	return newFitter(p, s, root, FitContinuation{})
+	return newFitter(p, s, root, FitContinuation{}, nil)
+}
+
+// NewFitterWithInteriors builds one structural program for the document's
+// residual main root using one or more bindings from [BindSequence]. Each
+// binding must belong to p and name a distinct direct child of root.
+// Registration order does not change document order. The original source
+// boxes, prepared paragraphs and structural boundaries retain their identities.
+//
+// Like [NewFitter], construction checks the live pair without backend work.
+// Resume with this fitter or [NewFitterFrom] and the exact continuation.
+func NewFitterWithInteriors(p *PreparedSnapshot, s *PreparationSession, root Box, interiors ...PreparedInterior) (*Fitter, error) {
+	if len(interiors) == 0 {
+		return nil, fitFailure(root, fmt.Errorf("%w: at least one prepared interior required", ErrInvalidPreparation))
+	}
+	return newFitter(p, s, root, FitContinuation{}, interiors)
 }
 
 // NewFitterFrom binds a retained exact continuation's program to the matching
@@ -90,19 +106,28 @@ func NewFitterFrom(p *PreparedSnapshot, s *PreparationSession, from FitContinuat
 	if !from.Valid() {
 		return nil, &PreparationError{Stage: StageAccess, Err: ErrInvalidPreparation}
 	}
-	return newFitter(p, s, from.id.root, from)
+	return newFitter(p, s, from.id.root, from, nil)
 }
 
-func newFitter(p *PreparedSnapshot, s *PreparationSession, root Box, from FitContinuation) (*Fitter, error) {
+func newFitter(p *PreparedSnapshot, s *PreparationSession, root Box, from FitContinuation, interiors []PreparedInterior) (*Fitter, error) {
 	var out *Fitter
 	err := s.withAccess(p, func(st *preparationState) error {
 		if !p.Covers(root) || !layout.IsBlockLevel(root.node().Box) && !(from.Valid() && root.node().Box == layout.BoxAnonymousInline) {
 			return &PreparationError{Stage: StageAccess, Err: ErrInvalidPreparation}
 		}
+		// Index the same tree that the core snapshots. Source handles and
+		// provenance stay qualified by the original root.
+		sourceRoot := root.node()
+		if len(interiors) != 0 {
+			var err error
+			sourceRoot, err = p.interiorRoot(root, interiors)
+			if err != nil {
+				return err
+			}
+		}
 		// A detached group's preparation still belongs to its original owner.
 		// Enumerate that single-group source container for coverage and identity;
 		// the core program independently supplies the undecorated layout role.
-		sourceRoot := root.node()
 		if sourceRoot.Box == layout.BoxAnonymousInline {
 			index, ok := p.data.index[root]
 			if !ok {
@@ -153,7 +178,7 @@ func newFitter(p *PreparedSnapshot, s *PreparationSession, root Box, from FitCon
 		if from.Valid() {
 			f.core, err = layout.NewStructuralFitterFrom(from.core, f.relay, options)
 		} else {
-			f.core, err = layout.NewStructuralFitterWithOptions(root.node(), f.relay, options)
+			f.core, err = layout.NewStructuralFitterWithOptions(sourceRoot, f.relay, options)
 		}
 		if err != nil {
 			return fitFailure(root, err)

@@ -39,6 +39,10 @@ type PaginationConfig struct {
 	Limits    *WorkLimits
 	BeamWidth int
 	Fitter    content.GroupFitter
+	// Interiors optionally binds distinct direct children of the residual
+	// main root. Each binding must come from Prepared. NewPagination consumes
+	// the bindings during construction and does not retain the slice.
+	Interiors []content.PreparedInterior
 	// Containers is borrowed for responsive document hosts. Keep bindings live
 	// and deterministic across repeated trials at the same or different widths.
 	Containers layout.ContainerExecutor
@@ -70,8 +74,10 @@ type Pagination struct {
 }
 
 // NewPagination binds a matching source plan, catalog and preparation/session to
-// fixed policy, limits and eligibility. It copies configuration values, borrows
-// the session/backend, and performs no font or fitting work. Invalid inputs return nil.
+// fixed policy, limits and eligibility. It copies configuration values and
+// borrows the session and backend. With Interiors it builds the main structural
+// program immediately. Other programs are built on first use. Construction
+// performs no measurement or page trials. Invalid inputs return nil.
 func NewPagination(config PaginationConfig) (*Pagination, error) {
 	invalid := func(cause error) (*Pagination, error) {
 		return nil, paginationError(InvalidRequest, DiagnosticLocation{}, cause)
@@ -115,7 +121,34 @@ func NewPagination(config PaginationConfig) (*Pagination, error) {
 		}
 		c.branches[b.Material.Root] = b
 	}
-	return &Pagination{context: c, catalog: *config.Catalog, prepared: &prepared, session: config.Session, backend: config.Fitter, containers: config.Containers, fitters: map[content.Box]*content.Fitter{}, eligible: config.Eligible}, nil
+	r := &Pagination{
+		context: c, catalog: *config.Catalog, prepared: &prepared, session: config.Session,
+		backend: config.Fitter, containers: config.Containers, eligible: config.Eligible,
+		fitters: make(map[content.Box]*content.Fitter),
+	}
+	if len(config.Interiors) > 0 {
+		root := plan.document.Residual().Root
+		f, err := content.NewFitterWithInteriors(r.prepared, r.session, root, config.Interiors...)
+		if err != nil {
+			return nil, paginationError(InvalidRequest, DiagnosticLocation{Channel: "main", Box: root}, err)
+		}
+		r.fitters[root] = f
+	}
+	return r, nil
+}
+
+// Each bank head has one program for the entire run. All trials, including
+// empty spans, must resume with the program that issued the continuation.
+func (r *Pagination) fitterFor(head content.Box) (*content.Fitter, error) {
+	if f := r.fitters[head]; f != nil {
+		return f, nil
+	}
+	f, err := content.NewFitter(r.prepared, r.session, head)
+	if err != nil {
+		return nil, err
+	}
+	r.fitters[head] = f
+	return f, nil
 }
 
 // Policy returns the run's scoring coefficients by value.

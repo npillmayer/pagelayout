@@ -5,6 +5,8 @@ prepared material and keep one result. A trial leaves its input reusable. Its
 result separates **what to paint** from **where to resume**. A formatter can
 arrange children without gaining authority to advance a page register.
 
+For a section that already contains paragraphs, a producer can
+[return those authored blocks](#authored-paragraphs-in-document-flow).
 For an empty block at a particular place in HTML, choose
 [fixed geometry](#fixed-boxes-in-document-flow), a
 [responsive interior](#responsive-boxes-in-document-flow) that stays
@@ -28,7 +30,7 @@ arrows originate in the two extension packages.
 | Package | Contract at the extension boundary |
 | --- | --- |
 | `css-box-layout/layout` | Builds generated paragraph descendants and enforces keeps. Owns geometry, immutable finished boxes, composition, capabilities, cuts and neutral container and fragmentation interfaces. |
-| [`content`](../content/) | Admits all three bindings. Connects core boxes and continuations to source identity, preparation, fitting, logical coverage, paint and retained paragraph payloads. |
+| [`content`](../content/) | Checks empty-host bindings during loading and authored sequences after preparation. Connects core boxes and continuations to source identity, fitting, logical coverage, paint and retained paragraph payloads. |
 | [`tyse-api/compose`](../../tyse-api/compose/) | Builds paragraph groups, presents scoped Go services, checks associations and binds application callbacks for a run. |
 | [`tyse-api/flow`](../../tyse-api/flow/) | Tries and accepts prefixes of an independent queue of `content.Block` entries. |
 | [`preparation/typography`](../preparation/typography/) | Supplies implementations of the paragraph services through `content` interfaces. Concrete typography and khipu stay on this side of the interface. |
@@ -61,7 +63,8 @@ Assembly and painting of a finished result never run shaping or layout.
 | Value | Meaning | What a copy preserves |
 | --- | --- | --- |
 | `content.Box` | A source box in a particular snapshot and normalized tree | Qualified identity. A local numeric box ID alone is insufficient. |
-| [`compose.Content`](../../tyse-api/compose/content.go) | Whole prepared material, an available suffix, an exhausted scope or an admitted custom block | Source, preparation and scope associations, including any exact checkpoint. |
+| [`compose.Content`](../../tyse-api/compose/content.go) | Whole prepared material, an available suffix, an exhausted scope, a custom block or a scoped sequence declaration | Source, preparation and scope associations, including any exact checkpoint or ordered leaves. |
+| [`content.PreparedInterior`](../content/interior.go) | One checked host and its ordered original paragraph blocks | Document and preparation identity, without a callback or session. |
 | [`compose.Item`](../../tyse-api/compose/items.go) | One remaining immediate child | Exact parent value, kind and original ordinal. |
 | `compose.Selection` | One completed trial | Exact input, progress, output and `Rest()`. |
 | `compose.Box` | Finished, immutable geometry with optional retained output | A `layout.Box` with local placements, paint and coverage. It carries no authority to resume. |
@@ -282,7 +285,7 @@ service. There is no global registry.
 
 | Callback | Scope and obligations |
 | --- | --- |
-| `ContentProducer` | Receives copied inputs and string parameters. Returns admitted prepared material, an extracted scope, a newly prepared paragraph or another bound producer's result. `Producer()` records the capability. Layout never regenerates the result. |
+| `ContentProducer` | Receives copied inputs and string parameters. `Produce` accepts admitted material, an extracted scope, a newly prepared paragraph or another producer's result. `ProduceInterior` requires one sequence of the issued blocks. Layout never regenerates the result. |
 | `IntrinsicFormatter` | Optional measurement callback. May measure admitted children and nested containers. Returns ordered finite bounds. Missing measurement support gives `layout.ErrUnsupportedCapability`. `layout.FixedBoxIntrinsic` uses allocation width at both endpoints. |
 | `ContainerFormatter` | May measure, lay out complete children and compose nested containers. Receives the available width. Returns finished geometry. No page registers, production or partial child consumption are exposed. |
 | `Fragmenter` | Receives an exact finished sequence and local budget. Enumerates checked fitting choices from that input. |
@@ -302,6 +305,49 @@ Synchronous preparation is checked around the call. A failed service operation
 aborts the invocation even if the callback ignores its error. Newly created
 preparations roll back on failure, preserving earlier values and cleanup causes.
 `*layout.ExtensionError` associates the cause with the capability.
+
+## Authored paragraphs in document flow
+
+An application can recognize a marked section while loading ordinary
+HTML, decline replacement and keep the original plan. After preparation
+it gives the section's direct paragraph blocks to a [Go producer](../../tyse-api/compose/README.md#return-the-authored-paragraphs).
+The callback declares their order with a scoped `Sequence` operation.
+The [binding checks](../content/README.md#bind-an-authored-interior)
+require every participating block exactly once in source order. The
+section retains its margins, padding, borders and background.
+
+Collect a complete set of `content.PreparedInterior` values before
+constructing the paginator. Treat a failed invocation as a job error.
+Only the application knows which markers required a binding.
+
+```go
+cfg.Interiors = interiors
+run, err := pagelayout.NewPagination(cfg)
+if err != nil { return err }
+result, err := run.Paginate(ctx, run.InitialState())
+if err != nil { return err }
+if !result.Complete() { return errors.New("incomplete pagination") }
+```
+
+[`NewPagination`](../state.go) first checks the plan and live preparation.
+With a nonempty slice it builds one main fitter from all bindings before
+returning. A zero entry, duplicate host or different preparation of the
+same document fails with `ErrInvalidRequest` and `content.ErrInvalidPreparation`.
+The paginator retains no caller slice. An empty slice leaves main fitting
+lazy. Named flows always keep their own programs.
+
+The original main register head identifies the bound program throughout
+search. Page trials and empty spans use its exact checkpoints and the
+original planned stops. An owning link activates a named flow when its
+content is actually placed. The content-height profile still excludes
+nested paragraph owners. No `Containers` executor is required for a sequence.
+
+Close the producer execution and its borrowed layout service after
+binding. Keep the document session live through the last trial. Each
+selected `pagelayout.Sequence` represents pages of a completed span.
+It can be delivered repeatedly after session closure while borrowed fonts
+remain live. See the [page trials](../page_interior_test.go) and
+[real-font comparison](../../tyse-api/internal/integration/authored_sequence_test.go).
 
 ## Fixed boxes in document flow
 

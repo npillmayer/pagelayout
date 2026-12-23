@@ -4,6 +4,8 @@ Use `content` to load styled HTML, route blocks into channels, and measure or
 fit paragraphs with an explicit backend. For a caption or label, you can
 [prepare supplied text](#prepare-supplied-text) without loading a document.
 Use [pagelayout](../README.md) to select and deliver pages.
+For an extension that returns the original paragraph blocks of a section,
+[bind the authored interior](#bind-an-authored-interior) after preparation.
 
 ```go
 import "github.com/npillmayer/pagelayout/content"
@@ -550,6 +552,56 @@ it does not close borrowed services. Prepared metadata remains inspectable
 and frozen results remain usable after closure, provided their font resources
 remain valid. Execution failures leave a successful preparation usable for
 another request. Preparation failure returns neither snapshot nor session.
+
+## Bind an authored interior
+
+Use [`BindSequence`](interior.go) when a caller returns the prepared
+paragraph blocks of a section in their original order. Load, plan and
+prepare the ordinary document first. The application supplies the host
+separately. A [Go producer](../../tyse-api/compose/README.md#return-the-authored-paragraphs)
+can perform the binding through `Execution.ProduceInterior`.
+
+For a native caller, `hostBox` identifies the whole section and `returned`
+contains the submitted `[]content.PreparedInput`. Construct each input
+with the same preparation, its source block and a zero continuation.
+
+```go
+host, err := content.NewPreparedInput(prepared, hostBox, content.FitContinuation{})
+if err != nil { return err }
+interior, err := content.BindSequence(host, returned...)
+if err != nil { return err }
+```
+
+- The host must be an authored block directly under the residual root.
+  Supply a nonempty list covering its participating direct children once,
+  in order. Each must be an authored block with its own single inline group.
+  Empty paragraph blocks count. Mixed inline styles inside a paragraph
+  survive. Suppressed and routed children have no slot in this list.
+- Mixed text alongside blocks, anonymous wrappers, nested block containers,
+  generated owners, custom leaves and visible list markers fall outside
+  this profile. A detached paragraph group or a continued block cannot
+  stand in for the whole source block.
+- Binding checks the submitted list against `prepared.Children` without
+  fitting or borrowing a session. Failure returns an invalid binding and
+  a `*content.PreparationError`. Check for `content.ErrInvalidPreparation`
+  or `layout.ErrUnsupportedCapability` with `errors.Is`.
+
+For [page selection](../doc/API.md#authored-paragraphs-in-document-flow),
+pass the checked bindings in `PaginationConfig.Interiors`. For manual fitting
+use the original main root and at least one binding.
+
+```go
+root := prepared.Document().Residual().Root
+fitter, err := content.NewFitterWithInteriors(prepared, session, root, interior)
+if err != nil { return err }
+```
+
+The fitter takes the children from each binding in a private copy of the
+root and bound hosts. It shares the prepared paragraphs and leaves the
+document unchanged. Bindings must name distinct hosts in this preparation.
+Keep the matching session live for construction and fitting. Resume with
+the same fitter or `NewFitterFrom` and the exact continuation. An ordinary
+fitter over the same source has an independent program.
 
 ## Fit a finite receiver and resume
 

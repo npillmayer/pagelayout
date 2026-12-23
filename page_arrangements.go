@@ -114,18 +114,12 @@ func (x *pageEnumeration) fill(ci, fi, hi int, cursor fitCursor, parts []*conten
 	}
 	where := DiagnosticLocation{Template: x.t.ID(), Frame: frame.ID, Channel: channel, Box: head, Position: cursor.end.Logical()}
 	if head.Valid() && (channel == "main" || x.r.context.branches[head].Span == x.input.data.span && x.possibleActivation(ci)[x.r.context.branches[head].ID]) {
-		f := x.r.fitters[head]
-		if f == nil {
-			var err error
-			f, err = content.NewFitter(x.r.prepared, x.r.session, head)
-			if err != nil {
-				return pageExecutionError(where, err)
-			}
-			x.r.fitters[head] = f
+		f, err := x.r.fitterFor(head)
+		if err != nil {
+			return pageExecutionError(where, err)
 		}
 		var stop content.FitBoundary
 		if channel == "main" {
-			var err error
 			stop, err = f.BoundaryAt(x.r.context.plan.spans[x.input.data.span-1].End)
 			if err != nil {
 				return pageExecutionError(where, err)

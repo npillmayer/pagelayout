@@ -36,14 +36,9 @@ func (r *Pagination) drainEmptyMain(ctx context.Context, s State) (State, error)
 	if !r.prepared.EmptyRange(head, from, to) {
 		return s, nil
 	}
-	f := r.fitters[head]
-	if f == nil {
-		var err error
-		f, err = content.NewFitter(r.prepared, r.session, head)
-		if err != nil {
-			return State{}, err
-		}
-		r.fitters[head] = f
+	f, err := r.fitterFor(head)
+	if err != nil {
+		return State{}, err
 	}
 	stop, err := f.BoundaryAt(to)
 	if err != nil {
