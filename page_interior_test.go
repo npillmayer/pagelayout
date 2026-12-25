@@ -7,13 +7,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/npillmayer/css-box-layout/layout"
 	"github.com/npillmayer/pagelayout/content"
 	"github.com/npillmayer/pagelayout/template"
 )
 
-// Bind every direct section before pagination. The page backend gives each
-// ASCII character a 10px line. Equal scores prefer the longer main prefix.
-func interiorPageConfig(t *testing.T, body string, catalog *template.Catalog, b *pageBackend) PaginationConfig {
+// Bind every direct section before pagination. Optional keep lists follow
+// section order. Each ASCII character takes a 10px line in the page backend.
+// Equal scores prefer the longer main prefix.
+func interiorPageConfig(t *testing.T, body string, catalog *template.Catalog, b *pageBackend, keeps ...[]layout.ParagraphKeep) PaginationConfig {
 	t.Helper()
 	doc, err := content.Load(strings.NewReader(`<style>body,p{margin:0;hyphens:none}</style><body>`+body+`</body>`), content.LoadOptions{})
 	if err != nil {
@@ -48,12 +50,19 @@ func interiorPageConfig(t *testing.T, body string, catalog *template.Catalog, b 
 		info, _ := host.Root().Info()
 		src, _ := doc.NodeSource(info.Source.NodeID)
 		if src.Name == "section" {
-			in, err := content.BindSequence(host, children(host.Root())...)
+			var ranges []layout.ParagraphKeep
+			if i := len(cfg.Interiors); i < len(keeps) {
+				ranges = keeps[i]
+			}
+			in, err := content.BindSequenceWithKeeps(host, ranges, children(host.Root())...)
 			if err != nil {
 				t.Fatal(err)
 			}
 			cfg.Interiors = append(cfg.Interiors, in)
 		}
+	}
+	if len(keeps) > 0 && len(keeps) != len(cfg.Interiors) {
+		t.Fatalf("got %d keep lists for %d sections", len(keeps), len(cfg.Interiors))
 	}
 	return cfg
 }
@@ -124,11 +133,19 @@ func TestPageInteriorTrials(t *testing.T) {
 func TestPageInteriorForcedBoundary(t *testing.T) {
 	// The same cut inside the section is reached either by a physical page
 	// or by draining a certified empty first span without calling the backend.
-	for _, prefix := range []string{"A", ""} {
-		t.Run("prefix="+prefix, func(t *testing.T) {
+	// A forced stop between adjacent keeps remains available in either case.
+	adjacent := []layout.ParagraphKeep{{Start: 0, End: 1}, {Start: 1, End: 2}}
+	for _, tc := range []struct {
+		name, prefix string
+		keeps        []layout.ParagraphKeep
+	}{
+		{"flat", "A", nil}, {"empty", "", nil},
+		{"adjacent", "A", adjacent}, {"empty adjacent", "", adjacent},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			b := new(pageBackend)
-			body := `<section><p>` + prefix + `</p><p style="break-before:page">B</p></section>`
-			cfg := interiorPageConfig(t, body, channelCatalog(t, []channelFrame{{"main", 100, 100}}), b)
+			body := `<section><p>` + tc.prefix + `</p><p style="break-before:page">B</p></section>`
+			cfg := interiorPageConfig(t, body, channelCatalog(t, []channelFrame{{"main", 100, 100}}), b, tc.keeps)
 			r := structuredRun(t, cfg)
 			root := cfg.Plan.Document().Residual().Root
 			f := r.fitters[root]
@@ -141,11 +158,11 @@ func TestPageInteriorForcedBoundary(t *testing.T) {
 				t.Fatal("first span", err)
 			}
 			pages := report.Selected().Pages()
-			if prefix == "" {
+			if tc.prefix == "" {
 				if len(pages) != 0 || b.calls != 0 {
 					t.Fatal("empty span created a page or called the backend")
 				}
-			} else if len(pages) != 1 || pageText(pages[0].Page()) != prefix {
+			} else if len(pages) != 1 || pageText(pages[0].Page()) != tc.prefix {
 				t.Fatal("crossed the forced break")
 			}
 			cut := report.Selected().FinalState()
@@ -246,15 +263,18 @@ func TestPageInteriorInvalidBindings(t *testing.T) {
 func TestPageInteriorDynamicHeightProfile(t *testing.T) {
 	const body = `<section><p><a href="#n" data-flow-anchor>A</a></p></section>
 		<aside id="n" style="flow-into:notes">N</aside>`
-	b := new(pageBackend)
-	cfg := interiorPageConfig(t, body, fc05Catalog(t, fc06Fixture(t, "newly-reachable")), b)
-	r := structuredRun(t, cfg)
-	root := cfg.Plan.Document().Residual().Root
-	f := r.fitters[root]
-	// Content-height sizing admits direct main paragraphs only. Binding a
-	// section preserves the enclosing block and its original source ancestry.
-	out, err := r.PageAttempt(t.Context(), r.InitialState(), "dynamic")
-	if !errors.Is(err, ErrUnsupported) || out.Candidate() != nil || b.calls != 0 || f == nil || r.fitters[root] != f {
-		t.Fatal("dynamic trial bypassed the nested block restriction or changed the main program", err)
+	catalog := fc05Catalog(t, fc06Fixture(t, "newly-reachable"))
+	for _, keeps := range [][]layout.ParagraphKeep{nil, {{Start: 0, End: 1}}} {
+		b := new(pageBackend)
+		cfg := interiorPageConfig(t, body, catalog, b, keeps)
+		r := structuredRun(t, cfg)
+		root := cfg.Plan.Document().Residual().Root
+		f := r.fitters[root]
+		// Content-height sizing admits direct main paragraphs only. Binding a
+		// section preserves the enclosing block and its original source ancestry.
+		out, err := r.PageAttempt(t.Context(), r.InitialState(), "dynamic")
+		if !errors.Is(err, ErrUnsupported) || out.Candidate() != nil || b.calls != 0 || f == nil || r.fitters[root] != f {
+			t.Fatal("dynamic trial bypassed the nested block restriction or changed the main program", keeps, err)
+		}
 	}
 }

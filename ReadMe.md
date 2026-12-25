@@ -271,6 +271,7 @@ Set these fields on `PaginationConfig` before creating a run:
 | `BeamWidth` | Maximum unfinished sequences retained per search round. Zero selects 32. A positive larger width can explore more alternatives at greater cost. |
 | `Policy` | Pointer to adjusted `DefaultLossPolicy()` weights. Nil selects defaults. Keep page cost positive. |
 | `Limits` | Pointer to positive `WorkLimits`. Nil selects `DefaultWorkLimits()`. Use context cancellation for deadlines. |
+| `Interiors` | [Checked bindings for authored paragraph blocks](doc/API.md#authored-paragraphs-in-document-flow) from the document preparation. A keep must allow every planned forced break. |
 | `Containers` | Borrowed formatter executor for responsive hosts. Keep bindings stable through all trials. Each measurement or composition costs one local step. |
 | `Eligible` | Deterministic template filter. Nil allows every template. An error aborts search. |
 

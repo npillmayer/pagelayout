@@ -586,6 +586,30 @@ if err != nil { return err }
   a `*content.PreparationError`. Check for `content.ErrInvalidPreparation`
   or `layout.ErrUnsupportedCapability` with `errors.Is`.
 
+To keep the first two paragraphs together, replace the `BindSequence`
+call with [`BindSequenceWithKeeps`](interior.go). The half-open range
+`[0,2)` counts participating blocks from zero within this host. Each
+paragraph still wraps at the receiving width.
+
+```go
+keeps := []layout.ParagraphKeep{{Start: 0, End: 2}}
+interior, err := content.BindSequenceWithKeeps(host, keeps, returned...)
+if err != nil { return err }
+```
+
+The binding copies the ranges. Supply nonempty, ordered, disjoint ranges
+within the child list. An empty list gives the same result as `BindSequence`.
+Invalid ranges return a `*content.PreparationError` at the host wrapping
+`content.ErrInvalidPreparation` and the [range validation error](../../css-box-layout/layout/generated.go).
+
+- A singleton such as `[0,1)` keeps every line of that paragraph together.
+- Adjacent ranges `[0,1)` and `[1,2)` allow a break between their paragraphs.
+  To forbid that break, supply only the enclosing range `[0,2)`. A Go
+  producer's scoped `Keep` does this reduction before binding.
+- For an empty host, [`ResolveStructure`](#supply-structured-paragraphs)
+  accepts generated paragraphs with `ParagraphGroup.KeepTogether` during
+  loading. Those paragraphs receive fresh identities.
+
 For [page selection](../doc/API.md#authored-paragraphs-in-document-flow),
 pass the checked bindings in `PaginationConfig.Interiors`. For manual fitting
 use the original main root and at least one binding.
@@ -602,6 +626,20 @@ document unchanged. Bindings must name distinct hosts in this preparation.
 Keep the matching session live for construction and fitting. Resume with
 the same fitter or `NewFitterFrom` and the exact continuation. An ordinary
 fitter over the same source has an independent program.
+
+With the keep above, a trial may end before the section or after the
+second paragraph. If the opening cannot fit, both paragraphs and the
+opening edges remain pending. A later paragraph may still split.
+Project the pending section with `prepared.BlockChild` and the parent
+continuation to retain its keeps. See the [native fitting tests](interior_keep_test.go).
+
+If a forced break must occur before the second paragraph,
+`fitter.BoundaryAt(position)` returns an error matching
+`layout.ErrUnsupportedFit` via `errors.Is`.
+[`NewPagination`](../doc/API.md#authored-paragraphs-in-document-flow)
+checks the planned breaks before search. For a receiver too short to
+hold the pending pair, a successful exhaustive fit can instead return
+no progressing choice. Retry the same continuation in another receiver.
 
 ## Fit a finite receiver and resume
 

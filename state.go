@@ -40,8 +40,8 @@ type PaginationConfig struct {
 	BeamWidth int
 	Fitter    content.GroupFitter
 	// Interiors optionally binds distinct direct children of the residual
-	// main root. Each binding must come from Prepared. NewPagination consumes
-	// the bindings during construction and does not retain the slice.
+	// main root. Each binding must come from Prepared and preserve the forced
+	// breaks in Plan. NewPagination does not retain the slice.
 	Interiors []content.PreparedInterior
 	// Containers is borrowed for responsive document hosts. Keep bindings live
 	// and deterministic across repeated trials at the same or different widths.
@@ -76,8 +76,10 @@ type Pagination struct {
 // NewPagination binds a matching source plan, catalog and preparation/session to
 // fixed policy, limits and eligibility. It copies configuration values and
 // borrows the session and backend. With Interiors it builds the main structural
-// program immediately. Other programs are built on first use. Construction
-// performs no measurement or page trials. Invalid inputs return nil.
+// program immediately and checks each forced page break against it. A break
+// inside a keep returns [ErrInvalidRequest] and [layout.ErrUnsupportedFit]
+// at the planned main-flow position. Other programs are built on first use.
+// Construction performs no measurement or page trials. Invalid inputs return nil.
 func NewPagination(config PaginationConfig) (*Pagination, error) {
 	invalid := func(cause error) (*Pagination, error) {
 		return nil, paginationError(InvalidRequest, DiagnosticLocation{}, cause)
@@ -131,6 +133,14 @@ func NewPagination(config PaginationConfig) (*Pagination, error) {
 		f, err := content.NewFitterWithInteriors(r.prepared, r.session, root, config.Interiors...)
 		if err != nil {
 			return nil, paginationError(InvalidRequest, DiagnosticLocation{Channel: "main", Box: root}, err)
+		}
+		// Only nonterminal span ends require forced cuts. Plan has already
+		// coalesced coincident breaks and skipped the initial boundary.
+		for _, span := range plan.spans[:len(plan.spans)-1] {
+			if _, err := f.BoundaryAt(span.End); err != nil {
+				where := DiagnosticLocation{Channel: "main", Box: span.End.Info().Box, Position: span.End}
+				return nil, paginationError(InvalidRequest, where, fmt.Errorf("forced break after span %d: %w", span.ID, err))
+			}
 		}
 		r.fitters[root] = f
 	}

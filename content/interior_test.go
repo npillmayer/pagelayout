@@ -60,7 +60,18 @@ func TestPreparedInteriorAuthoredSequence(t *testing.T) {
 	if err != nil || !bound.Valid() || bound.preparation != p.ID() || bound.host != host.Root() {
 		t.Fatalf("wrong host or preparation: %v", err)
 	}
+	// Suppressed and routed elements have no ordinal. Bind after session
+	// closure and release both caller-owned slices before inspection.
+	keeps := []layout.ParagraphKeep{{Start: 0, End: 2}, {Start: 2, End: 3}}
+	kept, err := BindSequenceWithKeeps(host, keeps, children...)
+	if err != nil || !kept.Valid() || kept.preparation != p.ID() || kept.host != host.Root() {
+		t.Fatalf("binding with keeps after session closure: %v", err)
+	}
+	clear(keeps)
 	clear(children)
+	if !slices.Equal(kept.children, bound.children) || !slices.Equal(kept.keeps, []layout.ParagraphKeep{{Start: 0, End: 2}, {Start: 2, End: 3}}) {
+		t.Fatal("binding lost participating children or keep ranges")
+	}
 	if len(bound.children) != 3 || &bound.children[0] == &host.Root().node().Children[0] {
 		t.Fatal("expected a private slice of three children")
 	}
@@ -78,7 +89,15 @@ func TestPreparedInteriorAuthoredSequence(t *testing.T) {
 func checkInteriorFailure(t *testing.T, host PreparedInput, children []PreparedInput, ordinal int, cause error) {
 	t.Helper()
 	got, err := BindSequence(host, children...)
-	if got.Valid() || got.preparation.Valid() || got.host.Valid() || got.children != nil {
+	checkInteriorError(t, host, got, err, ordinal, cause)
+	// An invalid declaration must still report the first source error.
+	got, err = BindSequenceWithKeeps(host, []layout.ParagraphKeep{{Start: 0, End: 1}}, children...)
+	checkInteriorError(t, host, got, err, ordinal, cause)
+}
+
+func checkInteriorError(t *testing.T, host PreparedInput, got PreparedInterior, err error, ordinal int, cause error) {
+	t.Helper()
+	if got.Valid() || got.preparation.Valid() || got.host.Valid() || got.children != nil || got.keeps != nil {
 		t.Fatal("failed binding published a partial result")
 	}
 	var detail *PreparationError
@@ -90,6 +109,38 @@ func checkInteriorFailure(t *testing.T, host PreparedInput, children []PreparedI
 	}
 	if ordinal >= 0 && !strings.Contains(err.Error(), fmt.Sprintf("child %d:", ordinal)) {
 		t.Fatalf("missing child ordinal %d in %v", ordinal, err)
+	}
+}
+
+func TestPreparedInteriorInvalidKeeps(t *testing.T) {
+	d := loaded(t, interiorFitSource("456"), LoadOptions{SourceName: "warning.html"})
+	p, s := prepared(t, d, &mockPreparer{})
+	host := interiorChildren(t, p, d.Residual().Root)[1]
+	children := interiorChildren(t, p, host.Root())
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name  string
+		keeps []layout.ParagraphKeep
+	}{
+		{"negative", []layout.ParagraphKeep{{Start: -1, End: 1}}},
+		{"reversed", []layout.ParagraphKeep{{Start: 2, End: 1}}},
+		{"empty", []layout.ParagraphKeep{{Start: 1, End: 1}}},
+		{"overlap", []layout.ParagraphKeep{{Start: 0, End: 2}, {Start: 1, End: 3}}},
+		{"unordered", []layout.ParagraphKeep{{Start: 2, End: 3}, {Start: 0, End: 1}}},
+		{"outside host", []layout.ParagraphKeep{{Start: 2, End: 4}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := BindSequenceWithKeeps(host, tc.keeps, children...)
+			checkInteriorError(t, host, got, err, -1, ErrInvalidPreparation)
+			if !errors.Is(err, layout.ErrInvalidGeneratedContent) {
+				t.Fatalf("lost the cause from ValidateParagraphKeeps: %v", err)
+			}
+		})
+	}
+	if in, err := BindSequenceWithKeeps(host, nil, children...); err != nil || !in.Valid() || len(in.keeps) != 0 {
+		t.Fatalf("could not rebind the original sequence without keeps: %v", err)
 	}
 }
 

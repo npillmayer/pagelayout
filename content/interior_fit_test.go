@@ -11,10 +11,12 @@ import (
 
 // Each byte takes ten pixels of height with neutralFitter. The opening and
 // closing edges of the section each add three pixels.
-const interiorFitSource = `<body style="margin:0;hyphens:none"><p>A</p>
+func interiorFitSource(p3 string) string {
+	return `<body style="margin:0;hyphens:none"><p>A</p>
 	<section style="padding:2px;border:1px solid #bc812c;background-color:#fff1cf">
-		<p>1</p><p>2<strong>3</strong></p><p>4</p>
+		<p>1</p><p>2<strong>3</strong></p><p>` + p3 + `</p>
 	</section><p>B</p></body>`
+}
 
 func bindTestInterior(t *testing.T, p *PreparedSnapshot, host PreparedInput) PreparedInterior {
 	t.Helper()
@@ -81,7 +83,7 @@ func TestInteriorFitterPrivateTree(t *testing.T) {
 }
 
 func TestInteriorFitterUsesAcceptedChildren(t *testing.T) {
-	d := loaded(t, interiorFitSource, LoadOptions{})
+	d := loaded(t, interiorFitSource("4"), LoadOptions{})
 	p, s := prepared(t, d, &mockPreparer{})
 	root := d.Residual().Root
 	in := bindTestInterior(t, p, interiorChildren(t, p, root)[1])
@@ -97,6 +99,17 @@ func TestInteriorFitterUsesAcceptedChildren(t *testing.T) {
 	var fitErr *layout.FitError
 	if f != nil || !errors.Is(err, layout.ErrInvalidFit) || !errors.As(err, &fitErr) || fitErr.Box != p2.BoxID {
 		t.Fatalf("CSS fitter did not reject the empty owner at P2: %v", err)
+	}
+
+	// With keeps, the checked CSS host copy must already see the damaged
+	// list. A copy made from the source children would miss this failure.
+	kept := probe
+	kept.keeps = []layout.ParagraphKeep{{Start: 0, End: 2}}
+	f, err = NewFitterWithInteriors(p, s, root, kept)
+	var detail *PreparationError
+	if f != nil || !errors.Is(err, layout.ErrInvalidFit) || !errors.As(err, &fitErr) || fitErr.Box != in.host.id ||
+		!errors.As(err, &detail) || detail.Stage != StageFitting || detail.Owner != in.host {
+		t.Fatalf("expected the damaged sequence at the keep host: %v", err)
 	}
 
 	// A real group under the wrong owner must fail the preparation check
@@ -160,7 +173,7 @@ func TestInteriorFitterQualification(t *testing.T) {
 }
 
 func TestInteriorFitterContinuation(t *testing.T) {
-	d := loaded(t, interiorFitSource, LoadOptions{})
+	d := loaded(t, interiorFitSource("4"), LoadOptions{})
 	backend := &mockPreparer{}
 	p, s := prepared(t, d, backend)
 	root := d.Residual().Root

@@ -83,10 +83,11 @@ func NewFitter(p *PreparedSnapshot, s *PreparationSession, root Box) (*Fitter, e
 }
 
 // NewFitterWithInteriors builds one structural program for the document's
-// residual main root using one or more bindings from [BindSequence]. Each
-// binding must belong to p and name a distinct direct child of root.
+// residual main root using bindings from [BindSequence] or [BindSequenceWithKeeps].
+// Each binding must belong to p and name a distinct direct child of root.
 // Registration order does not change document order. The original source
 // boxes, prepared paragraphs and structural boundaries retain their identities.
+// Stops inside a keep return [layout.ErrUnsupportedFit] from [Fitter.Boundary].
 //
 // Like [NewFitter], construction checks the live pair without backend work.
 // Resume with this fitter or [NewFitterFrom] and the exact continuation.

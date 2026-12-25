@@ -7,13 +7,15 @@ import (
 	"github.com/npillmayer/css-box-layout/layout"
 )
 
-// PreparedInterior is an immutable binding of a prepared host to its ordered
-// children. It retains the original source tree and preparation identity,
-// without a session, backend or callback. The zero value is invalid.
+// PreparedInterior binds a prepared host to its ordered children and optional
+// paragraph keeps. The binding is immutable and retains the original source
+// tree and preparation identity, without a session, backend or callback.
+// The zero value is invalid.
 type PreparedInterior struct {
 	preparation PreparationID
 	host        Box
 	children    []*layout.LayoutNode
+	keeps       []layout.ParagraphKeep
 }
 
 // Valid reports whether the interior was successfully bound.
@@ -31,6 +33,19 @@ func (b PreparedInterior) Valid() bool { return b.preparation.Valid() }
 // Invalid inputs wrap [ErrInvalidPreparation]. Unsupported block shapes wrap
 // [layout.ErrUnsupportedCapability]. Child ordinals are zero-based.
 func BindSequence(host PreparedInput, children ...PreparedInput) (PreparedInterior, error) {
+	return BindSequenceWithKeeps(host, nil, children...)
+}
+
+// BindSequenceWithKeeps applies the same checks as [BindSequence] and copies
+// the supplied [layout.ParagraphKeep] ranges. Each half-open range indexes
+// the participating children of this host, including empty paragraph blocks.
+// Paragraphs wrap independently, but the fitter can only break outside each
+// range. Adjacent ranges allow a break at their shared boundary.
+//
+// An empty list of ranges gives the same binding as [BindSequence]. Invalid
+// ranges return a zero binding and a [PreparationError] at the host wrapping
+// both [ErrInvalidPreparation] and the cause from [layout.ValidateParagraphKeeps].
+func BindSequenceWithKeeps(host PreparedInput, keeps []layout.ParagraphKeep, children ...PreparedInput) (PreparedInterior, error) {
 	fail := func(ordinal int, cause error, message string) (PreparedInterior, error) {
 		info, _ := host.root.Info()
 		source := info.Source
@@ -80,6 +95,9 @@ func BindSequence(host PreparedInput, children ...PreparedInput) (PreparedInteri
 	if len(children) > len(required) {
 		return fail(len(required), ErrInvalidPreparation, "unexpected extra block")
 	}
+	if err := layout.ValidateParagraphKeeps(keeps, len(children)); err != nil {
+		return fail(-1, fmt.Errorf("%w: %w", ErrInvalidPreparation, err), "invalid paragraph keeps")
+	}
 
 	// Preserve the submitted roots in private storage. The nodes themselves
 	// belong to the immutable document and keep their original group owners.
@@ -87,7 +105,7 @@ func BindSequence(host PreparedInput, children ...PreparedInput) (PreparedInteri
 	for i, child := range children {
 		nodes[i] = child.root.node()
 	}
-	return PreparedInterior{preparation: p.ID(), host: host.root, children: nodes}, nil
+	return PreparedInterior{preparation: p.ID(), host: host.root, children: nodes, keeps: slices.Clone(keeps)}, nil
 }
 
 // Normalization can introduce anonymous boxes that share a source context
@@ -118,15 +136,14 @@ func (p *PreparedSnapshot) ownsAuthoredParagraph(block Box) bool {
 	return input.Owner == block && !input.Generated.Valid()
 }
 
-// interiorRoot substitutes accepted child lists at their original host slots.
-// BindSequence already checked the paragraph identities and order. Only the
-// root and bound hosts need private child slices for the structural snapshot.
+// interiorRoot installs each accepted sequence at its original host slot.
+// Only the root and bound hosts need private child slices for the snapshot.
 func (p *PreparedSnapshot) interiorRoot(root Box, interiors []PreparedInterior) (*layout.LayoutNode, error) {
 	doc := p.Document()
 	if doc == nil || doc.Residual().Root != root {
 		return nil, fitFailure(root, fmt.Errorf("%w: interiors require the residual main root", ErrInvalidPreparation))
 	}
-	pending := make(map[Box][]*layout.LayoutNode, len(interiors))
+	pending := make(map[Box]PreparedInterior, len(interiors))
 	for i, in := range interiors {
 		if in.preparation != p.ID() || !p.Covers(in.host) || len(in.children) == 0 {
 			return nil, fitFailure(root, fmt.Errorf("%w: interior %d does not belong to this preparation", ErrInvalidPreparation, i))
@@ -134,20 +151,31 @@ func (p *PreparedSnapshot) interiorRoot(root Box, interiors []PreparedInterior) 
 		if _, exists := pending[in.host]; exists {
 			return nil, fitFailure(in.host, fmt.Errorf("%w: duplicate interior for host", ErrInvalidPreparation))
 		}
-		pending[in.host] = in.children
+		pending[in.host] = in
 	}
 
 	main := *root.node()
 	main.Children = slices.Clone(main.Children)
 	for i, child := range main.Children {
 		box := Box{root.owner, root.tree, child.BoxID}
-		children, ok := pending[box]
+		in, ok := pending[box]
 		if !ok {
 			continue
 		}
 		host := *child
-		host.Children = slices.Clone(children)
-		main.Children[i] = &host
+		if len(in.keeps) == 0 {
+			host.Children = slices.Clone(in.children)
+			main.Children[i] = &host
+		} else {
+			// WithParagraphKeeps checks and copies the submitted list.
+			// Its ordinals must refer to the accepted paragraph owners.
+			host.Children = in.children
+			kept, err := layout.WithParagraphKeeps(&host, in.keeps)
+			if err != nil {
+				return nil, fitFailure(in.host, err)
+			}
+			main.Children[i] = kept
+		}
 		delete(pending, box)
 	}
 	// Diagnose the first unused binding in caller order.

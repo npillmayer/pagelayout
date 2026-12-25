@@ -35,6 +35,10 @@
 // owning executable handles. Source boxes and banks are unchanged. Failure
 // releases acquired handles in reverse order and publishes neither result.
 //
+// [BindSequence] binds a prepared section to its original paragraph blocks.
+// Use [BindSequenceWithKeeps] to keep ranges of those blocks together.
+// [NewFitterWithInteriors] installs the bindings on a private main tree.
+//
 // # Supplied paragraphs
 //
 // [NewStructure] validates an ordered declaration of [ParagraphGroup] values
