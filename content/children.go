@@ -9,7 +9,7 @@ import (
 // ChildInfo describes an immediate normalized layout child still available at
 // an exact fitting checkpoint. Box identifies the original source material, not
 // a new subtree or an executable remainder. Ordinal is its zero-based index in
-// the original container and does not change when earlier children disappear.
+// the inspected child list and does not change when earlier children disappear.
 type ChildInfo struct {
 	Box       Box
 	Ordinal   int
@@ -21,8 +21,9 @@ type ChildInfo struct {
 // group. A paragraph group is a leaf: inline spans, text and atomic interiors
 // are not separate children in this view.
 //
-// A zero from inspects the whole covered root. A nonzero from must belong to this
-// preparation with root as its fitted root; consumed children are omitted and the
+// A zero from inspects the original source children. A nonzero from inspects
+// the program's child order and must belong to this preparation with root
+// as its fitted root. Consumed children are omitted and the
 // first remaining child may be continued. A continued ancestor alone does not
 // make an untouched child continued. Empty or zero-height children remain until
 // their structural obligations are consumed.
@@ -53,6 +54,9 @@ func (p *PreparedSnapshot) Children(root Box, from FitContinuation) ([]ChildInfo
 		cursor = from.core.Info()
 		if cursor.Complete {
 			return nil, nil
+		}
+		if from.id.bound != nil {
+			n = from.id.bound.root
 		}
 	}
 	if n.Box == layout.BoxAnonymousInline {
@@ -95,7 +99,11 @@ func (p *PreparedSnapshot) Children(root Box, from FitContinuation) ([]ChildInfo
 				}
 			}
 		}
-		out = append(out, ChildInfo{Box{root.owner, root.tree, child.BoxID}, ordinal, continued})
+		box := Box{root.owner, root.tree, child.BoxID}
+		if hasCursor {
+			box = from.id.box(child.BoxID)
+		}
+		out = append(out, ChildInfo{box, ordinal, continued})
 	}
 	return out, nil
 }

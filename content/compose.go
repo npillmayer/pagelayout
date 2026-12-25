@@ -129,30 +129,22 @@ func ComposeFragments(width, height float32, parts []*FitFragment) (FrameComposi
 		checkPart := func(r layout.Rect) bool {
 			return partAllocated.add(r, 0, 0) && partOccupied.add(r, 0, 0) && check(r)
 		}
-		for _, g := range q.geometry {
-			r := g.Frame
-			for parent := g.RelativeTo; parent != 0; {
-				pg := q.geometry[Box{p.root.owner, p.root.tree, parent}]
-				r.X += pg.Content.X
-				r.Y += pg.Content.Y
-				parent = pg.RelativeTo
-			}
-			if !checkPart(r) {
+		geometry, err := q.geometryByID()
+		if err != nil {
+			return fail()
+		}
+		checkRelative := func(r layout.Rect, parent layout.BoxID) bool {
+			x, y, err := receiverPoint(geometry, parent, r.X, r.Y)
+			r.X, r.Y = x, y
+			return err == nil && checkPart(r)
+		}
+		for _, g := range geometry {
+			if !checkRelative(g.Frame, g.RelativeTo) {
 				return fail()
 			}
 		}
 		for _, m := range q.markers {
-			r := m.Geometry.Rect
-			for parent := m.Geometry.RelativeTo; parent != 0; {
-				pg, ok := q.geometry[Box{p.root.owner, p.root.tree, parent}]
-				if !ok {
-					return fail()
-				}
-				r.X += pg.Content.X
-				r.Y += pg.Content.Y
-				parent = pg.RelativeTo
-			}
-			if !checkPart(r) {
+			if !checkRelative(m.Geometry.Rect, m.Geometry.RelativeTo) {
 				return fail()
 			}
 		}
@@ -199,7 +191,7 @@ func ComposeFragments(width, height float32, parts []*FitFragment) (FrameComposi
 			return checkInterior(layout.RetainedAllocation{Bounds: layout.Rect{W: p.Extent.W, H: p.Extent.H}, X: x, Y: y}) &&
 				checkText(p, x, y)
 		}
-		if err := q.visitInteriorBounds(checkInterior, checkParagraph); err != nil {
+		if err := q.visitInteriorBounds(geometry, checkInterior, checkParagraph); err != nil {
 			return FrameComposition{}, err
 		}
 		var ok bool

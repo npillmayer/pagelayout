@@ -4,8 +4,9 @@ import "github.com/npillmayer/css-box-layout/layout"
 
 // EmptyRange certifies a source range with no text, atomics, custom interiors,
 // paint, spacing or nonzero definite width. Unproved cases return false.
-// Endpoints must lie within the supplied block root. This only inspects prepared
-// source values; callers still need a real structural continuation to advance.
+// Endpoints must lie within the supplied block root. This inspects the original
+// source. Use [Fitter.EmptyRange] for a program with bound interiors.
+// Callers still need a real structural continuation to advance.
 // Empty owning annotations remain in the source and must be processed before
 // a span can complete.
 func (p *PreparedSnapshot) EmptyRange(root Box, from, to LogicalPosition) bool {
@@ -64,4 +65,28 @@ func (p *PreparedSnapshot) EmptyRange(root Box, from, to LogicalPosition) bool {
 		return true
 	}
 	return empty(root.node())
+}
+
+// EmptyRange applies [PreparedSnapshot.EmptyRange] to the fitter's root
+// and accounts for bound paragraph prefixes. A prefix belongs to the range
+// containing the opening of its host. The range includes from and excludes
+// to. An unbound prefix has no effect. A mismatched preparation returns false.
+func (f *Fitter) EmptyRange(p *PreparedSnapshot, from, to LogicalPosition) bool {
+	if f == nil || f.id == nil || f.id.preparation != p.ID() || !p.EmptyRange(f.Root(), from, to) {
+		return false
+	}
+	if f.id.bound == nil {
+		return true
+	}
+	// Each changed host has one nonempty prefix. The opening keep
+	// prevents a continuation between it and the first authored block.
+	for host := range f.id.bound.hosts {
+		opening := host.owner.logical(host.tree, f.before[host], SourceRef{})
+		lo, okFrom := from.Compare(opening)
+		hi, okTo := opening.Compare(to)
+		if !okFrom || !okTo || lo <= 0 && hi < 0 {
+			return false
+		}
+	}
+	return true
 }

@@ -29,7 +29,8 @@ func (p *PreparedSnapshot) BlockChild(parent Box, from FitContinuation, child Bo
 	if err != nil {
 		return FitContinuation{}, fitFailure(child, err)
 	}
-	return FitContinuation{&fitIdentity{p.ID(), child}, checkpoint}, nil
+	id := &fitIdentity{preparation: p.ID(), root: child, bound: from.id.bound.project(child)}
+	return FitContinuation{id, checkpoint}, nil
 }
 
 // ParagraphChild derives the exact available immediate paragraph group of a
@@ -55,7 +56,7 @@ func (p *PreparedSnapshot) ParagraphChild(parent Box, from FitContinuation, chil
 	if err != nil {
 		return FitContinuation{}, fitFailure(child, err)
 	}
-	return FitContinuation{&fitIdentity{p.ID(), child}, checkpoint}, nil
+	return FitContinuation{&fitIdentity{preparation: p.ID(), root: child}, checkpoint}, nil
 }
 
 func (p *PreparedSnapshot) checkChild(parent Box, from FitContinuation, child Box) error {

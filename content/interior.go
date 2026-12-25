@@ -14,8 +14,9 @@ import (
 type PreparedInterior struct {
 	preparation PreparationID
 	host        Box
-	children    []*layout.LayoutNode
-	keeps       []layout.ParagraphKeep
+	prefix      Box                    // optional generated owner, separate from the authored children
+	children    []*layout.LayoutNode   // original paragraph owners in source order
+	keeps       []layout.ParagraphKeep // ordinals include the prefix when present
 }
 
 // Valid reports whether the interior was successfully bound.
@@ -27,6 +28,7 @@ func (b PreparedInterior) Valid() bool { return b.preparation.Valid() }
 // document preparation. Each child owns a single inline group, which may have
 // mixed text styles or be empty. Hosts and children with visible list markers
 // are unsupported. Routed and suppressed elements have no position here.
+// For a host with a prepared prefix, use [BindSequenceWithKeeps] instead.
 //
 // Binding performs no layout, consumes no input and needs no live session.
 // Failure returns the zero value and a [PreparationError] identifying the host.
@@ -36,16 +38,21 @@ func BindSequence(host PreparedInput, children ...PreparedInput) (PreparedInteri
 	return BindSequenceWithKeeps(host, nil, children...)
 }
 
-// BindSequenceWithKeeps applies the same checks as [BindSequence] and copies
-// the supplied [layout.ParagraphKeep] ranges. Each half-open range indexes
-// the participating children of this host, including empty paragraph blocks.
-// Paragraphs wrap independently, but the fitter can only break outside each
-// range. Adjacent ranges allow a break at their shared boundary.
+// BindSequenceWithKeeps checks the authored blocks as in [BindSequence] and
+// copies the supplied [layout.ParagraphKeep] ranges. If [PreparedSnapshot.Prefix]
+// returns a paragraph for this host, supply that whole owner first, followed
+// by all authored blocks. The first keep must cover the prefix and at least
+// the first authored block. Without a prefix, keeps are optional.
 //
-// An empty list of ranges gives the same binding as [BindSequence]. Invalid
-// ranges return a zero binding and a [PreparationError] at the host wrapping
-// both [ErrInvalidPreparation] and the cause from [layout.ValidateParagraphKeeps].
+// Ranges and child diagnostics index the submitted list from zero, counting
+// the prefix and empty paragraphs. Paragraphs wrap independently, but the
+// fitter can only break outside each range. Adjacent ranges allow a break
+// at their shared boundary. Invalid ranges return a zero binding and a
+// [PreparationError] at the host wrapping [ErrInvalidPreparation] and any
+// cause from [layout.ValidateParagraphKeeps].
 func BindSequenceWithKeeps(host PreparedInput, keeps []layout.ParagraphKeep, children ...PreparedInput) (PreparedInterior, error) {
+	p := &host.prepared
+	prefix, prefixed := p.Prefix(host.root)
 	fail := func(ordinal int, cause error, message string) (PreparedInterior, error) {
 		info, _ := host.root.Info()
 		source := info.Source
@@ -56,9 +63,13 @@ func BindSequenceWithKeeps(host PreparedInput, keeps []layout.ParagraphKeep, chi
 		if ordinal >= 0 {
 			err = fmt.Errorf("sequence child %d: %w", ordinal, err)
 		}
-		return PreparedInterior{}, &PreparationError{Stage: StageAccess, Owner: host.root, Source: source, Err: err}
+		detail := &PreparationError{Stage: StageAccess, Owner: host.root, Source: source, Err: err}
+		if prefixed {
+			heading, _ := prefix.root.Info()
+			detail.Generated = heading.Generated
+		}
+		return PreparedInterior{}, detail
 	}
-	p := &host.prepared
 	doc := p.Document()
 	if doc == nil || !p.Covers(host.root) || host.from.Valid() {
 		return fail(-1, ErrInvalidPreparation, "sequence requires a whole host from a document preparation")
@@ -71,13 +82,25 @@ func BindSequenceWithKeeps(host PreparedInput, keeps []layout.ParagraphKeep, chi
 		return fail(0, ErrInvalidPreparation, "empty sequence")
 	}
 
+	// Prefix membership comes from this preparation. The original source
+	// list starts at zero regardless of the prefix's place in the result.
+	firstAuthored := 0
+	if prefixed {
+		got := children[0]
+		if got.prepared.ID() != p.ID() || got.root != prefix.root || !p.Covers(got.root) || got.from.Valid() {
+			return fail(0, ErrInvalidPreparation, "expected the whole prefix prepared for this host")
+		}
+		firstAuthored = 1
+	}
+
 	// Derive obligations from the unconsumed source, independently of the
 	// returned list. Check the first differing position even when lengths differ.
 	required, err := p.Children(host.root, FitContinuation{})
 	if err != nil {
 		return PreparedInterior{}, err
 	}
-	for i, want := range required {
+	for ordinal, want := range required {
+		i := firstAuthored + ordinal
 		if i >= len(children) {
 			return fail(i, ErrInvalidPreparation, "missing required block")
 		}
@@ -85,27 +108,31 @@ func BindSequenceWithKeeps(host PreparedInput, keeps []layout.ParagraphKeep, chi
 		if got.prepared.ID() != p.ID() || !p.Covers(got.root) {
 			return fail(i, ErrInvalidPreparation, "expected a block from the host's preparation")
 		}
-		if got.from.Valid() || got.root != want.Box || want.Ordinal != i || want.Continued {
+		if got.from.Valid() || got.root != want.Box || want.Ordinal != ordinal || want.Continued {
 			return fail(i, ErrInvalidPreparation, "expected the whole original block at this position")
 		}
-		if !authoredBlockUnder(got.root, host.root) || !p.ownsAuthoredParagraph(got.root) {
+		if !p.ownsAuthoredParagraph(got.root, host.root) {
 			return fail(i, layout.ErrUnsupportedCapability, "expected a direct authored paragraph block")
 		}
 	}
-	if len(children) > len(required) {
-		return fail(len(required), ErrInvalidPreparation, "unexpected extra block")
+	if count := firstAuthored + len(required); len(children) > count {
+		return fail(count, ErrInvalidPreparation, "unexpected extra block")
 	}
 	if err := layout.ValidateParagraphKeeps(keeps, len(children)); err != nil {
 		return fail(-1, fmt.Errorf("%w: %w", ErrInvalidPreparation, err), "invalid paragraph keeps")
 	}
+	if prefixed && (len(keeps) == 0 || keeps[0].Start != 0 || keeps[0].End < 2) {
+		return fail(0, ErrInvalidPreparation, "keep the prefix with the first authored paragraph")
+	}
 
-	// Preserve the submitted roots in private storage. The nodes themselves
-	// belong to the immutable document and keep their original group owners.
-	nodes := make([]*layout.LayoutNode, len(children))
-	for i, child := range children {
+	// Keep the generated source separate from the authored nodes. The
+	// fitter installs it once, using the combined ordinals checked above.
+	body := children[firstAuthored:]
+	nodes := make([]*layout.LayoutNode, len(body))
+	for i, child := range body {
 		nodes[i] = child.root.node()
 	}
-	return PreparedInterior{preparation: p.ID(), host: host.root, children: nodes, keeps: slices.Clone(keeps)}, nil
+	return PreparedInterior{preparation: p.ID(), host: host.root, prefix: prefix.root, children: nodes, keeps: slices.Clone(keeps)}, nil
 }
 
 // Normalization can introduce anonymous boxes that share a source context
@@ -122,12 +149,16 @@ func authoredBlockUnder(block, parent Box) bool {
 	return src.Classification == SourceResidual && src.Tree == block.tree && src.Parent == parent.node().NodeID
 }
 
-func (p *PreparedSnapshot) ownsAuthoredParagraph(block Box) bool {
+func authoredParagraphUnder(block, parent Box) bool {
 	children := block.node().Children
-	if len(children) != 1 || children[0].Box != layout.BoxAnonymousInline {
+	return authoredBlockUnder(block, parent) && len(children) == 1 && children[0].Box == layout.BoxAnonymousInline
+}
+
+func (p *PreparedSnapshot) ownsAuthoredParagraph(block, parent Box) bool {
+	if !authoredParagraphUnder(block, parent) {
 		return false
 	}
-	group := Box{block.owner, block.tree, children[0].BoxID}
+	group := Box{block.owner, block.tree, block.node().Children[0].BoxID}
 	index, ok := p.data.index[group]
 	if !ok {
 		return false
@@ -138,7 +169,7 @@ func (p *PreparedSnapshot) ownsAuthoredParagraph(block Box) bool {
 
 // interiorRoot installs each accepted sequence at its original host slot.
 // Only the root and bound hosts need private child slices for the snapshot.
-func (p *PreparedSnapshot) interiorRoot(root Box, interiors []PreparedInterior) (*layout.LayoutNode, error) {
+func (p *PreparedSnapshot) interiorRoot(root Box, interiors []PreparedInterior) (*fitTree, error) {
 	doc := p.Document()
 	if doc == nil || doc.Residual().Root != root {
 		return nil, fitFailure(root, fmt.Errorf("%w: interiors require the residual main root", ErrInvalidPreparation))
@@ -156,6 +187,7 @@ func (p *PreparedSnapshot) interiorRoot(root Box, interiors []PreparedInterior) 
 
 	main := *root.node()
 	main.Children = slices.Clone(main.Children)
+	tree := &fitTree{root: &main}
 	for i, child := range main.Children {
 		box := Box{root.owner, root.tree, child.BoxID}
 		in, ok := pending[box]
@@ -163,13 +195,20 @@ func (p *PreparedSnapshot) interiorRoot(root Box, interiors []PreparedInterior) 
 			continue
 		}
 		host := *child
-		if len(in.keeps) == 0 {
+		host.Children = in.children
+		switch {
+		case in.prefix != (Box{}):
+			kept, err := tree.addPrefix(p, in, &host)
+			if err != nil {
+				return nil, err
+			}
+			main.Children[i] = kept
+		case len(in.keeps) == 0:
 			host.Children = slices.Clone(in.children)
 			main.Children[i] = &host
-		} else {
+		default:
 			// WithParagraphKeeps checks and copies the submitted list.
 			// Its ordinals must refer to the accepted paragraph owners.
-			host.Children = in.children
 			kept, err := layout.WithParagraphKeeps(&host, in.keeps)
 			if err != nil {
 				return nil, fitFailure(in.host, err)
@@ -186,5 +225,5 @@ func (p *PreparedSnapshot) interiorRoot(root Box, interiors []PreparedInterior) 
 			}
 		}
 	}
-	return &main, nil
+	return tree, nil
 }

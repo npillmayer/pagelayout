@@ -60,6 +60,7 @@ type ParagraphEvents interface{ PlacedEvents() []GroupEvent }
 type fitIdentity struct {
 	preparation PreparationID
 	root        Box
+	bound       *fitTree // nil when source membership and order are unchanged
 }
 
 // Fitter owns one immutable structural program and its preparation identity.
@@ -116,14 +117,24 @@ func newFitter(p *PreparedSnapshot, s *PreparationSession, root Box, from FitCon
 		if !p.Covers(root) || !layout.IsBlockLevel(root.node().Box) && !(from.Valid() && root.node().Box == layout.BoxAnonymousInline) {
 			return &PreparationError{Stage: StageAccess, Err: ErrInvalidPreparation}
 		}
-		// Index the same tree that the core snapshots. Source handles and
-		// provenance stay qualified by the original root.
+		f := &Fitter{id: &fitIdentity{preparation: p.ID(), root: root}}
 		sourceRoot := root.node()
-		if len(interiors) != 0 {
-			var err error
-			sourceRoot, err = p.interiorRoot(root, interiors)
+		if from.Valid() {
+			if from.id.preparation != p.ID() || from.id.root != root {
+				return fitFailure(root, ErrInvalidPreparation)
+			}
+			f.id = from.id
+			if f.id.bound != nil {
+				sourceRoot = f.id.bound.root
+			}
+		} else if len(interiors) != 0 {
+			tree, err := p.interiorRoot(root, interiors)
 			if err != nil {
 				return err
+			}
+			sourceRoot = tree.root
+			if len(tree.hosts) != 0 {
+				f.id.bound = tree
 			}
 		}
 		// A detached group's preparation still belongs to its original owner.
@@ -140,21 +151,9 @@ func newFitter(p *PreparedSnapshot, s *PreparationSession, root Box, from FitCon
 				return fitFailure(root, ErrInvalidPreparation)
 			}
 		}
-		f := &Fitter{id: &fitIdentity{p.ID(), root}, groups: map[Box]GroupInfo{}, boxes: map[layout.BoxID]Box{}}
-		if from.Valid() {
-			if from.id.preparation != p.ID() || from.id.root != root {
-				return fitFailure(root, ErrInvalidPreparation)
-			}
-			f.id = from.id
+		if err := f.indexTree(sourceRoot, st); err != nil {
+			return err
 		}
-		var walk func(*layout.LayoutNode)
-		walk = func(n *layout.LayoutNode) {
-			f.boxes[n.BoxID] = Box{root.owner, root.tree, n.BoxID}
-			for _, c := range n.Children {
-				walk(c)
-			}
-		}
-		walk(sourceRoot)
 		f.before, f.after = map[Box]layout.StructuralBoundary{}, map[Box]layout.StructuralBoundary{}
 		for _, b := range root.owner.trees[root.tree].provenance.Boundaries() {
 			box := Box{root.owner, root.tree, b.Box}
@@ -163,15 +162,6 @@ func newFitter(p *PreparedSnapshot, s *PreparationSession, root Box, from FitCon
 			} else {
 				f.after[box] = b
 			}
-		}
-		for g := range layout.InlineGroups(sourceRoot) {
-			group, owner := f.boxes[g.Group.BoxID], f.boxes[g.Owner.BoxID]
-			index, ok := st.index[group]
-			if !ok || index < 0 || index >= len(st.owned) || st.owned[index].info.Owner != owner || nilInterface(st.owned[index].handle) {
-				return fitFailure(root, ErrInvalidPreparation)
-			}
-			f.groups[group] = st.owned[index].info
-			f.order = append(f.order, group)
 		}
 		f.relay = &fitRelay{fitter: f}
 		options := layout.StructuralFitOptions{Intrinsic: f.relay, Markers: markerService{root}, Containers: f.relay}
@@ -261,7 +251,7 @@ func (p FitPosition) Info() FitPositionInfo {
 	i := p.core.Info()
 	next := Box{}
 	if i.Next != 0 {
-		next = Box{p.id.root.owner, p.id.root.tree, i.Next}
+		next = p.id.box(i.Next)
 	}
 	return FitPositionInfo{next, i.Paragraph, i.Complete}
 }
@@ -380,6 +370,16 @@ func (f *Fitter) logicalPosition(end layout.FitPosition, st *preparationState) (
 		return s.logical(root.tree, after[root], SourceRef{}), nil
 	}
 	box := f.boxes[i.Next]
+	if f.id.bound != nil {
+		if ref, ok := f.id.bound.extra[i.Next]; ok {
+			// A pending heading precedes the section's first authored
+			// byte. Its mandatory opening keep rules out partial progress.
+			if i.Paragraph != (layout.ParagraphPosition{}) {
+				return LogicalPosition{}, ErrPreparationProtocol
+			}
+			box = ref.host
+		}
+	}
 	p := s.logical(root.tree, before[box], SourceRef{})
 	if !p.Valid() {
 		return LogicalPosition{}, ErrPreparationProtocol
@@ -535,6 +535,7 @@ type FitContainer struct {
 // on inspection. Only selected atomic and custom interiors are included.
 type FitFragment struct {
 	selected                        map[Box]retainedSelection
+	boundChildren                   map[Box][]Box // selected direct children of changed hosts only
 	interiors                       map[Box]layout.Box
 	markers                         []PlacedMarker
 	root                            Box
@@ -699,14 +700,19 @@ func (f *Fitter) freezeFragment(a layout.FitAlternative) (*FitFragment, error) {
 		if !ok {
 			continue
 		}
-		var x, y float32
-		for id := p.Owner; id != 0; {
-			g := geometry[id]
-			x += g.Content.X
-			y += g.Content.Y
-			id = g.RelativeTo
+		parent := p.Owner
+		if box == f.Root() {
+			// A detached paragraph has no owner rectangle in the selection.
+			parent = 0
+		}
+		x, y, err := receiverPoint[float32](geometry, parent, 0, 0)
+		if err != nil {
+			return nil, err
 		}
 		out.paragraphs = append(out.paragraphs, FitParagraph{FragmentID{&fragmentIdentity{}}, box, f.boxes[p.Owner], f.groups[box].ParentAtomic, p.From, p.To, p.Complete, x, y, p.Extent, p.TextBounds, p.AllowTextOverflow, p.Output})
+	}
+	if f.id.bound != nil {
+		out.retainBoundChildren(f.id.bound, f.boxes)
 	}
 	return out, nil
 }

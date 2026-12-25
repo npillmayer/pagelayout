@@ -97,7 +97,7 @@ func checkInteriorFailure(t *testing.T, host PreparedInput, children []PreparedI
 
 func checkInteriorError(t *testing.T, host PreparedInput, got PreparedInterior, err error, ordinal int, cause error) {
 	t.Helper()
-	if got.Valid() || got.preparation.Valid() || got.host.Valid() || got.children != nil || got.keeps != nil {
+	if got.Valid() || got.preparation.Valid() || got.host.Valid() || got.prefix != (Box{}) || got.children != nil || got.keeps != nil {
 		t.Fatal("failed binding published a partial result")
 	}
 	var detail *PreparationError

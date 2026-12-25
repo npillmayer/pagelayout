@@ -168,33 +168,20 @@ func detachFragment(input *FitFragment) (*FitFragment, layout.BoxAttachment, []b
 		geometry: make(map[Box]layout.LayoutGeometry), used: make(map[Box]layout.UsedValues), selected: make(map[Box]retainedSelection)}
 	attachment := layout.BoxAttachment{}
 	var claims []boxClaim
-	geometry := make(map[layout.BoxID]layout.LayoutGeometry)
+	geometry, err := input.geometryByID()
+	if err != nil {
+		return nil, layout.BoxAttachment{}, nil, err
+	}
 	for box, g := range input.geometry {
 		out.geometry[d.retain(box)] = g
-		geometry[box.id] = g
-	}
-	for box, used := range input.used {
-		out.used[d.retain(box)] = used
-	}
-	// Coordinate parents are structural IDs, not inspection parents.
-	absolute := func(g layout.LayoutGeometry) (float64, float64, error) {
-		var x, y float64
-		for parent, n := g.RelativeTo, 0; parent != 0; n++ {
-			p, ok := geometry[parent]
-			if !ok || n >= len(geometry) {
-				return 0, 0, ErrPreparationProtocol
-			}
-			x, y = x+float64(p.Content.X), y+float64(p.Content.Y)
-			parent = p.RelativeTo
-		}
-		return x, y, nil
-	}
-	for box, g := range input.geometry {
-		x, y, err := absolute(g)
+		x, y, err := receiverPoint[float64](geometry, g.RelativeTo, 0, 0)
 		if err != nil {
 			return nil, layout.BoxAttachment{}, nil, err
 		}
 		attachment.Allocations = append(attachment.Allocations, layout.RetainedAllocation{Source: box.SourceIdentity(), Bounds: g.Frame, X: x, Y: y})
+	}
+	for box, used := range input.used {
+		out.used[d.retain(box)] = used
 	}
 	if len(input.interiors) != 0 {
 		out.interiors = make(map[Box]layout.Box, len(input.interiors))
@@ -203,7 +190,7 @@ func detachFragment(input *FitFragment) (*FitFragment, layout.BoxAttachment, []b
 		}
 		// Keep the interior at its selected wrapper in reading order. Only
 		// its physical facts enter the enclosing finished box's bounds.
-		err := input.visitInteriorBounds(func(a layout.RetainedAllocation) bool {
+		err := input.visitInteriorBounds(geometry, func(a layout.RetainedAllocation) bool {
 			attachment.Allocations = append(attachment.Allocations, a)
 			return true
 		}, func(p layout.RetainedParagraph, x, y float64) bool {
@@ -255,7 +242,7 @@ func detachFragment(input *FitFragment) (*FitFragment, layout.BoxAttachment, []b
 		out.markers = append(out.markers, m)
 		ref := m.Marker.Item.SourceIdentity().Scope().Ref(m.Marker.ID)
 		claims = append(claims, boxClaim{source: ref, kind: claimMarker})
-		x, y, err := absolute(layout.LayoutGeometry{Frame: m.Geometry.Rect, RelativeTo: m.Geometry.RelativeTo})
+		x, y, err := receiverPoint[float64](geometry, m.Geometry.RelativeTo, 0, 0)
 		if err != nil {
 			return nil, layout.BoxAttachment{}, nil, err
 		}

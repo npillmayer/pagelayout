@@ -7,10 +7,12 @@ import (
 	"slices"
 )
 
-// Preparer supplies the backend for [Prepare], [PrepareGroup] and [PrepareText].
+// Preparer supplies the backend for [Prepare], [PrepareWithPrefixes],
+// [PrepareGroup] and [PrepareText].
 // Preflight receives one paragraph or a complete document. For a document,
 // groups appear in preorder within each tree, starting with the residual tree
-// and continuing through branches in source order. Preflight validates services
+// and continuing through branches in source order. Optional prefixes follow
+// in the order of their hosts in the residual tree. Preflight validates services
 // and policies without font selection, shaping or layout.
 //
 // After preflight succeeds, PrepareGroup runs once per group in that order,
@@ -59,6 +61,7 @@ type preparedData struct {
 	source      *snapshot
 	inputs      []GroupInput
 	index       map[Box]int
+	prefixes    preparedPrefixes
 	singleGroup bool // explicit scope, even when the document has just one group
 }
 
@@ -80,11 +83,15 @@ func (p *PreparedSnapshot) Document() *Document {
 }
 
 // Covers reports whether b belongs to this preparation. [Prepare] covers the
-// entire document. [PrepareText] covers the generated paragraph including its
+// entire document. [PrepareWithPrefixes] also covers each supplied paragraph
+// in its own source scope. [PrepareText] covers the generated paragraph including its
 // text boxes. [PrepareGroup] covers only the selected group and its owner.
 func (p *PreparedSnapshot) Covers(b Box) bool {
-	if p == nil || p.data == nil || b.owner != p.data.source || !b.Valid() {
+	if p == nil || p.data == nil || !b.Valid() {
 		return false
+	}
+	if b.owner != p.data.source {
+		return p.data.prefixes.boxes[b.id] == b
 	}
 	if p.data.singleGroup {
 		g := &p.data.inputs[0]
@@ -145,6 +152,18 @@ type ownedGroup struct {
 // The source and bank are never changed. Even an empty document needs an
 // explicit backend and preflight; no font or layout service is called by content.
 func Prepare(d *Document, backend Preparer) (*PreparedSnapshot, *PreparationSession, error) {
+	return PrepareWithPrefixes(d, backend)
+}
+
+// PrepareWithPrefixes prepares a document and one extra paragraph per
+// declared host in a single snapshot and session. The document groups keep
+// their original order and events. Prefixes follow in host order, regardless
+// of declaration order. All inputs are validated before the one preflight.
+//
+// Use [PreparedSnapshot.Prefix] to retrieve a prepared owner. Preparation
+// leaves the source tree unchanged and does not insert text into page flow.
+// With no prefixes the result is the same as [Prepare].
+func PrepareWithPrefixes(d *Document, backend Preparer, prefixes ...ParagraphPrefix) (*PreparedSnapshot, *PreparationSession, error) {
 	if d == nil || d.material == nil || nilInterface(backend) {
 		return nil, nil, &PreparationError{Stage: StagePreflight, Err: fmt.Errorf("%w: document and explicit preparer required", ErrInvalidPreparation)}
 	}
@@ -169,7 +188,13 @@ func Prepare(d *Document, backend Preparer) (*PreparedSnapshot, *PreparationSess
 			return nil, nil, preparationFailure(StageExtraction, g.GroupInfo, err)
 		}
 	}
-	return prepareGroups(preparedData{source: source, inputs: inputs}, backend)
+	data := preparedData{source: source, inputs: inputs}
+	if len(prefixes) > 0 {
+		if err := data.addPrefixes(d, prefixes); err != nil {
+			return nil, nil, err
+		}
+	}
+	return prepareGroups(data, backend)
 }
 
 // PrepareGroup checks input with [AdmitGroup] and requires the group to be

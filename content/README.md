@@ -6,6 +6,8 @@ fit paragraphs with an explicit backend. For a caption or label, you can
 Use [pagelayout](../README.md) to select and deliver pages.
 For an extension that returns the original paragraph blocks of a section,
 [bind the authored interior](#bind-an-authored-interior) after preparation.
+To prepend a heading, [declare it with the document](#prepare-a-paragraph-for-an-authored-section)
+before preparing those blocks.
 
 ```go
 import "github.com/npillmayer/pagelayout/content"
@@ -553,10 +555,124 @@ and frozen results remain usable after closure, provided their font resources
 remain valid. Execution failures leave a successful preparation usable for
 another request. Preparation failure returns neither snapshot nor session.
 
+### Prepare a paragraph for an authored section
+
+When a title is known before preparation, [`PrepareWithPrefixes`](prepare.go)
+can prepare it in the document session. Keep the section's `SourceInfo`
+from loading and qualify its `Source` with that document's `SourceID()`.
+For example, given the loaded `doc`, the section `src` and a decoded
+`title`, use the section's resolved text style with a heavier weight.
+
+```go
+style := src.TextStyle
+style.Weight = 700
+heading := content.ParagraphPrefix{
+    Document: doc.SourceID(), Host: src.Source,
+    Text: content.TextRequest{
+        Text: title, Style: style,
+        Origin: content.GeneratedOrigin{Name: "admonition.title"},
+    },
+}
+prepared, session, err := content.PrepareWithPrefixes(doc, backend, heading)
+if err != nil { return err }
+defer session.Close()
+```
+
+Declare at most one prefix per host. The host must be a direct block of
+the residual root containing one or more [authored paragraph blocks](#bind-an-authored-interior).
+Supply one resolved style with normal whitespace and text that survives
+whitespace processing. The engine fills an omitted `Origin.Template` with
+the section's source identity. A conflicting template fails validation.
+All groups share one preflight and one session.
+
+For a section between paragraphs A and B, the three orders serve
+different purposes.
+
+| Inspection | Order | Use |
+| --- | --- | --- |
+| `doc.Groups(doc.Residual().Tree)` | A, P1, P2, P3, B | Original main-flow paragraphs and source events |
+| `prepared.Groups()` | A, P1, P2, P3, B, H | Preparation inventory. Prefixes follow all document groups in host order. |
+| Bound section at its opening | H, P1, P2, P3 | Keep ranges and available breaks |
+
+Preparation alone leaves the section's children and page breaks unchanged.
+To include the heading, [bind it with the authored paragraphs](#bind-a-prepared-heading)
+and install the binding in the fitter. See the [preparation tests](prefix_test.go).
+
+### Inspect a prepared heading
+
+Find the section's original `hostBox` among the residual root's children
+by matching the `Source` field returned by `Box.Info()` to the observed
+`src.Source`. The [Go example](../../tyse-api/compose/admonition_example_test.go)
+performs this lookup. The following inspection also works after session closure.
+
+```go
+input, ok := prepared.Prefix(hostBox)
+if !ok { return errors.New("no heading for this host") }
+owner := input.Root()
+info, ok := owner.Info()
+if !ok || info.Generated.Template != hostBox.SourceIdentity() {
+    return errors.New("unexpected heading origin")
+}
+raw, ok := prepared.GeneratedText(owner)
+if !ok { return errors.New("missing supplied text") }
+fmt.Println(info.Generated.Name, raw) // admonition.title Warning
+```
+
+`Prefix` returns the whole paragraph owner as a [`PreparedInput`](extension.go).
+It has its own source scope. For a selected paragraph, use
+`prepared.Input(paragraph.Group)` to read the processed text and its
+`TextSources`. For each generated span, `span.Range` addresses the original
+string returned by `prepared.GeneratedText(span.Box)`. Its HTML `Source`
+is empty. A local text ID can coincide with an unrelated HTML text ID.
+Use `doc.TextSource` for the authored text, including the bold filename.
+
+### Bind a prepared heading
+
+Given the section's original `hostBox` and the preparation above, collect
+the whole heading and each original paragraph block in order. The initial
+call to `Children` still returns just the authored blocks.
+
+```go
+host, err := content.NewPreparedInput(prepared, hostBox, content.FitContinuation{})
+if err != nil { return err }
+prefix, ok := prepared.Prefix(hostBox)
+if !ok { return errors.New("missing prepared heading") }
+body, err := prepared.Children(hostBox, content.FitContinuation{})
+if err != nil { return err }
+items := []content.PreparedInput{prefix}
+for _, child := range body {
+    item, err := content.NewPreparedInput(prepared, child.Box, content.FitContinuation{})
+    if err != nil { return err }
+    items = append(items, item)
+}
+keeps := []layout.ParagraphKeep{{Start: 0, End: 2}}
+interior, err := content.BindSequenceWithKeeps(host, keeps, items...)
+if err != nil { return err }
+root := prepared.Document().Residual().Root
+fitter, err := content.NewFitterWithInteriors(prepared, session, root, interior)
+if err != nil { return err }
+```
+
+For a section with a prepared heading, binding requires that exact owner
+once at index 0. The first keep must cover it and at least the first
+authored paragraph, even if that paragraph is empty. The range above
+keeps H and P1 together and lets P2 split. Child errors use the combined
+indices. A fresh paragraph with the same text has a different identity.
+
+Resume with the [exact continuation](#fit-a-finite-receiver-and-resume).
+Projecting that continuation onto the section preserves the combined
+indices. Inside P2, `Children` reports P2 as continued at index 2.
+An ordinary `NewFitter` over the same preparation still sees the original
+document. For automatic pagination, supply `interior` in
+[`PaginationConfig.Interiors`](../doc/API.md#authored-paragraphs-in-document-flow).
+The [Go producer](../../tyse-api/compose/README.md#keep-a-prepared-heading-with-the-first-paragraph)
+builds the same binding with `Prefix`, `Keep` and `Sequence`. See the
+[binding tests](interior_prefix_binding_test.go) and [fitting tests](interior_prefix_test.go).
+
 ## Bind an authored interior
 
-Use [`BindSequence`](interior.go) when a caller returns the prepared
-paragraph blocks of a section in their original order. Load, plan and
+Use [`BindSequence`](interior.go) for a section without a prepared prefix
+when a caller returns its paragraph blocks in their original order. Load, plan and
 prepare the ordinary document first. The application supplies the host
 separately. A [Go producer](../../tyse-api/compose/README.md#return-the-authored-paragraphs)
 can perform the binding through `Execution.ProduceInterior`.
@@ -746,9 +862,14 @@ and have that exact fitted root. Inspection needs no live session or backend.
 A block exposes immediate block children, including anonymous wrappers, or its
 paragraph group. Paragraph groups are leaves in this view; spans, text and atomic
 interiors are not promoted to children. `Box` is the original source identity,
-`Ordinal` remains the original zero-based child index, and `Continued` records
+`Ordinal` remains the zero-based index in the inspected list, and `Continued` records
 consumption of this child's own material or opening edges. Consumed children are
 omitted. An opened ancestor does not make an untouched child continued.
+
+With a zero continuation the list is the original source order. A checkpoint
+projected onto a [section with a heading](#bind-a-prepared-heading) uses
+the bound order. P1 has ordinal 0 in the source and 1 in the bound list.
+After a break inside P2 the remaining blocks have ordinals 2 and 3.
 
 This operation inspects immutable source and exact checkpoint facts, including
 within-offset paragraph progress. The [extension API](../../tyse-api/compose/README.md)
@@ -814,8 +935,11 @@ if root.Valid() {
 }
 ```
 
-`Children()` lists selected immediate children in structural order. Paragraph
-groups expose their selected inline blocks. Use [paint](../paint/README.md)
+`Children()` lists selected immediate children in structural order. A
+section with a bound heading exposes H on its opening fragment only.
+Use the [selected children](interior_prefix_selection_test.go) to walk
+across source scopes. Paragraph groups expose their selected inline
+blocks. Use [paint](../paint/README.md)
 for drawing order. For a container, inspect `Container()` for effective edges,
 paint, geometry and the `First` and `Last` flags. For a paragraph, pass its
 occurrence ID to `bundle.Group(id)` after calling
@@ -828,6 +952,8 @@ wrapper's `Geometry.Content` origin and remains available after session
 closure. It has its own layout and does not appear in `node.Children()`.
 
 Container geometry uses the content origin named by `Geometry.RelativeTo`.
+Resolve that numeric ID within the fragment's geometry. For example, the
+coordinate parent of a generated heading is the authored section.
 Paragraph `X` and `Y` are already receiver-relative. Add the frame's content
 origin once when placing the result on a page. Keep borrowed fonts valid
 for as long as you need the selected output.
@@ -873,11 +999,18 @@ endpoints; suppressed roots have invalid endpoints. Empty owning links can attac
 to a block boundary without paragraph coverage. Source positions never authorize
 resumption or establish that an anchor was placed.
 
-`prepared.EmptyRange(root, from, to)` can certify a range without text, atomics,
-custom interiors, paint, spacing or nonzero definite width. False also covers
-invalid or unproved ranges. Even when the result is true, a custom coordinator
-must advance via the fitter and account for owning annotations. Use root
-pagination to handle empty spans automatically.
+`prepared.EmptyRange(root, from, to)` checks the original source for text,
+atomics, custom interiors, paint, spacing and nonzero definite width. With
+[bound interiors](#bind-a-prepared-heading), use
+`fitter.EmptyRange(prepared, from, to)`. A bound heading adds material to
+the range that includes the start of its section, even when the first
+authored paragraph is empty. A range ending just before the section
+excludes that heading. An unbound heading has no effect.
+
+Both checks return false for invalid or unproved ranges. Even when the
+result is true, a custom coordinator must advance via the fitter and
+account for owning annotations. Root pagination handles empty spans
+automatically.
 
 ## Supply a custom backend
 

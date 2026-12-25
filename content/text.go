@@ -47,6 +47,7 @@ type GeneratedRun struct {
 
 type generatedSource struct {
 	TextRequest
+	host   SourceRef                        // Optional HTML context outside this paragraph's own source tree.
 	styles map[layout.BoxID]textstyle.Style // Optional leaf overrides for styled runs.
 }
 
@@ -65,6 +66,19 @@ func (b Box) generatedSource() *generatedSource {
 	return b.owner.trees[b.tree].generated[b.id]
 }
 
+// GeneratedText returns the original decoded string before whitespace
+// processing for a covered generated owner, group or text leaf. Source
+// ranges address this string. In particular, a [ParagraphPrefix] has
+// text IDs local to its own source scope, independent of [Document.TextSource].
+func (p *PreparedSnapshot) GeneratedText(b Box) (string, bool) {
+	if p.Covers(b) {
+		if r := b.generatedSource(); r != nil {
+			return r.Text, true
+		}
+	}
+	return "", false
+}
+
 // NewGeneratedGroup constructs a fresh paragraph without a backend. The request
 // style supplies the owner defaults, even if the first run differs or all text
 // disappears. Nil runs apply that style throughout. A non-nil slice must cover
@@ -79,10 +93,16 @@ func NewGeneratedGroup(request TextRequest, runs []GeneratedRun) (GroupInput, er
 	if err := validateGeneratedRuns(request, runs); err != nil {
 		return GroupInput{}, err
 	}
+	return generatedGroup(request, runs, 1, SourceRef{})
+}
+
+// generatedGroup extracts a validated declaration. The caller reserves
+// consecutive IDs for the owner, group and one leaf per run.
+func generatedGroup(request TextRequest, runs []GeneratedRun, first layout.BoxID, host SourceRef) (GroupInput, error) {
 	if runs == nil && len(request.Text) != 0 {
 		runs = []GeneratedRun{{End: uint64(len(request.Text)), Style: request.Style}}
 	}
-	s := newGeneratedSource(request, runs)
+	s := newGeneratedSource(request, runs, first, host)
 	g, err := s.extractGroup(1, 0)
 	if err != nil {
 		return GroupInput{}, extractionFailure(err)
@@ -113,12 +133,8 @@ func PrepareText(request TextRequest, backend Preparer) (*PreparedSnapshot, *Pre
 // newGeneratedSource gives one paragraph the same owner/group structure used
 // by extracted HTML. Box IDs are local to this fresh scope. Every text leaf
 // addresses its own range of a single decoded string, with no DOM node ID.
-func newGeneratedSource(request TextRequest, runs []GeneratedRun) *snapshot {
-	const (
-		ownerID layout.BoxID = iota + 1
-		groupID
-		firstLeafID
-	)
+func newGeneratedSource(request TextRequest, runs []GeneratedRun, first layout.BoxID, host SourceRef) *snapshot {
+	ownerID, groupID, firstLeafID := first, first+1, first+2
 	const sourceID boxtext.TextSourceID = 1
 	cs := layout.DefaultComputedStyle()
 	cs.FontSizePx = float32(request.Style.FontSize.CSSPixels())
@@ -129,14 +145,14 @@ func newGeneratedSource(request TextRequest, runs []GeneratedRun) *snapshot {
 	}
 	group := &layout.LayoutNode{BoxID: groupID, Box: layout.BoxAnonymousInline, FC: layout.FCInline, Style: &cs}
 	owner.Children = []*layout.LayoutNode{group}
-	r := &generatedSource{TextRequest: request, styles: make(map[layout.BoxID]textstyle.Style, len(runs))}
+	r := &generatedSource{TextRequest: request, host: host, styles: make(map[layout.BoxID]textstyle.Style, len(runs))}
 	nodes := map[layout.BoxID]*layout.LayoutNode{ownerID: owner, groupID: group}
 	for i, run := range runs {
 		id := firstLeafID + layout.BoxID(i)
 		leaf := cs
 		leaf.FontSizePx = float32(run.Style.FontSize.CSSPixels())
 		ref := boxtext.TextRef{Source: sourceID, Range: boxtext.TextRange{Start: run.Start, End: run.End}}
-		nodes[id] = &layout.LayoutNode{BoxID: id, Box: layout.BoxText, Style: &leaf, Text: ref}
+		nodes[id] = &layout.LayoutNode{BoxID: id, Box: layout.BoxText, Style: &leaf, Text: ref, GeneratedText: true}
 		group.Children = append(group.Children, nodes[id])
 		r.styles[id] = run.Style
 	}
@@ -151,7 +167,7 @@ func newGeneratedSource(request TextRequest, runs []GeneratedRun) *snapshot {
 	}
 	s.trees[1] = materialTree{scope: layout.NewBoxSourceScope(), root: owner, nodes: nodes, generated: generated}
 	s.trees[1].groups = []GroupInfo{{
-		Group: Box{s, 1, groupID}, Owner: Box{s, 1, ownerID}, TextStyle: request.Style, Generated: request.Origin,
+		Group: Box{s, 1, groupID}, Owner: Box{s, 1, ownerID}, Source: host, TextStyle: request.Style, Generated: request.Origin,
 	}}
 	return s
 }

@@ -154,6 +154,9 @@ func (b Box) Info() (BoxInfo, bool) {
 		EstablishesBFC: n.EstablishesBFC, Context: c.Source, TextStyle: c.TextStyle, Text: n.Text}
 	if r := t.generated[b.id]; r != nil {
 		v.Generated, v.TextStyle = r.Origin, r.styleFor(b.id)
+		if r.host.NodeID != 0 {
+			v.Context = r.host
+		}
 	}
 	if n.NodeID != 0 {
 		v.Source = b.owner.sources[n.NodeID].Source

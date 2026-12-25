@@ -123,16 +123,20 @@ func (trial interiorTrial) checkProjection(t *testing.T, root Box, afterA FitCon
 // order, including the original owner and byte range behind each piece.
 func (trial interiorTrial) fit(t *testing.T, f *Fitter, from FitContinuation, height float32, want ...string) []FitAlternative {
 	t.Helper()
+	// Authored-only trials resume P3 after "4".
+	return trial.fitWithResume(t, f, from, trial.p.Groups()[3], height, want...)
+}
+
+func (trial interiorTrial) fitWithResume(t *testing.T, f *Fitter, from FitContinuation, resume GroupInfo, height float32, want ...string) []FitAlternative {
+	t.Helper()
 	req := FitRequest{Width: 100, Height: height, Continuation: from}
-	// The only mid-paragraph resumption in this fixture is after "4".
 	// neutralFitter mutates the borrowed checkpoint after this check.
 	backend := neutralFitter{before: func(r GroupFitRequest) error {
 		if r.From != (layout.ParagraphPosition{}) {
-			p3 := trial.p.Groups()[3]
 			cp, ok := r.Checkpoint.(*neutralFitPayload)
-			if r.Group != p3.Group || r.Owner != p3.Owner || r.From != (layout.ParagraphPosition{Offset: 1}) ||
+			if r.Group != resume.Group || r.Owner != resume.Owner || r.From != (layout.ParagraphPosition{Offset: 1}) ||
 				!ok || cp == nil || cp.end != 1 {
-				t.Fatal("missing or misplaced P3 checkpoint")
+				t.Fatal("missing or misplaced paragraph checkpoint")
 			}
 		}
 		return nil

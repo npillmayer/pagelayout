@@ -77,6 +77,40 @@ func TestEmptyRangeStopsAtSourceBoundary(t *testing.T) {
 	}
 }
 
+func TestInteriorPrefixEmptyRange(t *testing.T) {
+	// All authored paragraphs are empty. Only the second host is bound.
+	const source = `<style>body,p{margin:0;hyphens:none}</style><body>
+		<section id="first"><p></p></section>
+		<section id="second" style="break-before:page"><p></p><p style="break-before:page"></p></section></body>`
+	d := loaded(t, source, LoadOptions{})
+	p, s := preparePrefixes(t, d, &mockPreparer{}, prefixFor(t, d, "first", "U"), prefixFor(t, d, "second", "H"))
+	tree := d.Residual()
+	start, end := d.TreeBounds(tree.Tree)
+	events, err := d.EventPositions()
+	if err != nil || len(events) != 2 || !p.EmptyRange(tree.Root, start, end) {
+		t.Fatal("expected an empty source with two forced stops", err)
+	}
+	opening, p2 := events[0].Position, events[1].Position
+	host := interiorChildren(t, p, tree.Root)[1]
+	in := bindTestPrefix(t, p, host, layout.ParagraphKeep{Start: 0, End: 2})
+	f, err := NewFitterWithInteriors(p, s, tree.Root, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !f.EmptyRange(p, start, opening) || f.EmptyRange(p, opening, p2) || !f.EmptyRange(p, p2, end) ||
+		f.EmptyRange(p, start, end) {
+		t.Fatal("only ranges containing the bound opening should require a page")
+	}
+	ordinary, err := NewFitter(p, s, tree.Root)
+	if err != nil || !ordinary.EmptyRange(p, start, end) {
+		t.Fatal("unbound headings changed the source program", err)
+	}
+	other, _ := preparePrefixes(t, d, &mockPreparer{})
+	if f.EmptyRange(other, start, opening) || f.EmptyRange(p, end, start) || (*Fitter)(nil).EmptyRange(p, start, end) {
+		t.Fatal("certified an unrelated preparation, invalid range or missing program")
+	}
+}
+
 func TestEmptyRangeCustomInterior(t *testing.T) {
 	// Only the middle span has material. Its CSS wrapper has no children,
 	// text, decoration or spacing of its own.

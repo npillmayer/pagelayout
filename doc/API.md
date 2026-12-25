@@ -6,7 +6,8 @@ result separates **what to paint** from **where to resume**. A formatter can
 arrange children without gaining authority to advance a page register.
 
 For a section that already contains paragraphs, a producer can
-[return those authored blocks](#authored-paragraphs-in-document-flow).
+[group the authored blocks](#authored-paragraphs-in-document-flow) and
+keep a generated heading with the first one.
 For an empty block at a particular place in HTML, choose
 [fixed geometry](#fixed-boxes-in-document-flow), a
 [responsive interior](#responsive-boxes-in-document-flow) that stays
@@ -30,7 +31,7 @@ arrows originate in the two extension packages.
 | Package | Contract at the extension boundary |
 | --- | --- |
 | `css-box-layout/layout` | Builds generated paragraph descendants and enforces keeps for authored and generated paragraphs. Owns geometry, immutable finished boxes, composition, capabilities, cuts and neutral container and fragmentation interfaces. |
-| [`content`](../content/) | Checks empty-host bindings during loading and authored sequences after preparation. Connects core boxes and continuations to source identity, fitting, logical coverage, paint and retained paragraph payloads. |
+| [`content`](../content/) | Checks empty-host bindings during loading, prepares headings alongside the document and validates sequences after preparation. Connects core boxes and continuations to source identity, fitting, logical coverage, paint and retained paragraph payloads. |
 | [`tyse-api/compose`](../../tyse-api/compose/) | Builds paragraph groups, presents scoped Go services, checks associations and binds application callbacks for a run. |
 | [`tyse-api/flow`](../../tyse-api/flow/) | Tries and accepts prefixes of an independent queue of `content.Block` entries. |
 | [`preparation/typography`](../preparation/typography/) | Supplies implementations of the paragraph services through `content` interfaces. Concrete typography and khipu stay on this side of the interface. |
@@ -118,6 +119,7 @@ supplied during loading use the document session.
 | Input | Admission and identity |
 | --- | --- |
 | [`content.NewStructure`](#structured-paragraphs-in-document-flow) | Ordered, unprepared paragraphs with optional keeps. Each resolver match creates distinct document occurrences. |
+| [`content.PrepareWithPrefixes`](../content/README.md#prepare-a-paragraph-for-an-authored-section) | One generated paragraph per declared authored host. Each prefix has an independent source scope and shares the document session. |
 | `PrepareText` | Literal UTF-8 string, resolved `textstyle.Style` and `GeneratedOrigin` with a nonblank name and optional template association. A fresh generated identity has no invented HTML ranges. Markup, U+FFFC and placeholders are literal text. |
 | `content.NewGeneratedGroup` | A fresh paragraph with owner defaults or explicit nonempty, contiguous, UTF-8-aligned byte runs covering the original string. Runs agree with the owner on direction, bidi, whitespace and hyphenation. |
 | `preparation/typography.GroupFromStyledText` | Converts concrete typography styles and a supplied owner, including for empty input. Keeps paint separate. The supported mapping uses normal bidi and line height and disabled hyphenation. |
@@ -317,6 +319,25 @@ The [binding checks](../content/README.md#bind-an-authored-interior)
 require every participating block exactly once in source order. The
 section retains its margins, padding, borders and background.
 
+For a [warning with a heading](../../tyse-api/compose/admonition_example_test.go),
+the application supplies the title and resolved style to
+`content.PrepareWithPrefixes` before calling the producer. This preserves
+the original source plan. The heading shares the document preparation
+and has [its own decoded text](../content/README.md#inspect-a-prepared-heading).
+It contributes no authored anchor events.
+
+| Phase | Authored body alone | Prepared heading and authored body |
+| --- | --- | --- |
+| Producer inputs | P1, P2, P3 | P1, P2, P3 |
+| Producer result | `Sequence(Keep(P1, P2), P3)` | `Sequence(Keep(Prefix(), P1), P2, P3)` |
+| Native range `[0,2)` | P1 and P2 | H and P1 |
+| Planned break before P2 | Conflicts with the keep | Legal |
+
+The scoped `Prefix()` retrieves H. During `ProduceInterior`, text preparation
+and nested production are unavailable. Native callers [bind the same opening](../content/README.md#bind-a-prepared-heading)
+by passing the whole heading first to `content.BindSequenceWithKeeps`.
+Every binding for a prefixed host must keep H with at least P1.
+
 A singleton keep allows wrapping but requires all lines of that paragraph
 to fit in one frame. Two adjacent keeps permit a break between them.
 A surrounding keep removes that break. These rules restrict which prefixes the
@@ -343,7 +364,8 @@ With a nonempty slice it builds one main fitter from all bindings before
 returning. A zero entry, duplicate host or different preparation of the
 same document fails with `ErrInvalidRequest` and `content.ErrInvalidPreparation`.
 The paginator retains no caller slice. An empty slice leaves main fitting
-lazy. Named flows always keep their own programs.
+lazy and preserves ordinary HTML even when headings were prepared.
+Named flows always keep their own programs.
 
 With bound interiors, construction checks each forced break in the
 original plan against that main fitter. For example, a keep covering
@@ -353,6 +375,13 @@ returns nil before any page trial. The error matches both
 `ErrInvalidRequest` and `layout.ErrUnsupportedFit`. Inspect
 `PaginationError.Location` for the main channel, source box and planned
 position. The plan and preparation remain reusable.
+
+For a [prepared heading](../content/README.md#bind-a-prepared-heading) kept
+with P1, a break before P2 is legal. A break on P1 that propagates to
+the section stops before the heading and top edge. A direct cut between
+the heading and P1 remains illegal. If P1 is empty, the [bound fitter](../content/empty.go)
+still counts the heading when checking whether the span needs a page.
+The [page trials](../page_interior_prefix_test.go) cover these cases.
 
 An [oversized opening](../page_interior_keep_test.go) can still be valid.
 A frame may end before the section, leaving the opening and its top edge
@@ -373,8 +402,11 @@ Close the producer execution and its borrowed layout service after
 binding. Keep the document session live through the last trial. Each
 selected `pagelayout.Sequence` represents pages of a completed span.
 It can be delivered repeatedly after session closure while borrowed fonts
-remain live. See the [flat page trials](../page_interior_test.go) and
-[real-font comparison](../../tyse-api/doc/B1.3-PLAN.md#real-warning).
+remain live. In the [three-frame comparison](../../tyse-api/doc/B1.4-PLAN.md#three-frames-with-real-fonts),
+P2 resumes at byte 88. Its remaining text takes three lines in a 272 px
+frame and two in a 412 px frame. Both runs match an equivalent authored
+heading. See also the [flat page trials](../page_interior_test.go) and
+[authored-only keep](../../tyse-api/doc/B1.3-PLAN.md#real-warning).
 
 ## Fixed boxes in document flow
 

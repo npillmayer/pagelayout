@@ -11,10 +11,39 @@ func (p FitParagraph) retainedParagraph(width float32) layout.RetainedParagraph 
 		Extent: p.Extent, TextBounds: p.TextBounds, OwnerWidth: width, AllowTextOverflow: p.AllowTextOverflow}
 }
 
+// RelativeTo names a coordinate parent in this selection. The heading
+// and its section can come from different sources. The fitter guarantees
+// unique structural IDs within each fragment, even across that boundary.
+func (f *FitFragment) geometryByID() (layout.LayoutGeometryTable, error) {
+	index := make(layout.LayoutGeometryTable, len(f.geometry))
+	for b, g := range f.geometry {
+		if _, exists := index[b.id]; exists || b.id == 0 {
+			return nil, ErrPreparationProtocol
+		}
+		index[b.id] = g
+	}
+	return index, nil
+}
+
+// CSS placements accumulate in float32. Detached allocation offsets
+// retain float64 precision.
+func receiverPoint[T float32 | float64](geometry layout.LayoutGeometryTable, parent layout.BoxID, x, y T) (T, T, error) {
+	for steps := 0; parent != 0; steps++ {
+		g, ok := geometry[parent]
+		if !ok || steps >= len(geometry) {
+			return 0, 0, ErrPreparationProtocol
+		}
+		x += T(g.Content.X)
+		y += T(g.Content.Y)
+		parent = g.RelativeTo
+	}
+	return x, y, nil
+}
+
 // Use the original allocation and text facts when moving or detaching a
 // fragment. Translating rounded aggregate bounds can spoil an exact fit.
 // The CSS wrapper supplies the origin. Placements inside it stay box-local.
-func (f *FitFragment) visitInteriorBounds(allocate func(layout.RetainedAllocation) bool,
+func (f *FitFragment) visitInteriorBounds(geometry layout.LayoutGeometryTable, allocate func(layout.RetainedAllocation) bool,
 	paragraph func(layout.RetainedParagraph, float64, float64) bool) error {
 	if len(f.interiors) == 0 {
 		return nil
@@ -24,18 +53,11 @@ func (f *FitFragment) visitInteriorBounds(allocate func(layout.RetainedAllocatio
 		if !ok {
 			continue
 		}
-		// Follow coordinate parents, which can differ from inspection parents.
-		var x, y float32
-		for box, steps := c.Box, 0; box.id != 0; steps++ {
-			g, ok := f.geometry[box]
-			if !ok || steps >= len(f.geometry) {
-				return ErrPreparationProtocol
-			}
-			x += g.Content.X
-			y += g.Content.Y
-			box.id = g.RelativeTo
+		x, y, err := receiverPoint[float32](geometry, c.Box.id, 0, 0)
+		if err != nil {
+			return err
 		}
-		err := layout.WalkBox(inner, func(v layout.BoxVisit) error {
+		err = layout.WalkBox(inner, func(v layout.BoxVisit) error {
 			ox, oy := float64(x)+v.X, float64(y)+v.Y
 			info, _ := v.Box.Info()
 			if !allocate(layout.RetainedAllocation{Source: c.Box.SourceIdentity(), Bounds: layout.Rect{W: info.Width, H: info.Height}, X: ox, Y: oy}) {

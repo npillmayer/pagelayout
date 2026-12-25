@@ -26,13 +26,27 @@ func TestPageInteriorKeepForcedStops(t *testing.T) {
 		spans[1].End.Info().Box != p2 || !stops[4].Terminal {
 		t.Fatal("expected coalesced section stop followed by P2 and P3", stops)
 	}
+	checkInteriorStopConflict(t, cfg, b, spans[1].End)
+
+	// The original plan and preparation still honor the forced stop without
+	// the keep. With a keep, stops immediately before and after it remain legal.
+	cfg.Interiors = nil
+	checkInteriorSpanPages(t, cfg, "A", "1", "23", "4B")
+	legal := interiorPageConfig(t, start+`<p>23</p>`+end, catalog, new(pageBackend), opening)
+	checkInteriorSpanPages(t, legal, "A", "123", "4B")
+}
+
+func checkInteriorStopConflict(t *testing.T, cfg PaginationConfig, b *pageBackend, position content.LogicalPosition) {
+	t.Helper()
+	spans, stops := cfg.Plan.Spans(), cfg.Plan.Boundaries()
+	p2 := position.Info().Box
 	for range 2 {
 		r, err := NewPagination(cfg)
 		var failure *PaginationError
 		var detail *content.PreparationError
 		if r != nil || !errors.Is(err, ErrInvalidRequest) || !errors.Is(err, layout.ErrUnsupportedFit) ||
 			!errors.As(err, &failure) || failure.Location.Channel != "main" ||
-			failure.Location.Box != p2 || failure.Location.Position != spans[1].End ||
+			failure.Location.Box != p2 || failure.Location.Position != position ||
 			!errors.As(err, &detail) || detail.Owner != p2 || detail.Stage != content.StageFitting {
 			t.Fatalf("expected a construction failure at the forced stop before P2, got paginator=%t, err=%v", r != nil, err)
 		}
@@ -40,27 +54,21 @@ func TestPageInteriorKeepForcedStops(t *testing.T) {
 			t.Fatal("conflict caused a page trial or changed the source plan")
 		}
 	}
+}
 
-	check := func(cfg PaginationConfig, want ...string) {
-		t.Helper()
-		r := structuredRun(t, cfg)
-		result, err := r.Paginate(t.Context(), r.InitialState())
-		if err != nil || !result.Complete() || len(result.Spans()) != len(want) {
-			t.Fatalf("expected %d complete spans, got %d: %v", len(want), len(result.Spans()), err)
-		}
-		for i, span := range result.Spans() {
-			pages := span.Selected().Pages()
-			if len(pages) != 1 || pageText(pages[0].Page()) != want[i] {
-				t.Fatalf("span %d should contain only %q", i+1, want[i])
-			}
+func checkInteriorSpanPages(t *testing.T, cfg PaginationConfig, want ...string) {
+	t.Helper()
+	r := structuredRun(t, cfg)
+	result, err := r.Paginate(t.Context(), r.InitialState())
+	if err != nil || !result.Complete() || len(result.Spans()) != len(want) {
+		t.Fatalf("expected %d complete spans, got %d: %v", len(want), len(result.Spans()), err)
+	}
+	for i, span := range result.Spans() {
+		pages := span.Selected().Pages()
+		if len(pages) != 1 || pages[0].Page().Number() != uint64(i+1) || pageText(pages[0].Page()) != want[i] {
+			t.Fatalf("span %d should contain only %q", i+1, want[i])
 		}
 	}
-	// The original plan and preparation still honor the forced stop without
-	// the keep. With a keep, stops immediately before and after it remain legal.
-	cfg.Interiors = nil
-	check(cfg, "A", "1", "23", "4B")
-	legal := interiorPageConfig(t, start+`<p>23</p>`+end, catalog, new(pageBackend), opening)
-	check(legal, "A", "123", "4B")
 }
 
 func TestPageInteriorKeepTrials(t *testing.T) {
@@ -88,36 +96,6 @@ func TestPageInteriorKeepTrials(t *testing.T) {
 	initial := r.InitialState()
 	before := initial.Info()
 
-	// Only the two section fragments have painted edges in this fixture.
-	checkFrame := func(frame PageFrame, want string, top, bottom float32) {
-		t.Helper()
-		height := 10*float32(len(want)) + top + bottom
-		fragments := frame.Fragments()
-		if len(fragments) != 1 || frame.Extent().H != height {
-			t.Fatalf("frame for %q has %d fragments and height %g, want one at %g", want, len(fragments), frame.Extent().H, height)
-		}
-		var got string
-		for _, part := range fragments[0].Paragraphs() {
-			got += part.Output.(pagePayload).text
-		}
-		if got != want {
-			t.Fatalf("got %q, want %q", got, want)
-		}
-		count := 0
-		for _, box := range fragments[0].Containers() {
-			if box.Box != host {
-				continue
-			}
-			count++
-			if box.First != (top > 0) || box.Last != (bottom > 0) || box.Paint.Background.A == 0 ||
-				box.Edges.Border.Top+box.Edges.Padding.Top != top || box.Edges.Border.Bottom+box.Edges.Padding.Bottom != bottom {
-				t.Fatalf("incorrect section edges or paint for %q: %+v", want, box)
-			}
-		}
-		if count > 1 || (count == 1) != (top+bottom > 0) {
-			t.Fatalf("unexpected section count %d for %q", count, want)
-		}
-	}
 	checkNote := func(c *Candidate, text string) {
 		t.Helper()
 		info := c.Successor().Info()
@@ -129,8 +107,8 @@ func TestPageInteriorKeepTrials(t *testing.T) {
 	// Discard a trial that placed the owning link in the second frame.
 	chain := attempt(t, r, initial, "t2")
 	frames := chain.Page().Frames()
-	checkFrame(frames[0], "A", 0, 0)
-	checkFrame(frames[1], "123", 3, 0)
+	checkInteriorFrame(t, host, frames[0], "A", 0, 0)
+	checkInteriorFrame(t, host, frames[1], "123", 3, 0)
 	checkNote(chain, "N")
 	if !reflect.DeepEqual(before, initial.Info()) {
 		t.Fatal("speculative placement activated the note on entry")
@@ -139,7 +117,7 @@ func TestPageInteriorKeepTrials(t *testing.T) {
 	// Try the same two receivers across a page boundary. Neither retrying
 	// the short receiver nor placing the opening can change the pending state.
 	first := attempt(t, r, initial, "t0")
-	checkFrame(first.Page().Frames()[0], "A", 0, 0)
+	checkInteriorFrame(t, host, first.Page().Frames()[0], "A", 0, 0)
 	pending := first.Successor()
 	afterA := pending.Info()
 	head, ok := pending.Bank().First("notes")
@@ -150,13 +128,13 @@ func TestPageInteriorKeepTrials(t *testing.T) {
 	for range 2 {
 		checkInteriorNoFit(t, r, pending, "t0")
 		second := attempt(t, r, pending, "t1")
-		checkFrame(second.Page().Frames()[0], "123", 3, 0)
+		checkInteriorFrame(t, host, second.Page().Frames()[0], "123", 3, 0)
 		checkNote(second, "N")
 		if !f.Owns(second.Successor().data.fits["main"].continuation) {
 			t.Fatal("lost the installed program after the opening")
 		}
 		last := attempt(t, r, second.Successor(), "t0")
-		checkFrame(last.Page().Frames()[0], "4B", 0, 3)
+		checkInteriorFrame(t, host, last.Page().Frames()[0], "4B", 0, 3)
 		checkNote(last, "")
 		if !last.Successor().DocumentComplete() || !reflect.DeepEqual(afterA, pending.Info()) || r.fitters[root] != f {
 			t.Fatal("retry changed the pending input or replaced the main program")
@@ -168,13 +146,44 @@ func TestPageInteriorKeepTrials(t *testing.T) {
 	}
 	pages := report.Selected().Pages()
 	selected := pages[0].Page().Frames()
-	checkFrame(selected[0], "A", 0, 0)
-	checkFrame(selected[1], "123", 3, 0)
-	checkFrame(pages[1].Page().Frames()[0], "4B", 0, 3)
+	checkInteriorFrame(t, host, selected[0], "A", 0, 0)
+	checkInteriorFrame(t, host, selected[1], "123", 3, 0)
+	checkInteriorFrame(t, host, pages[1].Page().Frames()[0], "4B", 0, 3)
 	checkNote(pages[0], "N")
 	checkNote(pages[1], "")
 	if !reflect.DeepEqual(before, initial.Info()) || b.prepared != 6 || r.fitters[root] != f {
 		t.Fatal("search changed entry state, re-prepared content or replaced the main program")
+	}
+}
+
+// Each section fragment in these trials includes at least one vertical edge.
+func checkInteriorFrame(t *testing.T, host content.Box, frame PageFrame, want string, top, bottom float32) {
+	t.Helper()
+	height := 10*float32(len(want)) + top + bottom
+	fragments := frame.Fragments()
+	if len(fragments) != 1 || frame.Extent().H != height {
+		t.Fatalf("frame for %q has %d fragments and height %g, want one at %g", want, len(fragments), frame.Extent().H, height)
+	}
+	var got string
+	for _, part := range fragments[0].Paragraphs() {
+		got += part.Output.(pagePayload).text
+	}
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	count := 0
+	for _, box := range fragments[0].Containers() {
+		if box.Box != host {
+			continue
+		}
+		count++
+		if box.First != (top > 0) || box.Last != (bottom > 0) || box.Paint.Background.A == 0 ||
+			box.Edges.Border.Top+box.Edges.Padding.Top != top || box.Edges.Border.Bottom+box.Edges.Padding.Bottom != bottom {
+			t.Fatalf("incorrect section edges or paint for %q: %+v", want, box)
+		}
+	}
+	if count > 1 || (count == 1) != (top+bottom > 0) {
+		t.Fatalf("unexpected section count %d for %q", count, want)
 	}
 }
 
@@ -216,10 +225,16 @@ func TestPageInteriorKeepSiblings(t *testing.T) {
 
 func TestPageInteriorKeepExhaustion(t *testing.T) {
 	const body = `<p>A</p><section><p>1</p><p>23</p></section>`
+	b := new(pageBackend)
+	cfg := interiorPageConfig(t, body, nil, b, []layout.ParagraphKeep{{Start: 0, End: 2}})
+	checkInteriorExhaustion(t, cfg, b, cfg.Prepared.Groups()[1].Group, "123")
+}
+
+func checkInteriorExhaustion(t *testing.T, cfg PaginationConfig, b *pageBackend, opening content.Box, want string) {
+	t.Helper()
 	short := []channelFrame{{"main", 100, 20}}
 	almost := []channelFrame{{"main", 100, 29}}
-	b := new(pageBackend)
-	cfg := interiorPageConfig(t, body, channelCatalog(t, short, almost), b, []layout.ParagraphKeep{{Start: 0, End: 2}})
+	cfg.Catalog = channelCatalog(t, short, almost)
 	// Both templates admit A. Neither can take the pending 30px pair.
 	afterA := func(r *Pagination) State {
 		t.Helper()
@@ -264,7 +279,6 @@ func TestPageInteriorKeepExhaustion(t *testing.T) {
 				limits.SpanAttempts = 2
 				in.Limits = &limits
 			case SearchCancelled:
-				opening := cfg.Prepared.Groups()[1].Group
 				b.before = func(req content.GroupFitRequest) error {
 					if req.Group == opening {
 						cancel()
@@ -295,12 +309,17 @@ func TestPageInteriorKeepExhaustion(t *testing.T) {
 	mixed := structuredRun(t, cfg)
 	retry := afterA(mixed)
 	fit := attempt(t, mixed, retry, "t2")
-	if fit.Origin() != retry || fit.Page().Number() != 2 || pageText(fit.Page()) != "123" || !fit.Successor().DocumentComplete() {
+	if fit.Origin() != retry || fit.Page().Number() != 2 || pageText(fit.Page()) != want || !fit.Successor().DocumentComplete() {
 		t.Fatal("failed to retry the unchanged opening at its exact height")
 	}
 	report, err = mixed.PaginationSearch(t.Context(), retry)
 	if err != nil || report.Outcome() != SearchComplete || !slices.Equal(sequenceNames(report.Selected()), []string{"t2"}) {
 		t.Fatal("search missed the viable receiver", report, err)
+	}
+	selected := report.Selected().Pages()[0]
+	if selected.Origin() != retry || selected.Page().Number() != 2 || pageText(selected.Page()) != want ||
+		!selected.Successor().DocumentComplete() {
+		t.Fatal("search changed the retry state, opening or page number")
 	}
 }
 
@@ -308,6 +327,11 @@ func TestPageInteriorKeepLaterSpan(t *testing.T) {
 	const body = `<p>A</p><section style="break-before:page"><p>1</p><p>23</p></section>`
 	cfg := interiorPageConfig(t, body, channelCatalog(t, []channelFrame{{"main", 100, 29}}), new(pageBackend),
 		[]layout.ParagraphKeep{{Start: 0, End: 2}})
+	checkInteriorLaterSpan(t, cfg)
+}
+
+func checkInteriorLaterSpan(t *testing.T, cfg PaginationConfig) {
+	t.Helper()
 	r := structuredRun(t, cfg)
 	result, err := r.Paginate(t.Context(), r.InitialState())
 	if err != nil || result.Complete() || len(result.Spans()) != 1 || result.LastSearch().Outcome() != SearchInfeasible ||

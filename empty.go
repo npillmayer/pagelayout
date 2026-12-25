@@ -33,7 +33,13 @@ func (r *Pagination) drainEmptyMain(ctx context.Context, s State) (State, error)
 		from = cursor.position
 	}
 	to := r.context.plan.spans[s.data.span-1].End
-	if !r.prepared.EmptyRange(head, from, to) {
+	// An installed program can contribute material to an empty source
+	// span. Keep ordinary main fitting lazy until a trial needs it.
+	if f := r.fitters[head]; f != nil {
+		if !f.EmptyRange(r.prepared, from, to) {
+			return s, nil
+		}
+	} else if !r.prepared.EmptyRange(head, from, to) {
 		return s, nil
 	}
 	f, err := r.fitterFor(head)

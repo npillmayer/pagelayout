@@ -17,7 +17,19 @@ import (
 // Equal scores prefer the longer main prefix.
 func interiorPageConfig(t *testing.T, body string, catalog *template.Catalog, b *pageBackend, keeps ...[]layout.ParagraphKeep) PaginationConfig {
 	t.Helper()
-	doc, err := content.Load(strings.NewReader(`<style>body,p{margin:0;hyphens:none}</style><body>`+body+`</body>`), content.LoadOptions{})
+	plan := interiorPagePlan(t, body, content.LoadOptions{})
+	p, session, err := content.Prepare(plan.Document(), b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { session.Close() })
+	return PaginationConfig{Plan: plan, Catalog: catalog, Prepared: p, Session: session, Fitter: b,
+		Policy: &LossPolicy{Page: 1}, Interiors: bindPageSections(t, p, keeps...)}
+}
+
+func interiorPagePlan(t *testing.T, body string, opts content.LoadOptions) *SpanPlan {
+	t.Helper()
+	doc, err := content.Load(strings.NewReader(`<style>body,p{margin:0;hyphens:none}</style><body>`+body+`</body>`), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -25,12 +37,13 @@ func interiorPageConfig(t *testing.T, body string, catalog *template.Catalog, b 
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, session, err := content.Prepare(doc, b)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { session.Close() })
-	cfg := PaginationConfig{Plan: plan, Catalog: catalog, Prepared: p, Session: session, Fitter: b, Policy: &LossPolicy{Page: 1}}
+	return plan
+}
+
+func bindPageSections(t *testing.T, p *content.PreparedSnapshot, keeps ...[]layout.ParagraphKeep) []content.PreparedInterior {
+	t.Helper()
+	doc := p.Document()
+	var interiors []content.PreparedInterior
 	children := func(root content.Box) []content.PreparedInput {
 		t.Helper()
 		items, err := p.Children(root, content.FitContinuation{})
@@ -51,20 +64,24 @@ func interiorPageConfig(t *testing.T, body string, catalog *template.Catalog, b 
 		src, _ := doc.NodeSource(info.Source.NodeID)
 		if src.Name == "section" {
 			var ranges []layout.ParagraphKeep
-			if i := len(cfg.Interiors); i < len(keeps) {
+			if i := len(interiors); i < len(keeps) {
 				ranges = keeps[i]
 			}
-			in, err := content.BindSequenceWithKeeps(host, ranges, children(host.Root())...)
+			items := children(host.Root())
+			if h, ok := p.Prefix(host.Root()); ok {
+				items = append([]content.PreparedInput{h}, items...)
+			}
+			in, err := content.BindSequenceWithKeeps(host, ranges, items...)
 			if err != nil {
 				t.Fatal(err)
 			}
-			cfg.Interiors = append(cfg.Interiors, in)
+			interiors = append(interiors, in)
 		}
 	}
-	if len(keeps) > 0 && len(keeps) != len(cfg.Interiors) {
-		t.Fatalf("got %d keep lists for %d sections", len(keeps), len(cfg.Interiors))
+	if len(keeps) > 0 && len(keeps) != len(interiors) {
+		t.Fatalf("got %d keep lists for %d sections", len(keeps), len(interiors))
 	}
-	return cfg
+	return interiors
 }
 
 func TestPageInteriorTrials(t *testing.T) {
@@ -267,14 +284,19 @@ func TestPageInteriorDynamicHeightProfile(t *testing.T) {
 	for _, keeps := range [][]layout.ParagraphKeep{nil, {{Start: 0, End: 1}}} {
 		b := new(pageBackend)
 		cfg := interiorPageConfig(t, body, catalog, b, keeps)
-		r := structuredRun(t, cfg)
-		root := cfg.Plan.Document().Residual().Root
-		f := r.fitters[root]
-		// Content-height sizing admits direct main paragraphs only. Binding a
-		// section preserves the enclosing block and its original source ancestry.
-		out, err := r.PageAttempt(t.Context(), r.InitialState(), "dynamic")
-		if !errors.Is(err, ErrUnsupported) || out.Candidate() != nil || b.calls != 0 || f == nil || r.fitters[root] != f {
-			t.Fatal("dynamic trial bypassed the nested block restriction or changed the main program", keeps, err)
-		}
+		checkInteriorDynamicHeight(t, cfg, b)
+	}
+}
+
+func checkInteriorDynamicHeight(t *testing.T, cfg PaginationConfig, b *pageBackend) {
+	t.Helper()
+	r := structuredRun(t, cfg)
+	root := cfg.Plan.Document().Residual().Root
+	f := r.fitters[root]
+	// Content-height sizing admits direct main paragraphs only. Binding a
+	// section preserves the enclosing block and its original source ancestry.
+	out, err := r.PageAttempt(t.Context(), r.InitialState(), "dynamic")
+	if !errors.Is(err, ErrUnsupported) || out.Candidate() != nil || b.calls != 0 || f == nil || r.fitters[root] != f {
+		t.Fatal("dynamic trial bypassed the nested block restriction or changed the main program", err)
 	}
 }

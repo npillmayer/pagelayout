@@ -37,10 +37,11 @@ func TestInteriorFitterPrivateTree(t *testing.T) {
 	first := bindTestInterior(t, p, children[1])
 	second := bindTestInterior(t, p, children[3])
 	bindings := []PreparedInterior{second, first}
-	tree, err := p.interiorRoot(root, bindings)
+	bound, err := p.interiorRoot(root, bindings)
 	if err != nil {
 		t.Fatal(err)
 	}
+	tree := bound.root
 	if tree == original || &tree.Children[0] == &original.Children[0] ||
 		tree.Style != original.Style || !reflect.DeepEqual(tree, before) {
 		t.Fatal("expected a private main root with the original structure and style")

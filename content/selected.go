@@ -27,7 +27,7 @@ func (f *FitFragment) SelectedRoot() SelectedBox {
 }
 
 // Selected looks up a source box in this fragment's selected inspection view.
-// Foreign snapshots/trees, unselected material, ordinary inline wrappers and
+// Foreign boxes, unselected material, ordinary inline wrappers and
 // text boxes return false. A box continued across fragments resolves to this
 // fragment's occurrence. Inspection does no styling, fitting or shaping.
 func (f *FitFragment) Selected(box Box) (SelectedBox, bool) {
@@ -46,7 +46,9 @@ func (f *FitFragment) selects(box Box) bool {
 		_, ok := f.selected[box]
 		return ok
 	}
-	if f == nil || box.owner != f.root.owner || box.tree != f.root.tree {
+	// Geometry and paragraph occurrences are keyed by qualified Box.
+	// A selected generated owner can have a different scope from the root.
+	if f == nil {
 		return false
 	}
 	n := box.node()
@@ -65,6 +67,28 @@ func (f *FitFragment) selects(box Box) bool {
 		}
 	}
 	return false
+}
+
+// Keep only the relations present in this fragment. In particular a
+// continuation inside the body must not retain an earlier heading.
+func (f *FitFragment) retainBoundChildren(tree *fitTree, boxes map[layout.BoxID]Box) {
+	for _, c := range f.containers {
+		n := tree.hosts[c.Box]
+		if n == nil {
+			continue
+		}
+		if f.boundChildren == nil {
+			f.boundChildren = make(map[Box][]Box)
+		}
+		var children []Box
+		for _, child := range n.Children {
+			box := boxes[child.BoxID]
+			if _, ok := f.geometry[box]; ok {
+				children = append(children, box)
+			}
+		}
+		f.boundChildren[c.Box] = children
+	}
 }
 
 // Valid reports whether b refers to a box in its retained fragment selection.
@@ -96,8 +120,12 @@ func (b SelectedBox) Children() []SelectedBox {
 		return nil
 	}
 	var children []SelectedBox
+	bound, ok := b.fragment.boundChildren[b.box]
 	if b.fragment.selected != nil {
-		for _, child := range b.fragment.selected[b.box].children {
+		bound, ok = b.fragment.selected[b.box].children, true
+	}
+	if ok {
+		for _, child := range bound {
 			children = append(children, SelectedBox{fragment: b.fragment, box: child})
 		}
 		return children

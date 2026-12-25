@@ -36,7 +36,8 @@
 // releases acquired handles in reverse order and publishes neither result.
 //
 // [BindSequence] binds a prepared section to its original paragraph blocks.
-// Use [BindSequenceWithKeeps] to keep ranges of those blocks together.
+// Use [BindSequenceWithKeeps] to keep ranges of those blocks together or
+// to bind a [ParagraphPrefix] prepared by [PrepareWithPrefixes] with them.
 // [NewFitterWithInteriors] installs the bindings on a private main tree.
 //
 // # Supplied paragraphs
