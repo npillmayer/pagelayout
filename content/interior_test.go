@@ -2,9 +2,7 @@ package content
 
 import (
 	"errors"
-	"fmt"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/npillmayer/css-box-layout/layout"
@@ -97,7 +95,7 @@ func checkInteriorFailure(t *testing.T, host PreparedInput, children []PreparedI
 
 func checkInteriorError(t *testing.T, host PreparedInput, got PreparedInterior, err error, ordinal int, cause error) {
 	t.Helper()
-	if got.Valid() || got.preparation.Valid() || got.host.Valid() || got.prefix != (Box{}) || got.children != nil || got.keeps != nil {
+	if got.Valid() || got.preparation.Valid() || got.host.Valid() || got.prefix != (Box{}) || got.children != nil || got.keeps != nil || got.arrangement != nil {
 		t.Fatal("failed binding published a partial result")
 	}
 	var detail *PreparationError
@@ -107,8 +105,9 @@ func checkInteriorError(t *testing.T, host PreparedInput, got PreparedInterior, 
 	if info, ok := host.Root().Info(); ok && info.Source.NodeID != 0 && detail.Source != info.Source {
 		t.Fatalf("error at %v, want host %v", detail.Source, info.Source)
 	}
-	if ordinal >= 0 && !strings.Contains(err.Error(), fmt.Sprintf("child %d:", ordinal)) {
-		t.Fatalf("missing child ordinal %d in %v", ordinal, err)
+	var child *InteriorChildError
+	if errors.As(err, &child) != (ordinal >= 0) || child != nil && child.Ordinal != ordinal {
+		t.Fatalf("expected child ordinal %d (-1 for host), got %v", ordinal, err)
 	}
 }
 

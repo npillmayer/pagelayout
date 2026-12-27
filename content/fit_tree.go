@@ -7,13 +7,43 @@ import (
 )
 
 // fitTree is the native view of the tree submitted to the CSS fitter.
-// Only programs with a change in membership retain it. The root and
-// affected hosts own private child slices and borrow the original nodes.
+// Only programs with a change in membership retain it. A changed host
+// either gains a paragraph prefix or becomes a formatted leaf. The latter's
+// original child scopes belong to the declaration, outside the CSS program.
 // All progress and keep constraints remain in the CSS checkpoint.
 type fitTree struct {
-	root  *layout.LayoutNode
-	hosts map[Box]*layout.LayoutNode
-	extra map[layout.BoxID]prefixBox
+	root         *layout.LayoutNode
+	hosts        map[Box]*layout.LayoutNode
+	extra        map[layout.BoxID]prefixBox
+	arrangements map[layout.Capability]PreparedInterior
+}
+
+func (t *fitTree) addArrangement(in PreparedInterior, node *layout.LayoutNode) {
+	if t.hosts == nil {
+		t.hosts = make(map[Box]*layout.LayoutNode)
+	}
+	if t.arrangements == nil {
+		t.arrangements = make(map[layout.Capability]PreparedInterior)
+	}
+	t.hosts[in.host] = node
+	t.arrangements[node.Custom.Capability()] = in
+}
+
+func (t *fitTree) arrangement(key layout.Capability) (PreparedInterior, bool) {
+	if t == nil {
+		return PreparedInterior{}, false
+	}
+	in, ok := t.arrangements[key]
+	return in, ok
+}
+
+// The source box of an authored arrangement remains an ordinary block.
+// Only the active program knows which interior a selection must match.
+func (t *fitTree) custom(box Box) layout.CustomBlock {
+	if t != nil && t.hosts[box] != nil {
+		return t.hosts[box].Custom
+	}
+	return box.node().Custom
 }
 
 // A generated box has its own source scope. Its opening in the document
@@ -41,6 +71,8 @@ func (t *fitTree) addPrefix(p *PreparedSnapshot, in PreparedInterior, host *layo
 	}
 	if t.hosts == nil {
 		t.hosts = make(map[Box]*layout.LayoutNode)
+	}
+	if t.extra == nil {
 		t.extra = make(map[layout.BoxID]prefixBox)
 	}
 	source := in.host.owner.trees[in.host.tree].nodes
@@ -63,13 +95,18 @@ func prefixNodes(host *layout.LayoutNode) [prefixBoxCount]*layout.LayoutNode {
 	return [prefixBoxCount]*layout.LayoutNode{owner, group, group.Children[0]}
 }
 
-// Hosts are direct children of the main root. Below a host, even a
-// projected heading is an ordinary single-source subtree again.
+// Hosts are direct children of the main root. Keep only the projected
+// host's declaration or prefix. A formatted leaf has no CSS children.
 func (t *fitTree) project(child Box) *fitTree {
 	if t == nil || t.hosts[child] == nil {
 		return nil
 	}
 	node := t.hosts[child]
+	if node.Custom.Valid() {
+		sub := &fitTree{root: node}
+		sub.addArrangement(t.arrangements[node.Custom.Capability()], node)
+		return sub
+	}
 	sub := &fitTree{
 		root:  node,
 		hosts: map[Box]*layout.LayoutNode{child: node},

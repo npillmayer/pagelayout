@@ -3,6 +3,7 @@ package pagelayout
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -99,5 +100,116 @@ func TestContentHeightRejectsResponsiveHostBeforeFitting(t *testing.T) {
 	out, err := run.PageAttempt(t.Context(), run.InitialState(), "dynamic")
 	if !errors.Is(err, ErrUnsupported) || out.Candidate() != nil || probe.calls != 0 || b.calls != 0 {
 		t.Fatal(out, err, probe.calls, b.calls)
+	}
+}
+
+func TestPageArrangementBudget(t *testing.T) {
+	b := new(pageBackend)
+	cfg, _ := arrangementPageConfig(t, pageRow, channelCatalog(t, []channelFrame{{"main", 80, 20}}), b)
+	r := structuredRun(t, cfg)
+	input := r.InitialState()
+	tpl, _ := cfg.Catalog.Lookup("t0")
+	ctx := t.Context()
+	main := r.fitters[cfg.Plan.Document().Residual().Root]
+
+	// Isolate the delegated costs from the surrounding frame enumeration.
+	x := newPageEnumeration(ctx, r, input, tpl)
+	w, err := main.MeasureIntrinsic(ctx, r.prepared, r.session, content.IntrinsicRequest{Containers: x.containers, Width: 80}, x.backend)
+	if err != nil || w != (layout.IntrinsicWidths{MinContent: 20, MaxContent: 200}) || x.budget.used != 3 || b.calls != 0 {
+		t.Fatal("expected one measurement and two child calls", w, x.budget.used, err)
+	}
+	start := x.budget.used
+	all, err := content.Fit(ctx, r.prepared, r.session, main, content.FitRequest{Containers: x.containers, Width: 80, Height: 20, DeferVerticalBounds: true}, x.backend)
+	// R offers a partial alternative as well as a complete one. Both count.
+	if err != nil || len(all) != 1 || !all[0].Complete() || x.budget.used-start != 1+2+3 || b.calls != 2 {
+		t.Fatal("expected one composition, two child fits and three yields", len(all), x.budget.used-start, err)
+	}
+
+	x = newPageEnumeration(ctx, r, input, tpl)
+	if err := x.channels(0); err != nil || x.best == nil || !x.best.Successor().DocumentComplete() {
+		t.Fatal("reference attempt", err)
+	}
+	cost := x.budget.used
+	t.Logf("successful static page attempt used %d local steps", cost)
+	limits := DefaultWorkLimits()
+	cfg.Limits = &limits
+	limits.LocalSteps = cost - 1
+	limited := structuredRun(t, cfg)
+	out, err := limited.PageAttempt(ctx, limited.InitialState(), "t0")
+	var detail *PaginationError
+	if !errors.Is(err, ErrLimit) || !errors.As(err, &detail) || detail.Kind != LimitReached || detail.Location.Template != "t0" ||
+		out.Outcome() != 0 || out.Candidate() != nil {
+		t.Fatal("incomplete enumeration published a result or lost the limit", out.Outcome(), err)
+	}
+	limits.LocalSteps = cost
+	exact := structuredRun(t, cfg)
+	if !attempt(t, exact, exact.InitialState(), "t0").Successor().DocumentComplete() || b.prepared != 2 {
+		t.Fatal("exact budget failed or changed the preparation")
+	}
+}
+
+// Record the cap received by the native view without relying on a particular
+// number of traversal steps in the CSS fitter.
+type cappedPageChildren struct {
+	content.ChildLayouts
+	steps []uint64
+}
+
+func (c *cappedPageChildren) Layout(_ context.Context, _ int, _ float32, steps uint64) (layout.Box, error) {
+	c.steps = append(c.steps, steps)
+	return layout.EmptyBox(40, 10)
+}
+
+type pageCapProbe struct {
+	pageContainerProbe
+	budget *workBudget
+}
+
+func (p *pageCapProbe) ComposeArrangement(ctx context.Context, _ layout.Capability, _ layout.ContainerRequest, v content.ChildLayouts) (layout.Box, error) {
+	// Charge the last remaining work between trials and deliberately ignore
+	// the failed final request. It must still invalidate the composition.
+	for _, maxSteps := range []uint64{0, 1, 100, 0} {
+		_, _ = v.Layout(ctx, 0, 40, maxSteps)
+		if p.budget.used < p.budget.limit {
+			if err := p.budget.before(ctx); err != nil {
+				return layout.Box{}, err
+			}
+		}
+	}
+	return layout.EmptyBox(80, 10)
+}
+
+func (p *pageCapProbe) MeasureArrangement(context.Context, layout.Capability, layout.ContainerRequest, content.ChildMeasurements) (layout.IntrinsicWidths, error) {
+	p.cancel()
+	return layout.IntrinsicWidths{MaxContent: 100}, nil
+}
+
+func TestPageArrangementDispatch(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	budget := &workBudget{limit: 4}
+	probe := &pageCapProbe{budget: budget}
+	probe.cancel = cancel
+	adapter := pageContainers{probe, budget}
+	key, _ := layout.NewCapability("probe")
+	req := layout.ContainerRequest{Width: 80}
+	children := new(cappedPageChildren)
+	box, err := adapter.ComposeArrangement(ctx, key, req, children)
+	if box.Valid() || !errors.Is(err, ErrLimit) || !slices.Equal(children.steps, []uint64{3, 1, 1}) {
+		t.Fatal("unexpected child limits or ignored exhaustion", children.steps, err)
+	}
+	if _, err := adapter.MeasureArrangement(ctx, key, req, nil); !errors.Is(err, ErrLimit) || ctx.Err() != nil {
+		t.Fatal("exhausted measurement was dispatched", err)
+	}
+	budget.used = 0
+	adapter.executor = &probe.pageContainerProbe
+	var ext *layout.ExtensionError
+	if _, err := adapter.MeasureArrangement(ctx, key, req, nil); !errors.Is(err, layout.ErrUnsupportedCapability) ||
+		!errors.As(err, &ext) || ext.Capability != key || ext.Op != "measure" || probe.calls != 0 {
+		t.Fatal("measurement fell through to generated execution", err)
+	}
+	adapter.executor = probe
+	if w, err := adapter.MeasureArrangement(ctx, key, req, nil); !errors.Is(err, context.Canceled) || w != (layout.IntrinsicWidths{}) {
+		t.Fatal("published a cancelled measurement", w, err)
 	}
 }

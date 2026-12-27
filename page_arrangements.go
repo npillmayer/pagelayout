@@ -128,9 +128,9 @@ func (x *pageEnumeration) fill(ci, fi, hi int, cursor fitCursor, parts []*conten
 		if err := x.budget.before(x.ctx); err != nil {
 			return pageExecutionError(where, err)
 		}
-		remaining := x.budget.limit - x.budget.used
-		if remaining == 0 {
-			return pageExecutionError(where, ErrLimit)
+		remaining, err := x.budget.fitSteps(0)
+		if err != nil {
+			return pageExecutionError(where, err)
 		}
 		choices, err := content.Fit(x.ctx, x.r.prepared, x.r.session, f, content.FitRequest{Containers: x.containers, Width: frame.ContentBox.W, Height: frame.ContentBox.H, Continuation: cursor.continuation, Stop: stop, MaxSteps: remaining, DeferVerticalBounds: true}, x.backend)
 		if err != nil {
@@ -323,35 +323,26 @@ func (x *pageEnumeration) assess() error {
 }
 
 func (r *Pagination) fragmentAnchors(state State, head content.Box, f *content.FitFragment) ([]content.SourceRef, error) {
+	events, err := r.prepared.PlacedEvents(f)
+	if err != nil {
+		return nil, err
+	}
 	branch := r.context.branches[head].ID
 	var out []content.SourceRef
 	for _, a := range r.context.plan.anchors {
-		if a.OwnerBranch == branch && a.Span == state.data.span && !a.Position.IsText() && f.ContainsBoundary(a.Position) {
-			out = append(out, a.Source)
-		}
-	}
-	for _, p := range f.Paragraphs() {
-		input, ok := r.prepared.Input(p.Group)
-		if !ok {
-			return nil, content.ErrPreparationProtocol
-		}
-		if len(input.Events) == 0 {
+		if a.OwnerBranch != branch || a.Span != state.data.span {
 			continue
 		}
-		payload, ok := p.Output.(content.ParagraphEvents)
-		if !ok {
-			return nil, fmt.Errorf("%w: rendered anchor events required", content.ErrPreparationProtocol)
-		}
-		for _, e := range payload.PlacedEvents() {
-			if !slices.Contains(input.Events, e) {
-				return nil, fmt.Errorf("%w: foreign rendered event", content.ErrPreparationProtocol)
+		// Respect the plan's affinity. Coverage can include several records
+		// for one text anchor, or accompany a structural edge on an empty link.
+		if a.Position.IsText() {
+			if !slices.ContainsFunc(events, func(e content.GroupEvent) bool { return e.Source == a.Source }) {
+				continue
 			}
-			for _, a := range r.context.plan.anchors {
-				if a.OwnerBranch == branch && a.Span == state.data.span && a.Source == e.Source && a.Position.IsText() {
-					out = append(out, e.Source)
-				}
-			}
+		} else if !f.ContainsBoundary(a.Position) {
+			continue
 		}
+		out = append(out, a.Source)
 	}
 	return out, nil
 }

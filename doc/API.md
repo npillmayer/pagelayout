@@ -7,7 +7,9 @@ arrange children without gaining authority to advance a page register.
 
 For a section that already contains paragraphs, a producer can
 [group the authored blocks](#authored-paragraphs-in-document-flow) and
-keep a generated heading with the first one.
+keep a generated heading with the first one. A formatter can instead
+[arrange the original blocks](#authored-arrangements-in-document-flow)
+as a single unit at each trial width.
 For an empty block at a particular place in HTML, choose
 [fixed geometry](#fixed-boxes-in-document-flow), a
 [responsive interior](#responsive-boxes-in-document-flow) that stays
@@ -31,7 +33,7 @@ arrows originate in the two extension packages.
 | Package | Contract at the extension boundary |
 | --- | --- |
 | `css-box-layout/layout` | Builds generated paragraph descendants and enforces keeps for authored and generated paragraphs. Owns geometry, immutable finished boxes, composition, capabilities, cuts and neutral container and fragmentation interfaces. |
-| [`content`](../content/) | Checks empty-host bindings during loading, prepares headings alongside the document and validates sequences after preparation. Connects core boxes and continuations to source identity, fitting, logical coverage, paint and retained paragraph payloads. |
+| [`content`](../content/) | Checks empty-host bindings during loading, prepares headings alongside the document and validates sequences and arrangements after preparation. Lends child access during a fit and connects core boxes to source identity, coverage, paint and retained paragraph payloads. |
 | [`tyse-api/compose`](../../tyse-api/compose/) | Builds paragraph groups, presents scoped Go services, checks associations and binds application callbacks for a run. |
 | [`tyse-api/flow`](../../tyse-api/flow/) | Tries and accepts prefixes of an independent queue of `content.Block` entries. |
 | [`preparation/typography`](../preparation/typography/) | Supplies implementations of the paragraph services through `content` interfaces. Concrete typography and khipu stay on this side of the interface. |
@@ -47,6 +49,7 @@ the concrete backends, bindings and lifetime of external resources.
 | --- | --- | --- |
 | [`content.ProducerExecutor`](../content/extension.go) | `ProduceContent` | `content.PreparedInput` qualifies a prepared snapshot, root and exact available continuation. |
 | `layout.ContainerExecutor` | `MeasureContainer` and `ComposeContainer` | Capability and containing geometry in, intrinsic widths or a finished Box out. |
+| [`content.ArrangementExecutor`](../content/arrangement_fit.go) | `MeasureArrangement` and `ComposeArrangement` | Also supplies a temporary view of the authored children under the parent fitter's reservation. |
 | `layout.FragmenterExecutor` | [`EnumerateFragments`](../../tyse-api/compose/fragmentation.go) | Capability, finished input, local budget and checked split alternatives. |
 
 `content.NewPreparedInput` checks the native association without advancing it.
@@ -65,7 +68,7 @@ Assembly and painting of a finished result never run shaping or layout.
 | --- | --- | --- |
 | `content.Box` | A source box in a particular snapshot and normalized tree | Qualified identity. A local numeric box ID alone is insufficient. |
 | [`compose.Content`](../../tyse-api/compose/content.go) | Whole prepared material, an available suffix, an exhausted scope, a custom block or a scoped sequence declaration | Source, preparation and scope associations, including any exact checkpoint or ordered leaves. |
-| [`content.PreparedInterior`](../content/interior.go) | One checked host, its ordered original paragraph blocks and optional keep ranges | Document and preparation identity, without a callback or session. |
+| [`content.PreparedInterior`](../content/interior.go) | One checked host with a paragraph sequence or an indivisible arrangement of its original child blocks | Preparation and source identity, plus sequence constraints or the arrangement capability. No callback or session. |
 | [`compose.Item`](../../tyse-api/compose/items.go) | One remaining immediate child | Exact parent value, kind and original ordinal. |
 | `compose.Selection` | One completed trial | Exact input, progress, output and `Rest()`. |
 | `compose.Box` | Finished, immutable geometry with optional retained output | A `layout.Box` with local placements, paint and coverage. It carries no authority to resume. |
@@ -292,6 +295,11 @@ service. There is no global registry.
 | `ContainerFormatter` | May measure, lay out complete children and compose nested containers. Receives the available width. Returns finished geometry. No page registers, production or partial child consumption are exposed. |
 | `Fragmenter` | Receives an exact finished sequence and local budget. Enumerates checked fitting choices from that input. |
 
+For an [authored arrangement](#authored-arrangements-in-document-flow)
+the formatter uses only the exact child handles supplied to that call.
+Nested container dispatch and arbitrary descendant extraction for layout
+are outside this narrower scope.
+
 `content.ValidateComposition` requires a distinct placed occurrence of an
 intact, issued complete trial for every required input, including empty ones.
 A formatter can discard alternative trials and add source-less wrappers or
@@ -407,6 +415,66 @@ P2 resumes at byte 88. Its remaining text takes three lines in a 272 px
 frame and two in a 412 px frame. Both runs match an equivalent authored
 heading. See also the [flat page trials](../page_interior_test.go) and
 [authored-only keep](../../tyse-api/doc/B1.3-PLAN.md#real-warning).
+
+## Authored arrangements in document flow
+
+The [columns example](../../tyse-api/compose/README.md#arrange-authored-blocks-during-page-search)
+keeps an authored div in its original place. Its two direct children
+are whole divs, each with a paragraph. A formatter decides their widths
+and positions. Page search decides whether the host and its complete
+interior fit. The columns, gap and breakpoint belong to the application.
+
+| Phase | Contract |
+| --- | --- |
+| Extract | Observe the marker during loading and decline replacement. Plan and prepare the ordinary document. Extract the whole host and its ordered participating blocks. |
+| Declare | Create a fresh `compose.Container` for each occurrence. [`Container.BindInterior(host)`](../../tyse-api/compose/interior.go) checks the original extraction and delegates to [`content.BindArrangement`](../content/arrangement.go). Both return a `content.PreparedInterior`. |
+| Install | Supply the checked batch through `PaginationConfig.Interiors` or `content.NewFitterWithInteriors`. Register the same containers and their callbacks on one `compose.Execution`. Pass it via `Containers` for every trial. |
+| Try | The private fitting tree represents the host as an indivisible formatted leaf. The original source tree and its group preparation remain intact. Child layout runs under the parent's session reservation. |
+| Select | The outer fragment retains the original host and one `SelectedBox.Interior()`. Its children have their own detached fragments. The host has no ordinary selected child list. |
+| Deliver | `Sequence.Shipout` and [`paint.WalkPage`](../paint/README.md#authored-rows-and-stacks) consume the frozen result. The application may close execution and preparation before delivery while keeping borrowed fonts live. |
+
+**Admission and lifetime.** The [supported block shapes](../content/README.md#arrange-the-original-child-blocks)
+include nested ordinary blocks and empty paragraphs. Each host is a
+direct child of the residual main root. Siblings may use independent
+arrangements and sequences. A sequence with keeps, a generated heading
+or another bound arrangement cannot be an input to an arrangement.
+The host remains indivisible. Content-height templates are unsupported.
+
+The executor implements both `layout.ContainerExecutor` and
+`content.ArrangementExecutor`. A forwarding adapter must expose both.
+Binding checks the exact parent and ordinals. At dispatch the adapter
+matches the capability and ordered native inputs against the borrowed
+view. Public reentry into the active document session still returns
+`content.ErrSessionBusy`. Register only independent services. The
+formatter uses its request's services, which expire on return.
+
+**Acceptance.** Intrinsic sizing receives the containing width.
+Composition receives the host content width after CSS resolves its
+edges. The result must allocate exactly that width, have no cuts
+and contain one complete child result from this request per original
+input. Both the Go adapter and the [native relay](../content/arrangement_fit.go)
+use `content.ValidateComposition`. The adapter checks the callback's
+issued values. The native fitter checks its own child trials even for
+an executor supplied directly by an application. Stale, foreign,
+duplicated or missing material fails the trial. A correctly composed
+row can still be too large for the receiver. Physical acceptance uses
+the translated bounds, including descendant overflow.
+
+**Breaks, anchors and work.** Forced stops at the host edges survive.
+An effective stop inside the host fails `NewPagination` with
+`ErrInvalidRequest` and `layout.ErrUnsupportedFit`. The
+[placement checks](../content/arrangement_placement.go) recover text
+events and structural edges from the selected children. Owning links
+activate once at the planned affinity. The outer paragraph list and
+split score exclude the children's internal line breaks. Discarded
+trials have no effect on the registers or anchor state.
+
+The [page adapter](../page.go) charges each formatter request,
+child backend call and yielded alternative to the page's work budget.
+Interruption or a formatter failure publishes no partial row.
+An unsuccessful later span preserves earlier selections and the exact
+retry state. The [search results](../../tyse-api/doc/B1.6-PLAN.md#8-force-the-narrower-retry-in-page-search)
+cover a narrower retry, competing templates and failed jobs.
 
 ## Fixed boxes in document flow
 
@@ -632,7 +700,9 @@ single ordered suffix.
 An indivisible row anchored to main text illustrates the boundary between two
 independent policies.
 
-**Formatting.** For three auto-width, zero-edge text items on one LTR line,
+**Formatting.** [Authored arrangements](#authored-arrangements-in-document-flow)
+already support custom placement within a single block. For three
+auto-width, zero-edge text items on one LTR line,
 a client could measure the items, distribute the available width after gaps,
 lay each out completely, align tops and use the maximum height. The host
 supplies measurement and placement primitives. The client owns the arithmetic.

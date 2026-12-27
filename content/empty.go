@@ -68,9 +68,10 @@ func (p *PreparedSnapshot) EmptyRange(root Box, from, to LogicalPosition) bool {
 }
 
 // EmptyRange applies [PreparedSnapshot.EmptyRange] to the fitter's root
-// and accounts for bound paragraph prefixes. A prefix belongs to the range
-// containing the opening of its host. The range includes from and excludes
-// to. An unbound prefix has no effect. A mismatched preparation returns false.
+// and accounts for bound interiors. A prefix belongs to the range containing
+// its host's opening. Any intersection with an arrangement requires fitting,
+// even when all its paragraphs are empty. The range includes from and
+// excludes to. A mismatched preparation returns false.
 func (f *Fitter) EmptyRange(p *PreparedSnapshot, from, to LogicalPosition) bool {
 	if f == nil || f.id == nil || f.id.preparation != p.ID() || !p.EmptyRange(f.Root(), from, to) {
 		return false
@@ -78,13 +79,21 @@ func (f *Fitter) EmptyRange(p *PreparedSnapshot, from, to LogicalPosition) bool 
 	if f.id.bound == nil {
 		return true
 	}
-	// Each changed host has one nonempty prefix. The opening keep
-	// prevents a continuation between it and the first authored block.
-	for host := range f.id.bound.hosts {
+	for host, node := range f.id.bound.hosts {
 		opening := host.owner.logical(host.tree, f.before[host], SourceRef{})
-		lo, okFrom := from.Compare(opening)
 		hi, okTo := opening.Compare(to)
-		if !okFrom || !okTo || lo <= 0 && hi < 0 {
+		if !okTo {
+			return false
+		}
+		if hi >= 0 {
+			continue
+		}
+		if node.Custom.Valid() {
+			closing := host.owner.logical(host.tree, f.after[host], SourceRef{})
+			if lo, ok := from.Compare(closing); !ok || lo < 0 {
+				return false
+			}
+		} else if lo, ok := from.Compare(opening); !ok || lo <= 0 {
 			return false
 		}
 	}

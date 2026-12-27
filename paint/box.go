@@ -53,8 +53,8 @@ type boxItem struct {
 	where    Error
 }
 
-// WalkBox validates its input directly. WalkPage receives fixed interiors
-// checked at load time and responsive interiors checked during fitting.
+// WalkBox validates its input directly. WalkPage receives interiors checked
+// at load time or during fitting, including arrangements on authored blocks.
 // Snapshot drawing inputs so nested resources are checked before any output.
 func (w *walker) prepareBox(where Error, box layout.Box, x, y float64) ([]boxItem, error) {
 	var items []boxItem

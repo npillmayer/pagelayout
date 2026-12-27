@@ -11,8 +11,10 @@
 //
 // A content.LoadOptions.ResolveStructure binding contributes paragraphs
 // to the document session. They can span frames subject to their keeps.
-// Fixed and responsive custom interiors each fit as a unit. Only the
-// responsive binding requires an executor in [PaginationConfig.Containers].
+// Fixed and responsive custom interiors each fit as a unit. Authored
+// hosts can use a sequence or an indivisible arrangement installed via
+// [PaginationConfig.Interiors]. Responsive hosts and arrangements need
+// a live executor in [PaginationConfig.Containers] through the last trial.
 //
 // [Plan] validates owning links and forced breaks without fitting or advancing
 // material. [NewPagination] binds the plan, catalog, matching preparation/session

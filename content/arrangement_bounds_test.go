@@ -1,0 +1,104 @@
+package content
+
+import (
+	"context"
+	"math"
+	"testing"
+
+	"github.com/npillmayer/css-box-layout/layout"
+)
+
+// Model a word wider than the 64 px track at the B1.5 narrow offer.
+// It can enlarge the paragraph allocation or just its text bounds.
+type columnWord struct {
+	neutralFitter
+	allocate, leftOnly bool
+}
+
+func (b columnWord) FitGroup(ctx context.Context, h GroupHandle, r GroupFitRequest, yield func(layout.ParagraphAlternative) bool) (layout.FitEnumeration, error) {
+	return b.neutralFitter.FitGroup(ctx, h, r, func(a layout.ParagraphAlternative) bool {
+		a.Extent.W = r.Width
+		if !b.leftOnly || h.(*mockGroupHandle).input.Text == "L" {
+			word := max(r.Width, float32(77.25))
+			a.TextBounds = &layout.Rect{W: word, H: a.Extent.H}
+			if b.allocate {
+				a.Extent.W = word
+			}
+		}
+		return yield(a)
+	})
+}
+
+func TestArrangementFitBounds(t *testing.T) {
+	// The right track starts at 76 px. A 77.25 px word ends at
+	// 153.25 px. Even the left word alone can violate its owner's
+	// width while staying inside the overall allocation.
+	for _, tc := range []struct {
+		name                string
+		backend             columnWord
+		pre                 bool
+		allocation, content float32
+		fits                bool
+	}{
+		{"allocation", columnWord{allocate: true}, false, 153.25, 153.25, false},
+		{"text", columnWord{}, false, 140, 153.25, false},
+		{"left owner", columnWord{leftOnly: true}, false, 140, 140, false},
+		{"permitted text", columnWord{}, true, 140, 153.25, true},
+		{"strict allocation", columnWord{allocate: true}, true, 153.25, 153.25, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			story := columnHost
+			if tc.pre {
+				story = `<article><p style="white-space:pre">L</p><p style="white-space:pre">RR</p></article>`
+			}
+			x := newColumnProgram(t, story+`<aside style="flow-into:notes">A</aside>`, 0)
+			note, err := NewFitter(x.p, x.s, x.p.Document().Branches("notes")[0].Root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			before := selectedFit(t, x.p, x.s, note, FitRequest{Width: 140, Complete: true}, neutralFitter{})[0].Fragment()
+			complete := selectedFit(t, x.p, x.s, x.f, FitRequest{Width: 140, Complete: true, Containers: x.exec}, tc.backend)[0]
+			f := complete.Fragment()
+			host, _ := f.Selected(x.in.host)
+			row, _ := host.Interior().Info()
+			if row.Width != 140 || row.Height != 20 || row.AllocationBounds.W != tc.allocation || row.ContentBounds.W != tc.content ||
+				f.AllocationBounds().W != tc.allocation || f.ContentBounds().W != tc.content {
+				t.Fatalf("changed retained bounds: row %+v, parent %+v / %+v", row, f.AllocationBounds(), f.ContentBounds())
+			}
+			box, err := complete.Box()
+			if err != nil {
+				t.Fatal(err)
+			}
+			info, _ := box.Info()
+			if info.AllocationBounds != f.AllocationBounds() || info.ContentBounds != f.ContentBounds() {
+				t.Fatal("detached bounds differ", info)
+			}
+			for _, height := range []float32{20, math.Nextafter32(20, 0)} {
+				want := tc.fits && height == 20
+				choices, err := Fit(t.Context(), x.p, x.s, x.f, FitRequest{Width: 140, Height: height, Containers: x.exec}, tc.backend)
+				if err != nil || (len(choices) != 0) != want {
+					t.Fatalf("height %g: %d choices, want fit %v: %v", height, len(choices), want, err)
+				}
+				if fits, err := layout.BoxFits(box, 140, height); err != nil || fits != want {
+					t.Fatal("detached fit", fits, err)
+				}
+			}
+			if err := x.s.Close(); err != nil {
+				t.Fatal(err)
+			}
+			// Shift the frozen result down by 10 px. The translated bounds
+			// must include the same descendants at the new origin.
+			for _, height := range []float32{30, math.Nextafter32(30, 0)} {
+				frame, err := ComposeFragments(140, height, []*FitFragment{before, f})
+				if err != nil || frame.Fits != (tc.fits && height == 30) || frame.AllocationBounds.W != tc.allocation || frame.ContentBounds.W != tc.content {
+					t.Fatalf("height %g: replay %+v, %v", height, frame, err)
+				}
+				moved := frame.Fragments[1]
+				selected, _ := moved.Selected(x.in.host)
+				if selected.Interior() != host.Interior() || moved.ContentBounds().Y != 10 || moved.AllocationBounds().Y != 10 {
+					t.Fatal("lost placement or selected interior on translation")
+				}
+			}
+		})
+	}
+}

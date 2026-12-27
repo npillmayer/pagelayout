@@ -94,7 +94,7 @@ The fixed traversal is:
 2. Frames in catalog order, including unused frames.
 3. Each frame's decoration, followed by block decorations across all its
    selected roots in structural preorder, including custom wrappers.
-4. Paragraphs and custom interiors in structural order. Each custom interior
+4. Paragraphs and selected interiors in structural order. Each interior
    uses [finished-box traversal](#finished-box-assemblies) at its wrapper's
    content origin. The wrapper has already received its decoration callback.
 5. Atomic root and ordinary interior decorations when the paragraph enters an
@@ -110,6 +110,31 @@ at (13, 33) px. Its 4 px left and 3 px top padding put the image at (17, 36).
 Draw the wrapper in `Box` and the chart in `Image` using their supplied
 rectangles. Calling `WalkBox` from `Box` would draw the chart twice and too
 early. The walker visits it between the two paragraph callbacks.
+
+### Authored rows and stacks
+
+An [authored arrangement](../content/README.md#arrange-the-original-child-blocks)
+retains the original block's CSS kind. For inspection, test
+`node.Interior().Valid()` on the selected container. During painting
+let the walker descend into that interior. Iterating the original
+source children or calling `WalkBox` from the decoration callback
+would draw the contents twice. The outer fragment's paragraph list
+does not include the arranged children.
+
+For a [row between A and B](../../tyse-api/internal/integration/columns_delivery_test.go),
+the first page delivers A alone. On the next page the walker decorates
+the host and B before entering the row. It visits the left block and
+its paragraph, then the right block and its paragraph, then B's text.
+The gap has no paint. Use each paragraph's own `Fragment` and `Info.ID`
+to inspect its output. `Occurrence` identifies the finished placement
+inside the row. Use `SourceIdentity()` to match detached source boxes
+to the original group and owner.
+
+The [native regression](arrangement_test.go) walks a page and a detached
+enclosing body after session closure. Both apply the enclosing origin,
+ancestor offsets and host inset exactly once.
+
+### Coordinates
 
 All supplied coordinates use CSS pixels. Page and frame descriptors are already
 page-local. A box's additional `pageBorder` rectangle resolves its `RelativeTo`

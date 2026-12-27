@@ -275,6 +275,8 @@ type pageContainers struct {
 	budget   *workBudget
 }
 
+var _ content.ArrangementExecutor = pageContainers{}
+
 func (b pageContainers) MeasureContainer(ctx context.Context, key layout.Capability, q layout.ContainerRequest) (layout.IntrinsicWidths, error) {
 	if err := b.budget.before(ctx); err != nil {
 		return layout.IntrinsicWidths{}, err
@@ -295,4 +297,64 @@ func (b pageContainers) ComposeContainer(ctx context.Context, key layout.Capabil
 		return layout.Box{}, err
 	}
 	return box, b.budget.after(ctx)
+}
+
+func (b pageContainers) arrangement(ctx context.Context, key layout.Capability, op string) (content.ArrangementExecutor, error) {
+	if err := b.budget.before(ctx); err != nil {
+		return nil, err
+	}
+	exec, ok := b.executor.(content.ArrangementExecutor)
+	if !ok || nilFittingBackend(exec) {
+		return nil, &layout.ExtensionError{Capability: key, Op: op, Err: layout.ErrUnsupportedCapability}
+	}
+	return exec, nil
+}
+
+func (b pageContainers) MeasureArrangement(ctx context.Context, key layout.Capability, q layout.ContainerRequest, children content.ChildMeasurements) (layout.IntrinsicWidths, error) {
+	exec, err := b.arrangement(ctx, key, "measure")
+	if err != nil {
+		return layout.IntrinsicWidths{}, err
+	}
+	widths, err := exec.MeasureArrangement(ctx, key, q, children)
+	if err = errors.Join(err, b.budget.after(ctx)); err != nil {
+		return layout.IntrinsicWidths{}, err
+	}
+	return widths, nil
+}
+
+func (b pageContainers) ComposeArrangement(ctx context.Context, key layout.Capability, q layout.ContainerRequest, children content.ChildLayouts) (layout.Box, error) {
+	exec, err := b.arrangement(ctx, key, "compose")
+	if err != nil {
+		return layout.Box{}, err
+	}
+	view := &pageChildLayouts{ChildLayouts: children, budget: b.budget}
+	defer func() { view.budget = nil }()
+	box, err := exec.ComposeArrangement(ctx, key, q, view)
+	if view.err != nil && !errors.Is(err, view.err) {
+		err = errors.Join(err, view.err)
+	}
+	if err = errors.Join(err, b.budget.after(ctx)); err != nil {
+		return layout.Box{}, err
+	}
+	return box, nil
+}
+
+// Child measurements, fits and yields already pass through pageFitter.
+// Refresh the structural cap on each layout, including speculative trials.
+type pageChildLayouts struct {
+	content.ChildLayouts
+	budget *workBudget
+	err    error // exhaustion before dispatch must survive an ignored error
+}
+
+func (v *pageChildLayouts) Layout(ctx context.Context, ordinal int, width float32, maxSteps uint64) (layout.Box, error) {
+	if v.budget == nil {
+		return layout.Box{}, content.ErrExpiredChildAccess
+	}
+	steps, err := v.budget.fitSteps(maxSteps)
+	if err != nil {
+		v.err = err
+		return layout.Box{}, err
+	}
+	return v.ChildLayouts.Layout(ctx, ordinal, width, steps)
 }

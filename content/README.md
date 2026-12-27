@@ -7,7 +7,9 @@ Use [pagelayout](../README.md) to select and deliver pages.
 For an extension that returns the original paragraph blocks of a section,
 [bind the authored interior](#bind-an-authored-interior) after preparation.
 To prepend a heading, [declare it with the document](#prepare-a-paragraph-for-an-authored-section)
-before preparing those blocks.
+before preparing those blocks. For an indivisible row or stack,
+[arrange the original child blocks](#arrange-the-original-child-blocks)
+at each trial width.
 
 ```go
 import "github.com/npillmayer/pagelayout/content"
@@ -123,8 +125,10 @@ and images available through painting.
 
 ## Declare a responsive host
 
-Use this binding when the interior must reflow during page search. For
-a chart with a known allocation, [return the finished box](#insert-a-fixed-box-between-paragraphs)
+Use this binding for generated paragraphs in an empty host that must
+reflow during page search. For existing HTML children,
+[bind the original blocks](#arrange-the-original-child-blocks) after preparation.
+For a chart with a known allocation, [return the finished box](#insert-a-fixed-box-between-paragraphs)
 instead. The [runnable binding example](../../tyse-api/compose/document_example_test.go)
 uses a single empty `div` and fits it twice. Run it from `tyse-api`.
 
@@ -757,6 +761,78 @@ checks the planned breaks before search. For a receiver too short to
 hold the pending pair, a successful exhaustive fit can instead return
 no progressing choice. Retry the same continuation in another receiver.
 
+## Arrange the original child blocks
+
+Use [`BindArrangement`](arrangement.go) when a formatter needs to choose
+the widths and positions of an authored block's children. For example,
+two divs can sit side by side in a wide frame and stack in a narrow one.
+The host keeps its original source, style, edges and place in main flow.
+Leave it intact during loading. After preparation, obtain the whole
+`hostBox` from the residual root and use its participating children.
+
+```go
+whole := content.FitContinuation{}
+host, err := content.NewPreparedInput(prepared, hostBox, whole)
+if err != nil { return err }
+blocks, err := prepared.Children(hostBox, whole)
+if err != nil { return err }
+items := make([]content.PreparedInput, len(blocks))
+for i, block := range blocks {
+    items[i], err = content.NewPreparedInput(prepared, block.Box, whole)
+    if err != nil { return err }
+}
+key, err := layout.NewCapability("columns")
+if err != nil { return err }
+interior, err := content.BindArrangement(host, key, items...)
+if err != nil { return err }
+```
+
+Give each occurrence a distinct capability. Keep `key` and the ordered
+`items` for dispatch. The [Go adapter](../../tyse-api/compose/README.md#arrange-authored-blocks-during-page-search)
+does this through `Container.BindInterior` and `compose.Execution`.
+Binding uses immutable data. It requires no session and runs no callback.
+
+- Use a static authored host directly under the residual main root.
+  Supply a nonempty list of all its whole participating blocks in
+  source order from the same preparation. Suppressed and routed
+  children have no slot. An empty paragraph still counts.
+- Each block may contain an ordinary paragraph with styled runs or
+  further authored blocks. Mixed inline and block siblings, inline
+  atomics, visible list markers, custom or generated interiors, tables,
+  nested arrangements and a prepared host prefix are unsupported.
+- A binding failure reports a `*content.PreparationError` at the host.
+  For a child mismatch inspect `*content.InteriorChildError` for the
+  zero-based ordinal. Install one binding per host. A capability already
+  used by another arrangement or a load-time container conflicts.
+
+For manual trials install the bindings with `NewFitterWithInteriors`
+on the residual root. Pass the executor in `FitRequest.Containers` or
+`IntrinsicRequest.Containers`. For [pagination](../README.md#paginate-an-authored-arrangement)
+use `PaginationConfig.Interiors` and `Containers`. The same executor
+must implement `layout.ContainerExecutor` and [`content.ArrangementExecutor`](arrangement_fit.go).
+
+**Inside a native callback**, match the capability and call
+`view.Check(key, items...)` before invoking the formatter. Use the
+[borrowed child view](arrangement_access.go) serially with the request
+context. The document session stays reserved by the parent.
+
+| Request | Width supplied by the parent | Operations on the view |
+| --- | --- | --- |
+| `MeasureArrangement` | Containing width | `ChildMeasurements.Measure(ctx, ordinal, width)` |
+| `ComposeArrangement` | Resolved host content width | Measurement and `ChildLayouts.Layout(ctx, ordinal, width, maxSteps)` |
+
+You may try several child widths. Return one indivisible box of exactly
+the requested content width. Place one intact result issued in this call
+for every child. Source-free wrappers and spacers are allowed. Complete
+layout retains overflow for the final fit check. A failed operation
+fails the trial even if its error is ignored. All copies of the view
+expire on return and report `content.ErrExpiredChildAccess` on reuse.
+
+The [native tests](arrangement_fit_test.go) exercise measurement,
+fitting and independent unbound use of the same preparation. See the
+[API notes](../doc/API.md#authored-arrangements-in-document-flow) for
+source coverage, forced breaks and selection.
+
 ## Fit a finite receiver and resume
 
 Create one `NewFitter(prepared, session, root)` for a covered normal-flow block.
@@ -945,10 +1021,11 @@ paint, geometry and the `First` and `Last` flags. For a paragraph, pass its
 occurrence ID to `bundle.Group(id)` after calling
 `prep.InspectFragment(fragment)`.
 
-For a custom wrapper, `node.Interior()` returns the finished `layout.Box`
-selected in this fragment. Check `Valid()` before inspecting it. Ordinary
-nodes and invalid handles return a zero box. The interior starts at the
-wrapper's `Geometry.Content` origin and remains available after session
+For a custom wrapper or authored arrangement, `node.Interior()` returns
+the finished `layout.Box` selected in this fragment. Check `Valid()`
+before inspecting it. Other nodes and invalid handles return a zero
+box. The interior starts at the wrapper's `Geometry.Content` origin
+and remains available after session
 closure. It has its own layout and does not appear in `node.Children()`.
 
 Container geometry uses the content origin named by `Geometry.RelativeTo`.
@@ -1005,7 +1082,9 @@ atomics, custom interiors, paint, spacing and nonzero definite width. With
 `fitter.EmptyRange(prepared, from, to)`. A bound heading adds material to
 the range that includes the start of its section, even when the first
 authored paragraph is empty. A range ending just before the section
-excludes that heading. An unbound heading has no effect.
+excludes that heading. An unbound heading has no effect. Any intersection
+with a [bound arrangement](#arrange-the-original-child-blocks) requires a
+fit, even when its paragraphs are empty. A formatter can add spacing.
 
 Both checks return false for invalid or unproved ranges. Even when the
 result is true, a custom coordinator must advance via the fitter and

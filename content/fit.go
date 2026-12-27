@@ -84,11 +84,14 @@ func NewFitter(p *PreparedSnapshot, s *PreparationSession, root Box) (*Fitter, e
 }
 
 // NewFitterWithInteriors builds one structural program for the document's
-// residual main root using bindings from [BindSequence] or [BindSequenceWithKeeps].
+// residual main root using bindings from [BindSequence], [BindSequenceWithKeeps]
+// or [BindArrangement].
 // Each binding must belong to p and name a distinct direct child of root.
 // Registration order does not change document order. The original source
-// boxes, prepared paragraphs and structural boundaries retain their identities.
+// boxes and prepared paragraphs retain their identities.
 // Stops inside a keep return [layout.ErrUnsupportedFit] from [Fitter.Boundary].
+// A formatted host has only its outer cuts. Its children are fitted through
+// [ArrangementExecutor] under the parent's reservation.
 //
 // Like [NewFitter], construction checks the live pair without backend work.
 // Resume with this fitter or [NewFitterFrom] and the exact continuation.
@@ -114,89 +117,94 @@ func NewFitterFrom(p *PreparedSnapshot, s *PreparationSession, from FitContinuat
 func newFitter(p *PreparedSnapshot, s *PreparationSession, root Box, from FitContinuation, interiors []PreparedInterior) (*Fitter, error) {
 	var out *Fitter
 	err := s.withAccess(p, func(st *preparationState) error {
-		if !p.Covers(root) || !layout.IsBlockLevel(root.node().Box) && !(from.Valid() && root.node().Box == layout.BoxAnonymousInline) {
-			return &PreparationError{Stage: StageAccess, Err: ErrInvalidPreparation}
-		}
-		f := &Fitter{id: &fitIdentity{preparation: p.ID(), root: root}}
-		sourceRoot := root.node()
-		if from.Valid() {
-			if from.id.preparation != p.ID() || from.id.root != root {
-				return fitFailure(root, ErrInvalidPreparation)
-			}
-			f.id = from.id
-			if f.id.bound != nil {
-				sourceRoot = f.id.bound.root
-			}
-		} else if len(interiors) != 0 {
-			tree, err := p.interiorRoot(root, interiors)
-			if err != nil {
-				return err
-			}
-			sourceRoot = tree.root
-			if len(tree.hosts) != 0 {
-				f.id.bound = tree
-			}
-		}
-		// A detached group's preparation still belongs to its original owner.
-		// Enumerate that single-group source container for coverage and identity;
-		// the core program independently supplies the undecorated layout role.
-		if sourceRoot.Box == layout.BoxAnonymousInline {
-			index, ok := p.data.index[root]
-			if !ok {
-				return fitFailure(root, ErrInvalidPreparation)
-			}
-			owner := p.data.inputs[index].Owner
-			sourceRoot = owner.node()
-			if sourceRoot == nil || !layout.IsBlockLevel(sourceRoot.Box) || len(sourceRoot.Children) != 1 || sourceRoot.Children[0].BoxID != root.id {
-				return fitFailure(root, ErrInvalidPreparation)
-			}
-		}
-		if err := f.indexTree(sourceRoot, st); err != nil {
-			return err
-		}
-		f.before, f.after = map[Box]layout.StructuralBoundary{}, map[Box]layout.StructuralBoundary{}
-		for _, b := range root.owner.trees[root.tree].provenance.Boundaries() {
-			box := Box{root.owner, root.tree, b.Box}
-			if b.Edge == layout.BoundaryBefore {
-				f.before[box] = b
-			} else {
-				f.after[box] = b
-			}
-		}
-		f.relay = &fitRelay{fitter: f}
-		options := layout.StructuralFitOptions{Intrinsic: f.relay, Markers: markerService{root}, Containers: f.relay}
 		var err error
-		if from.Valid() {
-			f.core, err = layout.NewStructuralFitterFrom(from.core, f.relay, options)
-		} else {
-			f.core, err = layout.NewStructuralFitterWithOptions(sourceRoot, f.relay, options)
-		}
-		if err != nil {
-			return fitFailure(root, err)
-		}
-		if root.owner.standalone {
-			// Standalone text has no normalization provenance. Reuse the
-			// core program's real paragraph cuts for logical inspection instead
-			// of inventing source boundaries or reconstructing a checkpoint.
-			for _, box := range append([]Box{root}, f.order...) {
-				before, err := f.core.Boundary(box.id, layout.BoundaryBefore)
-				if err != nil {
-					return fitFailure(root, err)
-				}
-				after, err := f.core.Boundary(box.id, layout.BoundaryAfter)
-				if err != nil {
-					return fitFailure(root, err)
-				}
-				f.before[box], f.after[box] = before.Info(), after.Info()
-			}
-		}
-		out = f
-		return nil
+		out, err = st.newFitter(root, from, interiors)
+		return err
 	})
-	if err != nil {
+	return out, err
+}
+
+// newFitter uses the preparation already reserved by withAccess. A child
+// gets a separate structural program and relay under that same reservation.
+func (st *preparationState) newFitter(root Box, from FitContinuation, interiors []PreparedInterior) (*Fitter, error) {
+	p := PreparedSnapshot{st.prepared}
+	if !p.Covers(root) || !layout.IsBlockLevel(root.node().Box) && !(from.Valid() && root.node().Box == layout.BoxAnonymousInline) {
+		return nil, &PreparationError{Stage: StageAccess, Err: ErrInvalidPreparation}
+	}
+	f := &Fitter{id: &fitIdentity{preparation: p.ID(), root: root}}
+	sourceRoot := root.node()
+	if from.Valid() {
+		if from.id.preparation != p.ID() || from.id.root != root {
+			return nil, fitFailure(root, ErrInvalidPreparation)
+		}
+		f.id = from.id
+		if f.id.bound != nil {
+			sourceRoot = f.id.bound.root
+		}
+	} else if len(interiors) != 0 {
+		tree, err := p.interiorRoot(root, interiors)
+		if err != nil {
+			return nil, err
+		}
+		sourceRoot = tree.root
+		if len(tree.hosts) != 0 {
+			f.id.bound = tree
+		}
+	}
+	// A detached group's preparation still belongs to its original owner.
+	// Enumerate that single-group source container for coverage and identity;
+	// the core program independently supplies the undecorated layout role.
+	if sourceRoot.Box == layout.BoxAnonymousInline {
+		index, ok := p.data.index[root]
+		if !ok {
+			return nil, fitFailure(root, ErrInvalidPreparation)
+		}
+		owner := p.data.inputs[index].Owner
+		sourceRoot = owner.node()
+		if sourceRoot == nil || !layout.IsBlockLevel(sourceRoot.Box) || len(sourceRoot.Children) != 1 || sourceRoot.Children[0].BoxID != root.id {
+			return nil, fitFailure(root, ErrInvalidPreparation)
+		}
+	}
+	if err := f.indexTree(sourceRoot, st); err != nil {
 		return nil, err
 	}
-	return out, nil
+	f.before, f.after = map[Box]layout.StructuralBoundary{}, map[Box]layout.StructuralBoundary{}
+	for _, b := range root.owner.trees[root.tree].provenance.Boundaries() {
+		box := Box{root.owner, root.tree, b.Box}
+		if b.Edge == layout.BoundaryBefore {
+			f.before[box] = b
+		} else {
+			f.after[box] = b
+		}
+	}
+	f.relay = &fitRelay{fitter: f}
+	options := layout.StructuralFitOptions{Intrinsic: f.relay, Markers: markerService{root}, Containers: f.relay}
+	var err error
+	if from.Valid() {
+		f.core, err = layout.NewStructuralFitterFrom(from.core, f.relay, options)
+	} else {
+		f.core, err = layout.NewStructuralFitterWithOptions(sourceRoot, f.relay, options)
+	}
+	if err != nil {
+		return nil, fitFailure(root, err)
+	}
+	if root.owner.standalone {
+		// Standalone text has no normalization provenance. Reuse the
+		// core program's real paragraph cuts for logical inspection instead
+		// of inventing source boundaries or reconstructing a checkpoint.
+		for _, box := range append([]Box{root}, f.order...) {
+			before, err := f.core.Boundary(box.id, layout.BoundaryBefore)
+			if err != nil {
+				return nil, fitFailure(root, err)
+			}
+			after, err := f.core.Boundary(box.id, layout.BoundaryAfter)
+			if err != nil {
+				return nil, fitFailure(root, err)
+			}
+			f.before[box], f.after[box] = before.Info(), after.Info()
+		}
+	}
+	return f, nil
 }
 
 // Root returns the source block or detached paragraph group covered by this
@@ -235,6 +243,13 @@ func (f *Fitter) Owns(c FitContinuation) bool {
 	return f != nil && f.id != nil && c.id == f.id && c.Valid()
 }
 
+// Contains reports whether box is part of this fitter's structural program.
+// An arranged host is present. Its children belong to separate child fitters.
+// Membership alone does not guarantee a legal page cut.
+func (f *Fitter) Contains(box Box) bool {
+	return f != nil && f.id != nil && box.Valid() && f.boxes[box.id] == box
+}
+
 // FitPositionInfo describes a structural endpoint or paragraph position for inspection.
 // Complete means the entire fitted root has been consumed.
 type FitPositionInfo struct {
@@ -271,10 +286,14 @@ type FitBoundary struct {
 	core layout.FitBoundary
 }
 
-// Boundary identifies the before/after edge of a box in this fitter. Foreign boxes
-// and unsupported structural cuts return a PreparationError with the original cause.
+// Boundary identifies the before/after edge of a box in this fitter. A cut
+// inside an arrangement returns [layout.ErrUnsupportedFit] at the original
+// descendant. A foreign box returns [ErrInvalidPreparation].
 func (f *Fitter) Boundary(box Box, edge layout.BoundaryEdge) (FitBoundary, error) {
-	if f == nil || f.id == nil || f.boxes[box.id] != box || !box.Valid() {
+	if !f.Contains(box) {
+		if f.hiddenByArrangement(box) {
+			return FitBoundary{}, fitFailure(box, layout.ErrUnsupportedFit)
+		}
 		return FitBoundary{}, fitFailure(f.Root(), ErrInvalidPreparation)
 	}
 	b, err := f.core.Boundary(box.id, edge)
@@ -301,7 +320,8 @@ func (f *Fitter) BoundaryAt(p LogicalPosition) (FitBoundary, error) {
 // IncludeEmpty permits the core's nonprogressing alternative. MaxSteps zero imposes
 // no core work cap. Dimensions must be finite and nonnegative.
 type FitRequest struct {
-	// Containers is borrowed only for this call. Supply it again when resuming responsive hosts.
+	// Containers is borrowed only for this call. Supply it again when resuming
+	// responsive hosts. Authored arrangements require [ArrangementExecutor].
 	Containers    layout.ContainerExecutor
 	Width, Height float32
 	// Complete lays out the entire available scope, retaining finite overflow.
@@ -322,41 +342,57 @@ type FitRequest struct {
 func Fit(ctx context.Context, p *PreparedSnapshot, s *PreparationSession, f *Fitter, req FitRequest, backend GroupFitter) ([]FitAlternative, error) {
 	var out []FitAlternative
 	err := s.withAccess(p, func(st *preparationState) error {
-		if f == nil || f.id == nil || f.id.preparation != p.ID() || !p.Covers(f.Root()) || nilInterface(backend) || ctx == nil {
-			return &PreparationError{Stage: StageAccess, Err: ErrInvalidPreparation}
-		}
-		if req.Continuation.id != nil && req.Continuation.id != f.id || req.Stop.id != nil && req.Stop.id != f.id {
-			return fitFailure(f.Root(), ErrInvalidPreparation)
-		}
-		f.relay.state, f.relay.backend, f.relay.ctx = st, backend, ctx
-		f.relay.containers = req.Containers
-		defer func() { *f.relay = fitRelay{fitter: f} }()
-		var choices []layout.FitAlternative
-		status, err := f.core.Enumerate(ctx, layout.FitRequest{Width: req.Width, Height: req.Height, Complete: req.Complete, Continuation: req.Continuation.core, Stop: req.Stop.core, IncludeEmpty: req.IncludeEmpty, MaxSteps: req.MaxSteps, DeferVerticalBounds: req.DeferVerticalBounds}, func(a layout.FitAlternative) bool { choices = append(choices, a); return true })
-		if err != nil {
-			return fitFailure(f.Root(), err)
-		}
-		if status != layout.FitExhausted {
-			return fitFailure(f.Root(), ErrFitInterrupted)
-		}
-		for _, a := range choices {
-			if err := ctx.Err(); err != nil {
-				return fitFailure(f.Root(), err)
-			}
-			fragment, err := f.freezeFragment(a)
-			if err != nil {
-				return fitFailure(f.Root(), err)
-			}
-			logical, err := f.logicalPosition(a.End(), st)
-			if err != nil {
-				return fitFailure(f.Root(), err)
-			}
-			out = append(out, FitAlternative{fragment, FitContinuation{f.id, a.Continuation()}, FitPosition{f.id, a.End(), logical}, a.Progress(), a.Complete(), a.StopReached()})
-		}
-		return nil
+		var err error
+		out, err = st.fit(ctx, f, req, backend)
+		return err
+	})
+	return out, err
+}
+
+// fit runs and freezes the whole enumeration while the caller owns the
+// session reservation. A failure discards every provisional alternative.
+func (st *preparationState) fit(ctx context.Context, f *Fitter, req FitRequest, backend GroupFitter) ([]FitAlternative, error) {
+	p := PreparedSnapshot{st.prepared}
+	if f == nil || f.id == nil || f.id.preparation != p.ID() || !p.Covers(f.Root()) || nilInterface(backend) || ctx == nil {
+		return nil, &PreparationError{Stage: StageAccess, Err: ErrInvalidPreparation}
+	}
+	if req.Continuation.id != nil && req.Continuation.id != f.id || req.Stop.id != nil && req.Stop.id != f.id {
+		return nil, fitFailure(f.Root(), ErrInvalidPreparation)
+	}
+	f.relay.state, f.relay.backend, f.relay.ctx = st, backend, ctx
+	f.relay.measurer = backend
+	f.relay.containers = req.Containers
+	defer func() { *f.relay = fitRelay{fitter: f} }()
+	var choices []layout.FitAlternative
+	status, err := f.core.Enumerate(ctx, layout.FitRequest{
+		Width: req.Width, Height: req.Height, Complete: req.Complete,
+		Continuation: req.Continuation.core, Stop: req.Stop.core,
+		IncludeEmpty: req.IncludeEmpty, MaxSteps: req.MaxSteps,
+		DeferVerticalBounds: req.DeferVerticalBounds,
+	}, func(a layout.FitAlternative) bool {
+		choices = append(choices, a)
+		return true
 	})
 	if err != nil {
-		return nil, err
+		return nil, fitFailure(f.Root(), err)
+	}
+	if status != layout.FitExhausted {
+		return nil, fitFailure(f.Root(), ErrFitInterrupted)
+	}
+	var out []FitAlternative
+	for _, a := range choices {
+		if err := ctx.Err(); err != nil {
+			return nil, fitFailure(f.Root(), err)
+		}
+		fragment, err := f.freezeFragment(a, st.prepared)
+		if err != nil {
+			return nil, fitFailure(f.Root(), err)
+		}
+		logical, err := f.logicalPosition(a.End(), st)
+		if err != nil {
+			return nil, fitFailure(f.Root(), err)
+		}
+		out = append(out, FitAlternative{fragment, FitContinuation{f.id, a.Continuation()}, FitPosition{f.id, a.End(), logical}, a.Progress(), a.Complete(), a.StopReached()})
 	}
 	return out, nil
 }
@@ -416,9 +452,17 @@ type fitRelay struct {
 	fitter     *Fitter
 	state      *preparationState
 	backend    GroupFitter
+	measurer   GroupMeasurer
 }
 
 func (r *fitRelay) ComposeContainer(ctx context.Context, key layout.Capability, req layout.ContainerRequest) (layout.Box, error) {
+	if in, ok := r.fitter.id.bound.arrangement(key); ok {
+		box, err := r.composeArrangement(ctx, in, key, req)
+		if err != nil {
+			return layout.Box{}, in.arrangementFailure(StageFitting, "compose", err)
+		}
+		return box, nil
+	}
 	d, ok := r.fitter.Root().owner.containers[key]
 	if !ok || nilInterface(r.containers) {
 		return layout.Box{}, &layout.ExtensionError{Capability: key, Op: "compose", Err: layout.ErrUnsupportedCapability}
@@ -432,15 +476,24 @@ func (r *fitRelay) ComposeContainer(ctx context.Context, key layout.Capability, 
 }
 
 func (r *fitRelay) MeasureContainer(ctx context.Context, key layout.Capability, req layout.ContainerRequest) (layout.IntrinsicWidths, error) {
-	if _, ok := r.fitter.Root().owner.containers[key]; !ok || nilInterface(r.containers) {
-		return layout.IntrinsicWidths{}, &layout.ExtensionError{Capability: key, Op: "measure", Err: layout.ErrUnsupportedCapability}
+	var w layout.IntrinsicWidths
+	var err error
+	in, authored := r.fitter.id.bound.arrangement(key)
+	if authored {
+		w, err = r.measureArrangement(ctx, in, key, req)
+	} else if _, ok := r.fitter.Root().owner.containers[key]; ok && !nilInterface(r.containers) {
+		w, err = r.containers.MeasureContainer(ctx, key, req)
+	} else {
+		err = layout.ErrUnsupportedCapability
 	}
-	w, err := r.containers.MeasureContainer(ctx, key, req)
 	// Reject invalid bounds here so the error still identifies the formatter.
 	if err == nil && (!finiteBound(float64(w.MinContent)) || !finiteBound(float64(w.MaxContent)) || w.MinContent < 0 || w.MaxContent < w.MinContent) {
 		err = layout.ErrInvalidBox
 	}
 	if err != nil {
+		if authored {
+			return layout.IntrinsicWidths{}, in.arrangementFailure(StageMeasurement, "measure", err)
+		}
 		return layout.IntrinsicWidths{}, containerFailure(key, "measure", err)
 	}
 	return w, nil
@@ -473,26 +526,6 @@ func (r *fitRelay) EnumerateParagraph(ctx context.Context, req layout.ParagraphF
 		return layout.FitFailed, err
 	}
 	return status, nil
-}
-func (r *fitRelay) MeasureInline(req layout.InlineMeasureRequest) (layout.IntrinsicWidths, error) {
-	if req.Group == nil || r.state == nil || r.backend == nil {
-		return layout.IntrinsicWidths{}, ErrPreparationProtocol
-	}
-	g, owner := r.fitter.boxes[req.Group.BoxID], r.fitter.boxes[req.OwnerID]
-	info, ok := r.fitter.groups[g]
-	if !ok || info.Owner != owner {
-		return layout.IntrinsicWidths{}, ErrPreparationProtocol
-	}
-	var out layout.IntrinsicWidths
-	err := r.state.useGroup(g, owner, func(h GroupHandle) error {
-		var err error
-		out, err = r.backend.MeasureGroup(r.ctx, h, InlineMeasureRequest{Markers: slices.Clone(req.Markers), ConsumedMarkers: slices.Clone(req.ConsumedMarkers), Group: g, Owner: owner, Edges: req.Edges, Atomics: req.Atomics})
-		if err != nil {
-			return preparationFailure(StageMeasurement, info, err)
-		}
-		return nil
-	})
-	return out, err
 }
 
 // FragmentID identifies one paragraph occurrence, independently of its group's
@@ -537,6 +570,7 @@ type FitFragment struct {
 	selected                        map[Box]retainedSelection
 	boundChildren                   map[Box][]Box // selected direct children of changed hosts only
 	interiors                       map[Box]layout.Box
+	arranged                        arrangementPlacement
 	markers                         []PlacedMarker
 	root                            Box
 	extent                          layout.InlineExtent
@@ -628,7 +662,7 @@ func (a FitAlternative) Complete() bool { return a.complete }
 // StopReached reports that fitting reached the requested structural stop.
 func (a FitAlternative) StopReached() bool { return a.stop }
 
-func (f *Fitter) freezeFragment(a layout.FitAlternative) (*FitFragment, error) {
+func (f *Fitter) freezeFragment(a layout.FitAlternative, prepared *preparedData) (*FitFragment, error) {
 	out := &FitFragment{root: f.Root(), extent: a.Extent(), allocationBounds: a.AllocationBounds(), contentBounds: a.ContentBounds(), geometry: map[Box]layout.LayoutGeometry{}, used: map[Box]layout.UsedValues{}}
 	markers, err := retainMarkers(f.Root(), a.Markers())
 	if err != nil {
@@ -652,17 +686,22 @@ func (f *Fitter) freezeFragment(a layout.FitAlternative) (*FitFragment, error) {
 		if !ok {
 			return nil, ErrPreparationProtocol
 		}
-		if info.Kind == layout.BoxCustom {
+		if input := f.id.bound.custom(box); input.Valid() {
 			selection, ok := custom[c.Box]
-			if !ok || !selection.Matches(box.node().Custom) || selection.First() != c.First || selection.Last() != c.Last {
+			if !ok || !selection.Matches(input) || selection.First() != c.First || selection.Last() != c.Last {
 				return nil, fmt.Errorf("%w: mismatched custom interior for box %d", ErrPreparationProtocol, c.Box)
 			}
-			if box.node().Custom.Capability().Valid() && (!c.First || !c.Last || selection.Rest().Valid()) {
+			if input.Capability().Valid() && (!c.First || !c.Last || selection.Rest().Valid()) {
 				return nil, fmt.Errorf("%w: partial responsive interior for box %d", ErrPreparationProtocol, c.Box)
 			}
 			// Only the finished interior belongs to the page. The input and
 			// any continuation stay with the fitter.
 			out.interiors[box] = selection.Box()
+			if in, ok := f.id.bound.arrangement(input.Capability()); ok {
+				if err := out.arranged.collect(f, prepared, in, selection.Box()); err != nil {
+					return nil, in.arrangementFailure(StageFitting, "compose", err)
+				}
+			}
 			delete(custom, c.Box)
 		}
 		out.containers = append(out.containers, FitContainer{box, c.First, c.Last, c.Geometry, c.Edges, info.Paint})

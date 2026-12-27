@@ -217,13 +217,42 @@ See the [multi-page sample](testdata/pagination/shipout-proof.svg) and
 [sample guide](testdata/pagination/README.md#real-font-document-proofs) for changing
 frame widths, inline-blocks, manual hyphenation and deferred notes/figures.
 
+### Paginate an authored arrangement
+
+For a host with its own HTML children, plan and prepare the original
+document first. Collect the [checked arrangements](content/README.md#arrange-the-original-child-blocks)
+in `cfg.Interiors` and pass their executor in `cfg.Containers` before
+calling `NewPagination`. A separate sibling may use a paragraph sequence
+with keeps. An unbound run over the same plan still uses ordinary HTML.
+
+The [runnable Go example](../tyse-api/compose/README.md#arrange-authored-blocks-during-page-search)
+uses two marked blocks and restricts page 1 to 412 × 87 px and page 2
+to 272 × 118 px. The first row fits. The second row is too tall for the
+remaining space, so page 1 leaves the cursor before the second host.
+Page 2 reflows that host at 272 px. In a manual trial pass the exact
+`Candidate.Successor()` to the same paginator. A `NoFit` without a
+candidate leaves the input state available for another template.
+
+Use static frames. A forced stop at either outer edge of the host is
+legal. A planned stop inside it conflicts with indivisibility and fails
+construction before search. Only the selected children activate owning
+links. The [native API notes](doc/API.md#authored-arrangements-in-document-flow)
+describe work limits, failures and the distinction between ordinary
+paragraphs and interior content.
+
+Keep the executor and document session live until search finishes.
+Retain the selected sequences, close execution and any borrowed-session
+services, then close the session. Shipout and painting need the frozen
+results and borrowed rendering resources.
+
 ## Render selected pages
 
 Use [`paint.WalkPage`](paint/README.md) for the supported box painting order.
 Supply page/frame/box decoration callbacks and a paragraph consumer that enters
 atomic interiors at its existing playback anchors. The walker handles shared
 block phases, frame attachment and continuation edges. It also visits each
-selected custom interior at its wrapper's content origin. Supply `Marker`
+selected custom or [authored interior](paint/README.md#authored-rows-and-stacks)
+at its wrapper's content origin. Supply `Marker`
 and `Image` callbacks whenever those resources occur, including in a chart.
 [`paint/typography.WalkPage`](paint/typography/README.md) supplies the paragraph join
 for frozen typography output, submitting glyph ranges around existing atomic
@@ -271,8 +300,8 @@ Set these fields on `PaginationConfig` before creating a run:
 | `BeamWidth` | Maximum unfinished sequences retained per search round. Zero selects 32. A positive larger width can explore more alternatives at greater cost. |
 | `Policy` | Pointer to adjusted `DefaultLossPolicy()` weights. Nil selects defaults. Keep page cost positive. |
 | `Limits` | Pointer to positive `WorkLimits`. Nil selects `DefaultWorkLimits()`. Use context cancellation for deadlines. |
-| `Interiors` | [Checked sequences](doc/API.md#authored-paragraphs-in-document-flow) of authored paragraphs with an optional [prepared heading](content/README.md#bind-a-prepared-heading). A keep must allow every planned forced break. |
-| `Containers` | Borrowed formatter executor for responsive hosts. Keep bindings stable through all trials. Each measurement or composition costs one local step. |
+| `Interiors` | [Checked sequences](doc/API.md#authored-paragraphs-in-document-flow) with optional headings and keeps, or [indivisible arrangements](#paginate-an-authored-arrangement). Use distinct main hosts and preserve all planned forced breaks. |
+| `Containers` | Borrowed `layout.ContainerExecutor` for responsive hosts. Authored arrangements also require `content.ArrangementExecutor`. Each request costs one local step. Child backend calls and alternatives share that budget. |
 | `Eligible` | Deterministic template filter. Nil allows every template. An error aborts search. |
 
 For example, reserve an opening template for the first page:

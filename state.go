@@ -14,7 +14,8 @@ import (
 
 // WorkLimits are provisional configurable work-unit caps, never deadlines.
 // LocalSteps spans a whole page attempt, including one unit per
-// responsive measurement or composition. Bounded content-height enumeration
+// responsive measurement or composition. Child backend calls and yielded
+// alternatives share the same budget. Bounded content-height enumeration
 // counts exploration visits, fits, backend calls/alternatives, compositions and
 // geometry resolutions. Each core fit also caps structural work by the remaining
 // budget. Loading, preparation and input inspection are outside these caps;
@@ -45,6 +46,7 @@ type PaginationConfig struct {
 	Interiors []content.PreparedInterior
 	// Containers is borrowed for responsive document hosts. Keep bindings live
 	// and deterministic across repeated trials at the same or different widths.
+	// Authored arrangements also require [content.ArrangementExecutor].
 	Containers layout.ContainerExecutor
 	Eligible   TemplateEligibility
 }
@@ -77,8 +79,9 @@ type Pagination struct {
 // fixed policy, limits and eligibility. It copies configuration values and
 // borrows the session and backend. With Interiors it builds the main structural
 // program immediately and checks each forced page break against it. A break
-// inside a keep returns [ErrInvalidRequest] and [layout.ErrUnsupportedFit]
-// at the planned main-flow position. Other programs are built on first use.
+// inside a keep or an indivisible arrangement returns [ErrInvalidRequest]
+// and [layout.ErrUnsupportedFit] at the planned main-flow position.
+// Other programs are built on first use.
 // Construction performs no measurement or page trials. Invalid inputs return nil.
 func NewPagination(config PaginationConfig) (*Pagination, error) {
 	invalid := func(cause error) (*Pagination, error) {

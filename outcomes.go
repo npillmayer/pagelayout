@@ -409,6 +409,19 @@ func finishSearch(outcome SearchOutcome, complete *Sequence, heuristic bool, err
 // No timeouts or retries are synthesized; callers check after synchronous calls.
 type workBudget struct{ used, limit uint64 }
 
+// Each structural traversal is bounded by the work still available when
+// it starts. Zero means unlimited to the fitter, never an exhausted budget.
+func (b *workBudget) fitSteps(requested uint64) (uint64, error) {
+	if b.used >= b.limit {
+		return 0, ErrLimit
+	}
+	remaining := b.limit - b.used
+	if requested > 0 {
+		remaining = min(remaining, requested)
+	}
+	return remaining, nil
+}
+
 func (b *workBudget) before(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return paginationError(Cancelled, DiagnosticLocation{}, err)

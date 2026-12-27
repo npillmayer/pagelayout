@@ -38,6 +38,9 @@
 // [BindSequence] binds a prepared section to its original paragraph blocks.
 // Use [BindSequenceWithKeeps] to keep ranges of those blocks together or
 // to bind a [ParagraphPrefix] prepared by [PrepareWithPrefixes] with them.
+// [BindArrangement] lets an [ArrangementExecutor] lay out the original
+// child blocks as one unit at each trial width. The parent fitter lends
+// scoped child access while it holds the document session.
 // [NewFitterWithInteriors] installs the bindings on a private main tree.
 //
 // # Supplied paragraphs

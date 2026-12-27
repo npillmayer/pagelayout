@@ -40,26 +40,27 @@ func interiorPagePlan(t *testing.T, body string, opts content.LoadOptions) *Span
 	return plan
 }
 
+func preparedPageChildren(t *testing.T, p *content.PreparedSnapshot, root content.Box) []content.PreparedInput {
+	t.Helper()
+	items, err := p.Children(root, content.FitContinuation{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inputs := make([]content.PreparedInput, len(items))
+	for i, child := range items {
+		inputs[i], err = content.NewPreparedInput(p, child.Box, content.FitContinuation{})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	return inputs
+}
+
 func bindPageSections(t *testing.T, p *content.PreparedSnapshot, keeps ...[]layout.ParagraphKeep) []content.PreparedInterior {
 	t.Helper()
 	doc := p.Document()
 	var interiors []content.PreparedInterior
-	children := func(root content.Box) []content.PreparedInput {
-		t.Helper()
-		items, err := p.Children(root, content.FitContinuation{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		inputs := make([]content.PreparedInput, len(items))
-		for i, child := range items {
-			inputs[i], err = content.NewPreparedInput(p, child.Box, content.FitContinuation{})
-			if err != nil {
-				t.Fatal(err)
-			}
-		}
-		return inputs
-	}
-	for _, host := range children(doc.Residual().Root) {
+	for _, host := range preparedPageChildren(t, p, doc.Residual().Root) {
 		info, _ := host.Root().Info()
 		src, _ := doc.NodeSource(info.Source.NodeID)
 		if src.Name == "section" {
@@ -67,7 +68,7 @@ func bindPageSections(t *testing.T, p *content.PreparedSnapshot, keeps ...[]layo
 			if i := len(interiors); i < len(keeps) {
 				ranges = keeps[i]
 			}
-			items := children(host.Root())
+			items := preparedPageChildren(t, p, host.Root())
 			if h, ok := p.Prefix(host.Root()); ok {
 				items = append([]content.PreparedInput{h}, items...)
 			}

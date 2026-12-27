@@ -7,7 +7,7 @@
 // Frame and Box callbacks in [Decorations]. To draw a finished assembly
 // directly, call [WalkBox] with a Box callback and an origin in CSS pixels.
 // For either walk, supply a paragraph consumer and the Marker and Image
-// callbacks whenever those resources occur, including in custom interiors.
+// callbacks whenever those resources occur, including in selected interiors.
 // Use explicit no-ops to omit drawing. Draw backgrounds before borders.
 //
 // The paragraph consumer receives a matching frozen fragment and occurrence ID.
@@ -71,7 +71,7 @@ type Decorations struct {
 // values may be retained while their borrowed rendering resources remain valid.
 type Paragraph struct {
 	// Occurrence qualifies the containing finished Box, including inside
-	// custom page interiors. Ordinary page paragraphs leave it invalid.
+	// selected page interiors. Ordinary page paragraphs leave it invalid.
 	Occurrence layout.BoxOccurrence
 	// Fragment is the matching composed selection for typed payload inspection.
 	Fragment *content.FitFragment
@@ -122,9 +122,10 @@ func failure(where Error, operation string, err error) error {
 
 // WalkPage paints the page decoration, then each frame in catalog order,
 // including unused frames. Within a frame it visits ordinary block decorations
-// across all selected roots before visiting their contents. A custom wrapper's
-// finished interior plays at its content origin in structural order. Atomic
-// interiors repeat these two phases only when entered by their parent paragraph.
+// across all selected roots before visiting their contents. A custom wrapper
+// or an authored block with an arrangement plays its selected interior at
+// the block's content origin in structural order. Atomic interiors repeat
+// these two phases only when entered by their parent paragraph.
 // Source paint is unchanged, including root backgrounds; no implicit clip or
 // CSS-to-output-unit conversion is applied. Empty selected material is included.
 //
@@ -247,16 +248,12 @@ func (w *walker) prepareFragment(where Error, fragment *content.FitFragment, x, 
 		f.markers[key] = append(f.markers[key], m)
 	}
 	// Build the coordinate index before resolving any wrapper origins.
-	hasCustom := false
 	for box, g := range fragment.Geometry() {
 		info, _ := box.Info()
 		f.geometry[info.ID] = g
-		hasCustom = hasCustom || info.Kind == layout.BoxCustom
 	}
-	if !hasCustom {
-		return f, nil
-	}
-	f.interiors = make(map[content.Box][]boxItem)
+	// An arrangement preserves the host's ordinary CSS box kind. Only the
+	// frozen selection tells us which containers own a finished interior.
 	for _, c := range fragment.Containers() {
 		node, _ := fragment.Selected(c.Box)
 		inner := node.Interior()
@@ -272,6 +269,9 @@ func (w *walker) prepareFragment(where Error, fragment *content.FitFragment, x, 
 		items, err := w.prepareBox(location, inner, ox, oy)
 		if err != nil {
 			return nil, err
+		}
+		if f.interiors == nil {
+			f.interiors = make(map[content.Box][]boxItem)
 		}
 		f.interiors[c.Box] = items
 	}

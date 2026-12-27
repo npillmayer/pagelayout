@@ -101,7 +101,7 @@ func (backend) FitGroup(_ context.Context, h content.GroupHandle, r content.Grou
 	return layout.FitExhausted, nil
 }
 
-func preparePages(t *testing.T, source, frames string, opts content.LoadOptions) (*content.Document, *pagelayout.Pagination, *content.PreparationSession) {
+func paintConfig(t *testing.T, source, frames string, opts content.LoadOptions) pagelayout.PaginationConfig {
 	t.Helper()
 	doc, err := content.Load(strings.NewReader(source), opts)
 	if err != nil {
@@ -120,11 +120,17 @@ func preparePages(t *testing.T, source, frames string, opts content.LoadOptions)
 	if err != nil {
 		t.Fatal(err)
 	}
-	run, err := pagelayout.NewPagination(pagelayout.PaginationConfig{Plan: plan, Catalog: catalog, Prepared: prepared, Session: session, Fitter: backend{}, Policy: &pagelayout.LossPolicy{Page: 1}})
+	return pagelayout.PaginationConfig{Plan: plan, Catalog: catalog, Prepared: prepared, Session: session, Fitter: backend{}, Policy: &pagelayout.LossPolicy{Page: 1}}
+}
+
+func preparePages(t *testing.T, source, frames string, opts content.LoadOptions) (*content.Document, *pagelayout.Pagination, *content.PreparationSession) {
+	t.Helper()
+	cfg := paintConfig(t, source, frames, opts)
+	run, err := pagelayout.NewPagination(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return doc, run, session
+	return cfg.Plan.Document(), run, cfg.Session
 }
 
 func pages(t *testing.T, source, frames string) (*content.Document, []*pagelayout.Page) {

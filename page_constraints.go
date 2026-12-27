@@ -308,9 +308,9 @@ func (m *constrainedEnumeration) fit(head content.Box, index int, cursor fitCurs
 			return nil, err
 		}
 	}
-	remaining := m.budget.limit - m.budget.used
-	if remaining == 0 {
-		return nil, ErrLimit
+	remaining, err := m.budget.fitSteps(0)
+	if err != nil {
+		return nil, err
 	}
 	choices, err = content.Fit(m.ctx, m.r.prepared, m.r.session, f, content.FitRequest{
 		Width: m.frames[index].ContentBox.W, Height: height, Continuation: cursor.continuation,

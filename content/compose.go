@@ -227,10 +227,14 @@ func ComposeFragments(width, height float32, parts []*FitFragment) (FrameComposi
 }
 
 // ContainsBoundary reports whether actual selected material carries this
-// structural edge. Merely opening a suspended container is not placement.
+// structural edge, including a complete block inside a selected arrangement.
+// This does not grant permission to cut the flow there.
 func (f *FitFragment) ContainsBoundary(p LogicalPosition) bool {
 	if f == nil || !p.Valid() || p.IsText() {
 		return false
+	}
+	if f.arranged.blocks[p.box.SourceIdentity()] {
+		return true // an arranged child places both edges together
 	}
 	for _, c := range f.containers {
 		if c.Box == p.box {
