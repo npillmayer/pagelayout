@@ -174,6 +174,77 @@ func TestPageArrangementSelectedEvents(t *testing.T) {
 	}
 }
 
+func TestPageArrangementSequenceAnchors(t *testing.T) {
+	const body = `<p>A</p><article>
+		<section><p>1</p><p><a href="#w" data-flow-anchor>2</a></p><p><a href="#edge" data-flow-anchor></a></p></section>
+		<div><p><a href="#r" data-flow-anchor>R</a></p></div></article>
+		<aside id="w" style="flow-into:notes">W</aside>
+		<aside id="edge" style="flow-into:notes">E</aside>
+		<aside id="r" style="flow-into:notes">R</aside>`
+	catalog := channelCatalog(t, []channelFrame{{"main", 100, 29}, {"notes", 100, 30}},
+		[]channelFrame{{"main", 100, 30}}, []channelFrame{{"notes", 100, 30}})
+	b := &rowEventBackend{pageBackend: new(pageBackend)}
+	cfg := preparePagePrefix(t, body, catalog, b.pageBackend)
+	probe := bindPageColumns(t, &cfg, 1)
+	cfg.Fitter, cfg.Containers = b, retryPageColumns{probe}
+	r := structuredRun(t, cfg)
+	a := cfg.Plan.Anchors()
+	groups := cfg.Prepared.Groups()
+	if len(a) != 3 || a[0].Position.Info().Group != groups[2].Group || a[1].Affinity != content.AffinityStructural ||
+		a[1].Position.Info().Box != groups[3].Owner || a[2].Position.Info().Group != groups[4].Group {
+		t.Fatal("expected authored anchors in P2, empty P3 and R", a)
+	}
+	h, ok := cfg.Prepared.Input(groups[len(groups)-1].Group)
+	if !ok || !h.Generated.Valid() || len(h.Events) != 0 {
+		t.Fatal("expected an event-free generated heading")
+	}
+	first := attempt(t, r, r.InitialState(), "t0")
+	before := first.Successor()
+	if pageText(first.Page()) != "A" || len(probe.widths) == 0 || len(before.Info().Activated) != 0 {
+		t.Fatal("rejected row activated a note or was never tried")
+	}
+	checkInteriorNoFit(t, r, before, "t0")
+	checkInteriorNoFit(t, r, before, "t2")
+
+	// The discarded 25 px trial of R reports its event. When the selected
+	// 50 px children report none, only the structural edge of P3 counts.
+	b.mode = "silent"
+	silent := attempt(t, r, before, "t1")
+	if !slices.Equal(silent.Successor().Info().Activated, []BranchID{a[1].Target}) {
+		t.Fatal("unselected text coverage activated a note", silent.Successor().Info())
+	}
+	b.mode = ""
+	row := attempt(t, r, before, "t1")
+	frag := selectedPageRow(t, row, probe.host)
+	var expected []content.GroupEvent
+	for _, g := range groups[1:5] {
+		input, _ := cfg.Prepared.Input(g.Group)
+		expected = append(expected, input.Events...)
+	}
+	events, err := cfg.Prepared.PlacedEvents(frag)
+	if err != nil || !slices.Equal(events, expected) || frag.ContainsBoundary(a[0].Position) ||
+		!frag.ContainsBoundary(a[1].Position) || frag.ContainsBoundary(a[2].Position) {
+		t.Fatal("wrong selected text events or structural coverage", events, err)
+	}
+	hits, err := r.fragmentAnchors(before, frag.Root(), frag)
+	if err != nil || !slices.Equal(hits, []content.SourceRef{a[0].Source, a[1].Source, a[2].Source}) {
+		t.Fatal("expected each authored source once in order", hits, err)
+	}
+	targets := []BranchID{a[0].Target, a[1].Target, a[2].Target}
+	after := row.Successor()
+	if len(before.Info().Activated) != 0 || !slices.Equal(after.Info().Activated, targets) ||
+		!slices.Equal(after.Info().Pending, targets) || after.mainRemaining() || after.SpanComplete() {
+		t.Fatal("expected all three notes pending after the selected row", after.Info())
+	}
+	calls := len(probe.widths)
+	last := attempt(t, r, after, "t2")
+	end := last.Successor()
+	if flowText(last.Page(), "notes") != "WER" || !end.DocumentComplete() || len(end.Info().Pending) != 0 ||
+		!slices.Equal(end.Info().Activated, targets) || calls != len(probe.widths) || b.prepared != 9 {
+		t.Fatal("failed to drain the notes exactly once", end.Info())
+	}
+}
+
 type siblingPageColumns struct {
 	pageContainerProbe
 	hosts map[layout.Capability]*pageColumns

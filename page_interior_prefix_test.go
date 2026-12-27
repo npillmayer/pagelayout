@@ -11,9 +11,16 @@ import (
 	"github.com/npillmayer/pagelayout/template"
 )
 
-// Declare H for the single section. The plan sees only the authored HTML.
-// Pagination receives the same inputs as an authored-only interior.
 func prefixPageConfig(t *testing.T, body string, catalog *template.Catalog, b *pageBackend) PaginationConfig {
+	t.Helper()
+	cfg := preparePagePrefix(t, body, catalog, b)
+	cfg.Interiors = bindPageSections(t, cfg.Prepared, []layout.ParagraphKeep{{Start: 0, End: 2}})
+	return cfg
+}
+
+// Declare H for the single section before binding it independently
+// or as a child of the enclosing article.
+func preparePagePrefix(t *testing.T, body string, catalog *template.Catalog, b *pageBackend) PaginationConfig {
 	t.Helper()
 	var section content.SourceInfo
 	plan := interiorPagePlan(t, body, content.LoadOptions{
@@ -25,8 +32,12 @@ func prefixPageConfig(t *testing.T, body string, catalog *template.Catalog, b *p
 		},
 	})
 	doc := plan.Document()
+	var parent content.SourceRef
+	if enclosing, ok := doc.NodeSource(section.Parent); ok && enclosing.Name == "article" {
+		parent = enclosing.Source
+	}
 	p, session, err := content.PrepareWithPrefixes(doc, b, content.ParagraphPrefix{
-		Document: doc.SourceID(), Host: section.Source,
+		Document: doc.SourceID(), Parent: parent, Host: section.Source,
 		Text: content.TextRequest{Text: "H", Style: section.TextStyle, Origin: content.GeneratedOrigin{Name: "heading"}},
 	})
 	if err != nil {
@@ -34,7 +45,7 @@ func prefixPageConfig(t *testing.T, body string, catalog *template.Catalog, b *p
 	}
 	t.Cleanup(func() { session.Close() })
 	return PaginationConfig{Plan: plan, Catalog: catalog, Prepared: p, Session: session, Fitter: b,
-		Policy: &LossPolicy{Page: 1}, Interiors: bindPageSections(t, p, []layout.ParagraphKeep{{Start: 0, End: 2}})}
+		Policy: &LossPolicy{Page: 1}}
 }
 
 func TestPageInteriorPrefixForcedStops(t *testing.T) {

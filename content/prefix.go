@@ -7,22 +7,28 @@ import (
 )
 
 // ParagraphPrefix declares a generated paragraph for one authored block.
-// Document qualifies Host, the original source of a direct residual-root
-// child containing one or more authored paragraph blocks. Supply resolved
-// normal-whitespace text with a named origin and some surviving content.
-// An omitted Origin.Template defaults to the host's source identity.
+// Document qualifies both source references. With a zero Parent, Host must
+// be a direct child of the residual root. Otherwise Parent must be such a
+// child and Host its immediate child, both in the HTML and after normalization.
+// Host must contain one or more authored paragraph blocks.
+//
+// Supply resolved normal-whitespace text with a named origin and some
+// surviving content. An omitted Origin.Template defaults to the host's
+// source identity.
 // See [PrepareWithPrefixes] for preparation order and ownership.
 type ParagraphPrefix struct {
 	Document SourceID
 	Host     SourceRef
+	Parent   SourceRef
 	Text     TextRequest
 }
 
 // Prefix returns the whole generated paragraph owner prepared for host.
 // Only the exact document host matches. The owner has its own source scope
 // and is absent from [PreparedSnapshot.Children] with a zero continuation.
-// Pass it first to [BindSequenceWithKeeps] when binding this host.
-// Inspection requires no live session.
+// Inspection requires no live session. Pass the prefix first to
+// [BindSequenceWithKeeps] for a top-level host or [BindSequenceChild]
+// for a host qualified by its parent.
 func (p *PreparedSnapshot) Prefix(host Box) (PreparedInput, bool) {
 	if p == nil || p.data == nil {
 		return PreparedInput{}, false
@@ -51,18 +57,64 @@ func (q ParagraphPrefix) failure(host Box, err error) error {
 	return &PreparationError{Stage: StagePreflight, Owner: host, Source: q.Host, Generated: q.Text.Origin, Err: err}
 }
 
-// Resolve declarations by source identity, then collect them in normalized
-// order. A split element cannot choose one of several boxes by accident.
+func (q ParagraphPrefix) checkSources(d *Document) error {
+	matches := func(ref SourceRef) bool {
+		id := ref.NodeID
+		return id != 0 && uint64(id) < uint64(len(d.material.sources)) && d.material.sources[id].Source == ref
+	}
+	if q.Document != d.SourceID() || !matches(q.Host) {
+		return q.failure(Box{}, invalidGroup("expected a prefix host from this document"))
+	}
+	if q.Parent != (SourceRef{}) && (!matches(q.Parent) || d.material.sources[q.Host.NodeID].Parent != q.Parent.NodeID) {
+		return q.failure(Box{}, invalidGroup("expected the original parent of the prefix host"))
+	}
+	return nil
+}
+
+func staticPrefixBlock(n *layout.LayoutNode) bool {
+	return n.FC == layout.FCBlock && !n.Custom.Valid() &&
+		(n.Style == nil || n.Style.Position == layout.PositionStatic && n.Style.Fixed == nil && n.Style.Table == nil)
+}
+
+func (q ParagraphPrefix) checkHost(host, parent Box) error {
+	n := host.node()
+	if !authoredBlockUnder(host, parent) || !staticPrefixBlock(n) || len(n.Children) == 0 {
+		return q.failure(host, fmt.Errorf("%w: prefix requires a static authored host with paragraphs", layout.ErrUnsupportedCapability))
+	}
+	for i, child := range n.Children {
+		block := Box{host.owner, host.tree, child.BoxID}
+		if !authoredParagraphUnder(block, host) || !staticPrefixBlock(child) {
+			return q.failure(host, fmt.Errorf("%w: expected authored paragraph at child %d", layout.ErrUnsupportedCapability, i))
+		}
+	}
+	return nil
+}
+
+// Several prefixes can share one parent. Keep the first request for
+// diagnostics and require exactly one normalized slot for the parent.
+type prefixParent struct {
+	first int
+	seen  bool
+}
+
+// Index the declared sources, then visit the residual root and only those
+// children explicitly named as parents. Traversal determines prefix order.
 func resolvePrefixes(d *Document, declarations []ParagraphPrefix) ([]resolvedPrefix, error) {
 	requests := make(map[layout.NodeID]int, len(declarations))
+	parents := make(map[layout.NodeID]*prefixParent)
 	for i, q := range declarations {
-		id := q.Host.NodeID
-		if q.Document != d.SourceID() || id == 0 || uint64(id) >= uint64(len(d.material.sources)) ||
-			d.material.sources[id].Source != q.Host {
-			return nil, q.failure(Box{}, invalidGroup("expected a prefix host from this document"))
+		if err := q.checkSources(d); err != nil {
+			return nil, err
 		}
+		id, parent := q.Host.NodeID, q.Parent.NodeID
 		if _, exists := requests[id]; exists {
 			return nil, q.failure(Box{}, invalidGroup("duplicate paragraph prefix"))
+		}
+		if _, conflict := requests[parent]; conflict || parents[id] != nil {
+			return nil, q.failure(Box{}, invalidGroup("prefix host cannot also be a prefix parent"))
+		}
+		if parent != 0 && parents[parent] == nil {
+			parents[parent] = &prefixParent{first: i}
 		}
 		requests[id] = i
 	}
@@ -72,30 +124,57 @@ func resolvePrefixes(d *Document, declarations []ParagraphPrefix) ([]resolvedPre
 	}
 	seen := make([]bool, len(declarations))
 	ordered := make([]resolvedPrefix, 0, len(declarations))
-	for _, n := range main.node().Children {
+	collect := func(n *layout.LayoutNode, parent Box) error {
 		i, ok := requests[n.NodeID]
 		if !ok {
-			continue
+			return nil
 		}
-		host := Box{main.owner, main.tree, n.BoxID}
 		q := declarations[i]
+		host := Box{main.owner, main.tree, n.BoxID}
 		if seen[i] {
-			return nil, q.failure(host, invalidGroup("ambiguous prefix host"))
+			return q.failure(host, invalidGroup("ambiguous prefix host"))
 		}
-		if !authoredBlockUnder(host, main) || len(n.Children) == 0 {
-			return nil, q.failure(host, fmt.Errorf("%w: prefix requires a direct authored host with paragraphs", layout.ErrUnsupportedCapability))
+		// A declaration for a sibling cannot qualify an unscoped request.
+		var scope layout.NodeID
+		if parent != main {
+			scope = parent.node().NodeID
 		}
-		for j, child := range n.Children {
-			if !authoredParagraphUnder(Box{main.owner, main.tree, child.BoxID}, host) {
-				return nil, q.failure(host, fmt.Errorf("%w: expected authored paragraph at child %d", layout.ErrUnsupportedCapability, j))
-			}
+		if q.Parent.NodeID != scope {
+			return q.failure(host, fmt.Errorf("%w: prefix host is outside the declared scope", layout.ErrUnsupportedCapability))
+		}
+		if err := q.checkHost(host, parent); err != nil {
+			return err
 		}
 		seen[i] = true
 		ordered = append(ordered, resolvedPrefix{q, host})
+		return nil
+	}
+	for _, n := range main.node().Children {
+		target := parents[n.NodeID]
+		if target == nil {
+			if err := collect(n, main); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		q := declarations[target.first]
+		if target.seen {
+			return nil, q.failure(Box{}, invalidGroup("ambiguous prefix parent"))
+		}
+		target.seen = true
+		parent := Box{main.owner, main.tree, n.BoxID}
+		if !authoredBlockUnder(parent, main) || !staticPrefixBlock(n) {
+			return nil, q.failure(Box{}, fmt.Errorf("%w: prefix parent must be a static authored block under the residual root", layout.ErrUnsupportedCapability))
+		}
+		for _, child := range n.Children {
+			if err := collect(child, parent); err != nil {
+				return nil, err
+			}
+		}
 	}
 	for i, found := range seen {
 		if !found {
-			return nil, declarations[i].failure(Box{}, fmt.Errorf("%w: prefix host is outside the residual root's children", layout.ErrUnsupportedCapability))
+			return nil, declarations[i].failure(Box{}, fmt.Errorf("%w: prefix host is outside the declared scope", layout.ErrUnsupportedCapability))
 		}
 	}
 	return ordered, nil

@@ -119,7 +119,9 @@ func (x columnProgram) ordinary(t *testing.T) {
 	}
 	all := selectedFit(t, x.p, x.s, f, FitRequest{Width: 412, Complete: true}, neutralFitter{})
 	c, ok := all[0].Fragment().Selected(x.in.host)
-	if !ok || c.Interior().Valid() || len(c.Children()) != 2 || len(all[0].Fragment().Paragraphs()) != len(x.p.Groups()) {
+	doc := x.p.Document()
+	authored := doc.Groups(doc.Residual().Tree)
+	if !ok || c.Interior().Valid() || len(c.Children()) != 2 || len(all[0].Fragment().Paragraphs()) != len(authored) {
 		t.Fatal("ordinary source changed")
 	}
 	blocks := c.Children()
@@ -189,10 +191,10 @@ func TestArrangementFit(t *testing.T) {
 				if len(children) != 3 || children[2].X != (inner+12)/2 || children[2].Y != 0 {
 					t.Fatal("lost track positions")
 				}
-				for i, root := range x.in.arrangement.children {
+				for i, slot := range x.in.arrangement.children {
 					child := children[i*2].Box.Children()[0].Box
 					part, err := BoxFragment(child)
-					if err != nil || part.Root().SourceIdentity() != root.SourceIdentity() || part.Root().node() != nil || len(part.Paragraphs()) != 1 ||
+					if err != nil || part.Root().SourceIdentity() != slot.root.SourceIdentity() || part.Root().node() != nil || len(part.Paragraphs()) != 1 ||
 						part.Paragraphs()[0].Group.SourceIdentity() != x.p.Groups()[i].Group.SourceIdentity() {
 						t.Fatalf("lost original child %d", i)
 					}
@@ -228,10 +230,10 @@ func TestArrangementSelection(t *testing.T) {
 	root, host := x.f.Root(), x.in.host
 	key := x.in.arrangement.block.Capability()
 	for _, child := range x.in.arrangement.children {
-		if _, ok := x.f.boxes[child.id]; ok {
+		if _, ok := x.f.boxes[child.root.id]; ok {
 			t.Fatal("indexed the child twice")
 		}
-		if _, err := x.f.Boundary(child, layout.BoundaryAfter); err == nil {
+		if _, err := x.f.Boundary(child.root, layout.BoundaryAfter); err == nil {
 			t.Fatal("accepted a stop between columns")
 		}
 	}
@@ -255,7 +257,7 @@ func TestArrangementSelection(t *testing.T) {
 	if children, err := x.p.Children(host, scope); err != nil || len(children) != 0 {
 		t.Fatal("projected leaf exposes a second path to its children", children, err)
 	}
-	if _, err := x.p.BlockChild(host, scope, x.in.arrangement.children[0]); !errors.Is(err, ErrInvalidPreparation) {
+	if _, err := x.p.BlockChild(host, scope, x.in.arrangement.children[0].root); !errors.Is(err, ErrInvalidPreparation) {
 		t.Fatal("projected an arranged child as an ordinary block", err)
 	}
 	if children, err := x.p.Children(host, FitContinuation{}); err != nil || len(children) != 2 {
@@ -329,14 +331,14 @@ func TestArrangementSelection(t *testing.T) {
 		children[0].Interior() != row.Interior() || len(children[0].Children()) != 0 || len(detached.Paragraphs()) != 1 {
 		t.Fatal("detachment changed selected topology")
 	}
-	for i, root := range x.in.arrangement.children {
+	for i, slot := range x.in.arrangement.children {
 		child := row.Interior().Children()[i*2].Box.Children()[0].Box
 		both, err := layout.VBox(box, child)
 		if err != nil {
 			t.Fatal(err)
 		}
 		var conflict *CoverageError
-		if err := ValidateBox(both); !errors.As(err, &conflict) || conflict.Source != root.SourceIdentity() {
+		if err := ValidateBox(both); !errors.As(err, &conflict) || conflict.Source != slot.root.SourceIdentity() {
 			t.Fatalf("child %d lost its original claims: %v", i, err)
 		}
 	}
@@ -387,7 +389,7 @@ func TestArrangementFitEmptyRange(t *testing.T) {
 	start, end := x.p.Document().TreeBounds(root.tree)
 	open := root.owner.logical(root.tree, x.f.before[host], SourceRef{})
 	closeHost := root.owner.logical(root.tree, x.f.after[host], SourceRef{})
-	inside := root.owner.logical(root.tree, x.f.before[x.in.arrangement.children[1]], SourceRef{})
+	inside := root.owner.logical(root.tree, x.f.before[x.in.arrangement.children[1].root], SourceRef{})
 	if !x.p.EmptyRange(root, start, end) || !x.f.EmptyRange(x.p, start, open) || !x.f.EmptyRange(x.p, closeHost, end) ||
 		x.f.EmptyRange(x.p, start, end) || x.f.EmptyRange(x.p, open, inside) || x.f.EmptyRange(x.p, inside, closeHost) {
 		t.Fatal("only ranges intersecting the arrangement should need a fit")

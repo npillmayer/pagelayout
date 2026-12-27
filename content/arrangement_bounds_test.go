@@ -102,3 +102,61 @@ func TestArrangementFitBounds(t *testing.T) {
 		})
 	}
 }
+
+// Only the generated title overflows its track. An 8 px panel inset
+// and the gap leave both extremes inside the parent's allocation.
+type overflowingHeading struct {
+	sequenceLines
+	start float32 // left edge in W, relative to its border box
+}
+
+func (b overflowingHeading) FitGroup(ctx context.Context, h GroupHandle, r GroupFitRequest, yield func(layout.ParagraphAlternative) bool) (layout.FitEnumeration, error) {
+	return b.sequenceLines.FitGroup(ctx, h, r, func(a layout.ParagraphAlternative) bool {
+		if h.(*mockGroupHandle).input.Generated.Valid() {
+			// W has a 3 px inset. The ink reaches 4.25 px into the gap.
+			a.TextBounds = &layout.Rect{X: b.start - 3, W: 30.25 - b.start, H: a.Extent.H}
+		}
+		return yield(a)
+	})
+}
+
+func TestArrangementSequenceBounds(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		start float32
+	}{
+		{"inside row", 0}, {"negative left edge", -1.25},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			x := newSequenceTrial(t, true)
+			cols := x.columns(t)
+			b := overflowingHeading{start: tc.start}
+			frag, row := cols.selectedRow(t, 80, b)
+			left := arrangedPart(t, row, 0)
+			info, _ := row.Info()
+			if left.AllocationBounds() != (layout.Rect{W: 26, H: 56}) ||
+				left.ContentBounds() != (layout.Rect{X: tc.start, W: 30.25 - tc.start, H: 56}) ||
+				info.AllocationBounds != (layout.Rect{W: 64, H: 56}) ||
+				info.ContentBounds != (layout.Rect{X: tc.start, W: 64 - tc.start, H: 56}) ||
+				frag.ContentBounds() != (layout.Rect{W: 80, H: 72}) {
+				t.Fatalf("wrong retained bounds: child %+v, row %+v, parent %+v", left.ContentBounds(), info, frag.ContentBounds())
+			}
+			// Complete mode retains the ink. A finite receiver must still reject
+			// it at its owner, even though the entire panel fits geometrically.
+			req := FitRequest{Width: 80, Height: 72, Containers: cols.exec}
+			if all, err := Fit(t.Context(), x.p, x.s, cols.f, req, b); err != nil || len(all) != 0 {
+				t.Fatalf("accepted overflowing heading: %d choices, %v", len(all), err)
+			}
+			if err := x.s.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if fits, err := layout.BoxFits(row, 64, 56); err != nil || fits {
+				t.Fatal("frozen row lost the owner's fit check", err)
+			}
+			frame, err := ComposeFragments(80, 72, []*FitFragment{frag})
+			if err != nil || frame.Fits || frame.ContentBounds != frag.ContentBounds() {
+				t.Fatal("frozen composition lost the owner's fit check", err)
+			}
+		})
+	}
+}

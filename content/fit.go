@@ -64,9 +64,8 @@ type fitIdentity struct {
 }
 
 // Fitter owns one immutable structural program and its preparation identity.
-// It retains no session or backend between calls. [NewFitter] and
-// [NewFitterWithInteriors] create distinct programs. [NewFitterFrom] binds
-// an existing exact program.
+// It retains no session or backend between calls. Opening a whole input
+// creates a distinct program. A continuation binds its exact program.
 type Fitter struct {
 	id            *fitIdentity
 	core          *layout.StructuralFitter
@@ -80,7 +79,22 @@ type Fitter struct {
 // NewFitter checks the live pair and complete subtree preparation coverage,
 // without executing any backend. The root must be a covered normal-flow block.
 func NewFitter(p *PreparedSnapshot, s *PreparationSession, root Box) (*Fitter, error) {
-	return newFitter(p, s, root, FitContinuation{}, nil)
+	return NewFitterForInput(p.fitterInput(root, FitContinuation{}), s)
+}
+
+// NewFitterForInput opens a prepared scope using its matching idle session.
+// A whole input starts a fresh program. For a [BindSequenceChild] result,
+// the program covers the child with its own edges, paragraph order, optional
+// heading and keeps. Its parent and siblings are outside the program.
+//
+// An input with a continuation reopens its exact program as in [NewFitterFrom].
+// Pass input.Continuation() to [Fit] or [Fitter.MeasureIntrinsic] to resume.
+// A zero request checkpoint always starts at the program root.
+// Construction performs no measurement or layout. Failure returns a nil
+// fitter. A zero input or mismatched preparation gives [ErrInvalidPreparation].
+// A closed or busy session gives [ErrClosedSession] or [ErrSessionBusy].
+func NewFitterForInput(input PreparedInput, s *PreparationSession) (*Fitter, error) {
+	return input.openFitter(s, nil)
 }
 
 // NewFitterWithInteriors builds one structural program for the document's
@@ -99,7 +113,7 @@ func NewFitterWithInteriors(p *PreparedSnapshot, s *PreparationSession, root Box
 	if len(interiors) == 0 {
 		return nil, fitFailure(root, fmt.Errorf("%w: at least one prepared interior required", ErrInvalidPreparation))
 	}
-	return newFitter(p, s, root, FitContinuation{}, interiors)
+	return p.fitterInput(root, FitContinuation{}).openFitter(s, interiors)
 }
 
 // NewFitterFrom binds a retained exact continuation's program to the matching
@@ -111,14 +125,23 @@ func NewFitterFrom(p *PreparedSnapshot, s *PreparationSession, from FitContinuat
 	if !from.Valid() {
 		return nil, &PreparationError{Stage: StageAccess, Err: ErrInvalidPreparation}
 	}
-	return newFitter(p, s, from.id.root, from, nil)
+	return NewFitterForInput(p.fitterInput(from.id.root, from), s)
 }
 
-func newFitter(p *PreparedSnapshot, s *PreparationSession, root Box, from FitContinuation, interiors []PreparedInterior) (*Fitter, error) {
+// The root-based constructors check coverage and checkpoint ownership
+// under the same reservation as the prepared-input constructor.
+func (p *PreparedSnapshot) fitterInput(root Box, from FitContinuation) PreparedInput {
+	if p == nil {
+		return PreparedInput{}
+	}
+	return PreparedInput{prepared: *p, root: root, from: from}
+}
+
+func (input PreparedInput) openFitter(s *PreparationSession, interiors []PreparedInterior) (*Fitter, error) {
 	var out *Fitter
-	err := s.withAccess(p, func(st *preparationState) error {
+	err := s.withAccess(&input.prepared, func(st *preparationState) error {
 		var err error
-		out, err = st.newFitter(root, from, interiors)
+		out, err = st.newFitter(input, interiors)
 		return err
 	})
 	return out, err
@@ -126,26 +149,39 @@ func newFitter(p *PreparedSnapshot, s *PreparationSession, root Box, from FitCon
 
 // newFitter uses the preparation already reserved by withAccess. A child
 // gets a separate structural program and relay under that same reservation.
-func (st *preparationState) newFitter(root Box, from FitContinuation, interiors []PreparedInterior) (*Fitter, error) {
-	p := PreparedSnapshot{st.prepared}
-	if !p.Covers(root) || !layout.IsBlockLevel(root.node().Box) && !(from.Valid() && root.node().Box == layout.BoxAnonymousInline) {
+func (st *preparationState) newFitter(input PreparedInput, interiors []PreparedInterior) (*Fitter, error) {
+	p := &input.prepared
+	root, from := input.root, input.from
+	if st == nil || !st.busy || p.data != st.prepared || !p.Covers(root) ||
+		!layout.IsBlockLevel(root.node().Box) && !(from.Valid() && root.node().Box == layout.BoxAnonymousInline) {
 		return nil, &PreparationError{Stage: StageAccess, Err: ErrInvalidPreparation}
 	}
 	f := &Fitter{id: &fitIdentity{preparation: p.ID(), root: root}}
 	sourceRoot := root.node()
-	if from.Valid() {
-		if from.id.preparation != p.ID() || from.id.root != root {
+	var tree *fitTree
+	var err error
+	switch {
+	case from.Valid():
+		// The checkpoint already owns the program, including any keeps.
+		if from.id.preparation != p.ID() || from.id.root != root || input.sequence != nil || len(interiors) != 0 {
 			return nil, fitFailure(root, ErrInvalidPreparation)
 		}
 		f.id = from.id
 		if f.id.bound != nil {
 			sourceRoot = f.id.bound.root
 		}
-	} else if len(interiors) != 0 {
-		tree, err := p.interiorRoot(root, interiors)
-		if err != nil {
-			return nil, err
+	case input.sequence != nil:
+		if len(interiors) != 0 {
+			return nil, fitFailure(root, ErrInvalidPreparation)
 		}
+		tree, err = p.sequenceRoot(root, input.sequence)
+	case len(interiors) != 0:
+		tree, err = p.interiorRoot(root, interiors)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if tree != nil {
 		sourceRoot = tree.root
 		if len(tree.hosts) != 0 {
 			f.id.bound = tree
@@ -179,7 +215,6 @@ func (st *preparationState) newFitter(root Box, from FitContinuation, interiors 
 	}
 	f.relay = &fitRelay{fitter: f}
 	options := layout.StructuralFitOptions{Intrinsic: f.relay, Markers: markerService{root}, Containers: f.relay}
-	var err error
 	if from.Valid() {
 		f.core, err = layout.NewStructuralFitterFrom(from.core, f.relay, options)
 	} else {

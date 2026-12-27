@@ -148,6 +148,52 @@ func TestPageArrangementBudget(t *testing.T) {
 	}
 }
 
+func TestPageArrangementSequenceBudget(t *testing.T) {
+	const body = `<article><section><p>1</p><p>23</p><p>4</p></section><div>R</div></article>`
+	b := new(pageBackend)
+	cfg := preparePagePrefix(t, body, channelCatalog(t, []channelFrame{{"main", 80, 50}}), b)
+	probe := bindPageColumns(t, &cfg, 0)
+	cfg.Containers = probe
+	r := structuredRun(t, cfg)
+	tpl, _ := cfg.Catalog.Lookup("t0")
+	x := newPageEnumeration(t.Context(), r, r.InitialState(), tpl)
+	main := r.fitters[cfg.Plan.Document().Residual().Root]
+	_, err := main.MeasureIntrinsic(t.Context(), cfg.Prepared, cfg.Session, content.IntrinsicRequest{Containers: x.containers, Width: 80}, x.backend)
+	if err != nil || x.budget.used != 1+5 || b.calls != 0 {
+		t.Fatal("expected a measurement plus H, P1, P2, P3 and R", x.budget.used, err)
+	}
+	start := x.budget.used
+	q := content.FitRequest{Containers: x.containers, Width: 80, Height: 50}
+	all, err := content.Fit(t.Context(), cfg.Prepared, cfg.Session, main, q, x.backend)
+	// Each character yields a choice, including the unselected split of P2.
+	if err != nil || len(all) != 1 || !all[0].Complete() || x.budget.used-start != 1+5+6 || b.calls != 5 {
+		t.Fatal("expected one composition, five child fits and six yields", x.budget.used-start, err)
+	}
+	t.Logf("page budget charged %d for the five groups and their formatter, %d for composition, fits and yields", start, x.budget.used-start)
+
+	// Allow just the measured composition cost for the entire page.
+	// Page setup and dispatch leave too few steps to traverse W.
+	limits := DefaultWorkLimits()
+	limits.LocalSteps = x.budget.used - start
+	cfg.Limits = &limits
+	limited := structuredRun(t, cfg)
+	input := limited.InitialState()
+	out, err := limited.PageAttempt(t.Context(), input, "t0")
+	var ext *layout.ExtensionError
+	if !errors.Is(err, ErrLimit) || !errors.Is(err, layout.ErrFitLimit) || !errors.As(err, &ext) ||
+		ext.Capability != probe.key || out.Candidate() != nil || out.Outcome() != 0 {
+		t.Fatal("expected a work limit inside the row and no page", err)
+	}
+	result, err := limited.Paginate(t.Context(), input)
+	if !errors.Is(err, ErrLimit) || result.LastSearch().Outcome() != SearchLimited || result.State() != input ||
+		result.LastSearch().Selected() != nil || result.LastSearch().Incumbent() != nil || len(result.Spans()) != 0 {
+		t.Fatal("limited search consumed the row or reported infeasibility", err)
+	}
+	if !attempt(t, r, r.InitialState(), "t0").Successor().DocumentComplete() || b.prepared != 5 {
+		t.Fatal("retry with the original budget failed or repeated preparation")
+	}
+}
+
 // Record the cap received by the native view without relying on a particular
 // number of traversal steps in the CSS fitter.
 type cappedPageChildren struct {

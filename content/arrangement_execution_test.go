@@ -96,7 +96,7 @@ func TestArrangementFitFailures(t *testing.T) {
 func TestArrangementFitCoverage(t *testing.T) {
 	x := newColumnProgram(t, "<article><p>L</p><p></p></article>", 0)
 	// Same preparation, same child, same width, but outside this request.
-	root := x.in.arrangement.children[1]
+	root := x.in.arrangement.children[1].root
 	other, err := NewFitter(x.p, x.s, root)
 	if err != nil {
 		t.Fatal(err)

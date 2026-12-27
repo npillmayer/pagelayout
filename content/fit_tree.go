@@ -2,6 +2,7 @@ package content
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/npillmayer/css-box-layout/layout"
 )
@@ -52,6 +53,27 @@ type prefixBox struct {
 	box, host Box
 }
 
+// installSequence builds a private host from the accepted paragraph owners.
+// The same host can be a child of the main tree or the root of its own
+// program. Only a prefix changes membership and needs extra source records.
+func (t *fitTree) installSequence(p *PreparedSnapshot, in PreparedInterior) (*layout.LayoutNode, error) {
+	host := *in.host.node()
+	host.Children = in.children
+	if in.prefix != (Box{}) {
+		return t.addPrefix(p, in, &host)
+	}
+	if len(in.keeps) == 0 {
+		host.Children = slices.Clone(in.children)
+		return &host, nil
+	}
+	// WithParagraphKeeps checks and copies the submitted list.
+	kept, err := layout.WithParagraphKeeps(&host, in.keeps)
+	if err != nil {
+		return nil, fitFailure(in.host, err)
+	}
+	return kept, nil
+}
+
 // A numeric ID alone cannot establish source. Check the prepared occurrence
 // before CSS validates the combined order, then check every supplemental
 // box against the whole main tree, including other hosts.
@@ -95,8 +117,8 @@ func prefixNodes(host *layout.LayoutNode) [prefixBoxCount]*layout.LayoutNode {
 	return [prefixBoxCount]*layout.LayoutNode{owner, group, group.Children[0]}
 }
 
-// Hosts are direct children of the main root. Keep only the projected
-// host's declaration or prefix. A formatted leaf has no CSS children.
+// Keep only the projected host's declaration or prefix. A formatted
+// leaf has no CSS children.
 func (t *fitTree) project(child Box) *fitTree {
 	if t == nil || t.hosts[child] == nil {
 		return nil

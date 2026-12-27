@@ -38,41 +38,80 @@ type arrangementPlacement struct {
 // exactly once. Walk this particular selection, skipping source-free wrappers.
 // A trial returned to the formatter but left out of the row has no effect.
 func (a *arrangementPlacement) collect(f *Fitter, p *preparedData, in PreparedInterior, row layout.Box) error {
-	// Detached boxes keep their source scope. Recover an original handle
-	// only when the full identity and the bound subtree both agree.
-	original := func(b Box) Box {
-		box := Box{in.host.owner, in.host.tree, b.id}
-		if box.SourceIdentity() != b.SourceIdentity() || !f.insideHost(box, in.host) {
-			return Box{}
-		}
-		return box
-	}
 	return layout.WalkBox(row, func(v layout.BoxVisit) error {
 		part, err := BoxFragment(v.Box)
 		if err != nil || part == nil {
 			return err
 		}
-		if !slices.Contains(in.arrangement.children, original(part.root)) {
-			return fmt.Errorf("%w: unexpected arranged child", ErrPreparationProtocol)
-		}
-		for _, c := range part.containers {
-			if !c.First || !c.Last || !original(c.Box).Valid() {
-				return fmt.Errorf("%w: incomplete or foreign arranged block", ErrPreparationProtocol)
-			}
-			if a.blocks == nil {
-				a.blocks = make(map[layout.BoxSourceRef]bool)
-			}
-			a.blocks[c.Box.SourceIdentity()] = true
-		}
-		for _, para := range part.paragraphs {
-			para.Group, para.Owner = original(para.Group), original(para.Owner)
-			a.events, err = p.appendPlacedEvents(a.events, para)
-			if err != nil {
-				return err
+		root := part.root.SourceIdentity()
+		for _, child := range in.arrangement.children {
+			if child.root.SourceIdentity() == root {
+				return a.collectChild(f, p, child, part)
 			}
 		}
-		return nil
+		return fmt.Errorf("%w: unexpected arranged child", ErrPreparationProtocol)
 	})
+}
+
+// Detached authored boxes must belong to this particular child. A sibling
+// in the same row shares the document's source scope and is still foreign.
+func (c arrangementChild) original(f *Fitter, detached Box) Box {
+	box := Box{c.root.owner, c.root.tree, detached.id}
+	if box.SourceIdentity() != detached.SourceIdentity() || box != c.root && !f.insideHost(box, c.root) {
+		return Box{}
+	}
+	return box
+}
+
+func (a *arrangementPlacement) collectChild(f *Fitter, p *preparedData, child arrangementChild, part *FitFragment) error {
+	var prefix Box
+	if child.sequence != nil {
+		prefix = child.sequence.interior.prefix
+	}
+	heading := prefix.SourceIdentity()
+	var ownerSeen, groupSeen bool
+	for _, c := range part.containers {
+		if !c.First || !c.Last {
+			return fmt.Errorf("%w: partial arranged block", ErrPreparationProtocol)
+		}
+		if heading.Valid() && c.Box.SourceIdentity() == heading {
+			if ownerSeen {
+				return fmt.Errorf("%w: repeated heading", ErrPreparationProtocol)
+			}
+			ownerSeen = true
+			continue // generated owners have no authored structural edges
+		}
+		if !child.original(f, c.Box).Valid() {
+			return fmt.Errorf("%w: foreign arranged block", ErrPreparationProtocol)
+		}
+		if a.blocks == nil {
+			a.blocks = make(map[layout.BoxSourceRef]bool)
+		}
+		a.blocks[c.Box.SourceIdentity()] = true
+	}
+	for _, para := range part.paragraphs {
+		if heading.Valid() && para.Owner.SourceIdentity() == heading {
+			// The ID locates a candidate only. Match its full source and
+			// let appendPlacedEvents check the prepared group/owner pair.
+			group, ok := p.prefixes.boxes[para.Group.id]
+			if !ok || groupSeen || group.SourceIdentity() != para.Group.SourceIdentity() {
+				return fmt.Errorf("%w: foreign or repeated heading group", ErrPreparationProtocol)
+			}
+			para.Group, para.Owner = group, prefix
+			groupSeen = true
+		} else {
+			para.Group, para.Owner = child.original(f, para.Group), child.original(f, para.Owner)
+		}
+		var err error
+		a.events, err = p.appendPlacedEvents(a.events, para)
+		if err != nil {
+			return err
+		}
+	}
+	if heading.Valid() && (!ownerSeen || !groupSeen) {
+		return fmt.Errorf("%w: missing arranged heading", ErrPreparationProtocol)
+	}
+	return nil
 }
 
 // PlacedEvents returns a copy of the paragraph events reported by selected

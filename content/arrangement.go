@@ -2,11 +2,31 @@ package content
 
 import "github.com/npillmayer/css-box-layout/layout"
 
-// The native roots identify the whole scopes a child request can use.
-// The CSS declaration carries only their qualified source references.
+// Only the original source references cross into the CSS declaration.
+// Each native slot also identifies the program to open for that child.
 type preparedArrangement struct {
 	block    layout.CustomBlock
-	children []Box
+	children []arrangementChild
+}
+
+type arrangementChild struct {
+	root     Box
+	sequence *childSequence
+}
+
+// Check the slot both when binding the inputs and before installing the
+// batch. A prepared heading is mandatory only for a bound arrangement.
+func (c arrangementChild) checkSequence(p *PreparedSnapshot, parent Box, ordinal int) error {
+	if c.sequence == nil {
+		if _, ok := p.Prefix(c.root); ok {
+			return ErrInvalidPreparation
+		}
+		return nil
+	}
+	if c.sequence.parent != parent || c.sequence.ordinal != ordinal {
+		return ErrInvalidPreparation
+	}
+	return c.sequence.check(p, c.root)
 }
 
 // BindArrangement declares an indivisible formatted interior at a whole
@@ -17,7 +37,10 @@ type preparedArrangement struct {
 // Owning anchors can follow text coverage or a structural block edge.
 // Atomic event coverage requires an unsupported inline object.
 // Mixed inline and block siblings, inline atomics, visible markers, custom
-// interiors, generated content and a prepared host prefix are unsupported.
+// interiors, nested arrangements and a prefix on the panel are unsupported.
+// A direct child may carry the result of [BindSequenceChild] for its slot.
+// Supply that result whenever the child has a prepared prefix. Keep the
+// same inputs for [ChildMeasurements.Check] during dispatch.
 //
 // Binding needs no live session, measures no content and retains no callback.
 // Failure returns a zero value and a [PreparationError] at the host. A child
@@ -31,28 +54,28 @@ func BindArrangement(host PreparedInput, key layout.Capability, children ...Prep
 	if !key.Valid() {
 		return PreparedInterior{}, host.interiorError(-1, layout.ErrInvalidCapability, "arrangement requires a formatter")
 	}
+	if err := host.checkArrangementProfile(); err != nil {
+		return PreparedInterior{}, err
+	}
 	p := &host.prepared
-	if _, ok := p.Prefix(host.root); ok {
-		return PreparedInterior{}, host.interiorError(-1, layout.ErrUnsupportedCapability, "arrangement cannot replace a prepared prefix")
-	}
-	// The host must also qualify as a static CSS custom leaf. Its style
-	// and outer edges stay at the original position in the main tree.
-	n := host.root.node()
-	if n.AllowTextOverflow || n.Style != nil && (n.Style.Position != layout.PositionStatic || n.Style.List != nil || n.Style.Table != nil) {
-		return PreparedInterior{}, host.interiorError(-1, layout.ErrUnsupportedCapability, "expected a static block host")
-	}
 	if len(children) == 0 {
 		return PreparedInterior{}, host.interiorError(0, ErrInvalidPreparation, "empty arrangement")
 	}
-	if err := host.checkInteriorChildren(children, 0, p.ownsArrangementBlock); err != nil {
-		return PreparedInterior{}, err
-	}
-
-	roots := make([]Box, len(children))
+	slots := make([]arrangementChild, len(children))
 	refs := make([]layout.BoxSourceRef, len(children))
-	for i, child := range children {
-		roots[i] = child.root
+	err := host.checkInteriorChildren(children, 0, func(i int, child PreparedInput) error {
+		if !p.ownsArrangementBlock(child.root, host.root) {
+			return host.interiorError(i, layout.ErrUnsupportedCapability, "unsupported authored block or subtree")
+		}
+		slots[i] = arrangementChild{child.root, child.sequence}
+		if err := slots[i].checkSequence(p, host.root, i); err != nil {
+			return host.interiorError(i, err, "missing or conflicting child sequence")
+		}
 		refs[i] = child.root.SourceIdentity()
+		return nil
+	})
+	if err != nil {
+		return PreparedInterior{}, err
 	}
 	block, err := layout.FormattedBlock(key, refs...)
 	if err != nil {
@@ -60,8 +83,21 @@ func BindArrangement(host PreparedInput, key layout.Capability, children ...Prep
 	}
 	return PreparedInterior{
 		preparation: p.ID(), host: host.root,
-		arrangement: &preparedArrangement{block: block, children: roots},
+		arrangement: &preparedArrangement{block: block, children: slots},
 	}, nil
+}
+
+// A top-level arrangement host must qualify as a static CSS custom leaf.
+// Its style and outer edges stay at the original position in the main tree.
+func (host PreparedInput) checkArrangementProfile() error {
+	if _, ok := host.prepared.Prefix(host.root); ok {
+		return host.interiorError(-1, layout.ErrUnsupportedCapability, "arrangement cannot replace a prepared prefix")
+	}
+	n := host.root.node()
+	if n.AllowTextOverflow || n.Style != nil && (n.Style.Position != layout.PositionStatic || n.Style.List != nil || n.Style.Table != nil) {
+		return host.interiorError(-1, layout.ErrUnsupportedCapability, "expected a static block host")
+	}
+	return nil
 }
 
 // Descend only through authored block edges. Inline styling stays inside

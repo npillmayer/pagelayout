@@ -98,6 +98,112 @@ func TestPageArrangementStops(t *testing.T) {
 	})
 }
 
+func TestPageArrangementSequenceStops(t *testing.T) {
+	catalog := channelCatalog(t, []channelFrame{{"main", 100, 50}}, []channelFrame{{"main", 80, 49}})
+	const body = `<p>A</p><article><section><p style="break-before:page">1</p><p>23</p><p>4</p></section>
+		<div>R</div></article><p style="break-before:page">B</p>`
+	b := new(pageBackend)
+	cfg := preparePagePrefix(t, body, catalog, b)
+	probe := bindPageColumns(t, &cfg, 1)
+	cfg.Containers = probe
+	root := cfg.Plan.Document().Residual().Root
+	spans := cfg.Plan.Spans()
+	groups := cfg.Prepared.Groups()
+	if len(spans) != 3 || spans[0].End.Info().Box != probe.host || spans[1].End.Info().Box != groups[5].Owner {
+		t.Fatal("expected the first paragraph's stop to propagate to C and the next stop to precede B", spans)
+	}
+	r := structuredRun(t, cfg)
+	main := r.fitters[root]
+	for _, edge := range []layout.BoundaryEdge{layout.BoundaryBefore, layout.BoundaryAfter} {
+		if _, err := main.Boundary(probe.host, edge); err != nil {
+			t.Fatal(err)
+		}
+		for _, hidden := range []content.Box{probe.inputs[0].Root(), groups[1].Owner, groups[2].Owner, probe.inputs[1].Root()} {
+			if _, err := main.Boundary(hidden, edge); !errors.Is(err, layout.ErrUnsupportedFit) {
+				t.Fatal("accepted a stop inside the row", hidden, err)
+			}
+		}
+	}
+	if _, err := main.Boundary(groups[6].Owner, layout.BoundaryAfter); err == nil {
+		t.Fatal("accepted a stop after the generated heading")
+	}
+	first := attempt(t, r, r.InitialState(), "t0")
+	if pageText(first.Page()) != "A" || !first.Successor().SpanComplete() || len(probe.widths) != 0 {
+		t.Fatal("first span crossed the stop before C")
+	}
+	entry, err := r.AdvanceSpan(first.Successor())
+	if err != nil {
+		t.Fatal(err)
+	}
+	from := entry.data.fits["main"].continuation
+	pending, err := cfg.Prepared.Children(root, from)
+	if err != nil || !main.Owns(from) || len(pending) != 2 || pending[0] != (content.ChildInfo{Box: probe.host, Ordinal: 1}) {
+		t.Fatal("expected the whole original C followed by B", pending, err)
+	}
+	scope, err := cfg.Prepared.BlockChild(root, from, probe.host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if children, err := cfg.Prepared.Children(probe.host, scope); err != nil || len(children) != 0 {
+		t.Fatal("projected C exposed a second path to its children", children, err)
+	}
+	projected, err := content.NewFitterFrom(cfg.Prepared, cfg.Session, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := content.FitRequest{Width: 80, Height: 50, Continuation: scope, Containers: probe}
+	all, err := content.Fit(t.Context(), cfg.Prepared, cfg.Session, projected, q, b)
+	if err != nil || len(all) != 1 || !all[0].Complete() || !all[0].Fragment().SelectedRoot().Interior().Valid() ||
+		all[0].Fragment().Extent().H != 50 {
+		t.Fatal("projected row lost its heading or arrangement", err)
+	}
+	checkInteriorNoFit(t, r, entry, "t1")
+	row := attempt(t, r, entry, "t0")
+	if selectedPageRow(t, row, probe.host).Extent().H != 50 || !row.Successor().SpanComplete() || row.Successor().DocumentComplete() {
+		t.Fatal("expected exactly H, 1, 23 and 4 beside R")
+	}
+	last, err := r.AdvanceSpan(row.Successor())
+	if err != nil {
+		t.Fatal(err)
+	}
+	end := attempt(t, r, last, "t0")
+	if !end.Successor().DocumentComplete() || pageText(end.Page()) != "B" || b.prepared != 7 {
+		t.Fatal("lost the final span or repeated preparation")
+	}
+}
+
+func TestPageArrangementSequenceInternalStop(t *testing.T) {
+	const body = `<article><section><p>1</p><p style="break-before:page">23</p><p>4</p></section><div>R</div></article>`
+	b := new(pageBackend)
+	cfg := preparePagePrefix(t, body, channelCatalog(t, []channelFrame{{"main", 100, 50}}), b)
+	probe := bindPageColumns(t, &cfg, 0)
+	cfg.Containers = probe
+	stop := cfg.Plan.Spans()[0].End
+	if stop.Info().Box != cfg.Prepared.Groups()[1].Owner || stop.Info().Edge != layout.BoundaryBefore {
+		t.Fatal("expected a stop before P2")
+	}
+	checkInteriorStopConflict(t, cfg, b, stop)
+	if len(probe.widths) != 0 {
+		t.Fatal("formatter ran despite the hidden stop")
+	}
+
+	// The same stop is legal when the section is fitted on its own.
+	w, err := content.NewFitterForInput(probe.inputs[0], cfg.Session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cut, err := w.BoundaryAt(stop)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := content.FitRequest{Width: 50, Height: 50, Stop: cut}
+	all, err := content.Fit(t.Context(), cfg.Prepared, cfg.Session, w, q, b)
+	if err != nil || len(all) != 1 || all[0].Complete() || all[0].Fragment().Extent().H != 20 ||
+		all[0].End().Info().Next != stop.Info().Box {
+		t.Fatal("expected only the kept opening before P2", err)
+	}
+}
+
 // Even two empty paragraphs can produce physical content in their row.
 type spacedPageColumns struct{ *pageColumns }
 

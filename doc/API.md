@@ -334,6 +334,24 @@ the original source plan. The heading shares the document preparation
 and has [its own decoded text](../content/README.md#inspect-a-prepared-heading).
 It contributes no authored anchor events.
 
+For a section immediately inside a top-level panel, set
+[`ParagraphPrefix.Parent`](../content/README.md#prepare-a-paragraph-for-an-authored-section)
+to the panel's source. The application can inspect the heading with
+`prepared.Prefix(section)` and [check the section's sequence](../content/README.md#bind-a-sequence-to-a-child)
+with `content.BindSequenceChild`. The resulting prepared input can
+[fit independently](../content/README.md#fit-the-checked-child-independently)
+using `content.NewFitterForInput` or occupy its original slot in
+[`content.BindArrangement`](../content/README.md#arrange-the-original-child-blocks).
+The [Go adapter](../../tyse-api/compose/README.md#use-the-whole-warning-in-a-column)
+returns this sequence as a reusable `compose.Content` through
+`Execution.ProduceSequenceChild`. Only top-level interiors belong in
+`PaginationConfig.Interiors`.
+
+The following table describes a top-level section bound with
+`Execution.ProduceInterior`. Inside an [arranged panel](#authored-arrangements-in-document-flow)
+the same producer can declare the same keeps, but the paginator can
+break only outside the panel.
+
 | Phase | Authored body alone | Prepared heading and authored body |
 | --- | --- | --- |
 | Producer inputs | P1, P2, P3 | P1, P2, P3 |
@@ -436,15 +454,34 @@ interior fit. The columns, gap and breakpoint belong to the application.
 **Admission and lifetime.** The [supported block shapes](../content/README.md#arrange-the-original-child-blocks)
 include nested ordinary blocks and empty paragraphs. Each host is a
 direct child of the residual main root. Siblings may use independent
-arrangements and sequences. A sequence with keeps, a generated heading
-or another bound arrangement cannot be an input to an arrangement.
-The host remains indivisible. Content-height templates are unsupported.
+arrangements and sequences. A direct child can carry one checked
+paragraph sequence with keeps and an optional prepared heading.
+If the child has a prepared heading, supply its whole checked input
+in the original slot. Only the panel gets an entry in `Interiors`.
+The panel stays indivisible. Nested arrangements and content-height
+templates are unsupported.
 
-The executor implements both `layout.ContainerExecutor` and
+**A warning in a column.** In the [runnable example](../../tyse-api/internal/integration/columns_warning_example_test.go)
+the application calls the producer once and closes its execution and
+borrowed layout service. It passes the resulting whole warning and the
+second block to `compose.NewContainer`, binds the panel and opens a
+separate formatter execution for search. The session remains live.
+
+At 412 × 170 px, an [independent fit](../../tyse-api/internal/integration/columns_warning_standalone_test.go)
+can place the heading, P1 and two lines of P2. In an 836 × 170 px
+frame, the panel offers the same 412 px to each column with a 12 px gap.
+The row needs 268.375 px of height. A trial starting at the panel
+returns `NoFit` if this is the only receiver. The [retry](../../tyse-api/doc/B1.7-PLAN.md#8-prove-deferral-page-search-and-source-ownership)
+starts both children from the beginning. A 556 × 357 px frame takes
+the whole row on two 272 px tracks.
+
+**Execution.** The executor implements both `layout.ContainerExecutor` and
 `content.ArrangementExecutor`. A forwarding adapter must expose both.
 Binding checks the exact parent and ordinals. At dispatch the adapter
 matches the capability and ordered native inputs against the borrowed
-view. Public reentry into the active document session still returns
+view, including the identity of each child sequence. The same program
+serves measurement and complete layout within a request. Public reentry
+into the active document session still returns
 `content.ErrSessionBusy`. Register only independent services. The
 formatter uses its request's services, which expire on return.
 
@@ -462,9 +499,13 @@ the translated bounds, including descendant overflow.
 
 **Breaks, anchors and work.** Forced stops at the host edges survive.
 An effective stop inside the host fails `NewPagination` with
-`ErrInvalidRequest` and `layout.ErrUnsupportedFit`. The
+`ErrInvalidRequest` and `layout.ErrUnsupportedFit`. This includes a
+[stop before P2](../page_arrangement_stops_test.go) that would be legal
+for a top-level warning with H kept with P1. The
 [placement checks](../content/arrangement_placement.go) recover text
-events and structural edges from the selected children. Owning links
+events and structural edges from the selected children. Each generated
+heading must match its own child's prepared owner and group. It has
+no authored edges or anchor events. Owning links
 activate once at the planned affinity. The outer paragraph list and
 split score exclude the children's internal line breaks. Discarded
 trials have no effect on the registers or anchor state.

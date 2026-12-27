@@ -98,6 +98,11 @@ func checkInteriorError(t *testing.T, host PreparedInput, got PreparedInterior, 
 	if got.Valid() || got.preparation.Valid() || got.host.Valid() || got.prefix != (Box{}) || got.children != nil || got.keeps != nil || got.arrangement != nil {
 		t.Fatal("failed binding published a partial result")
 	}
+	checkInteriorCause(t, host, err, ordinal, cause)
+}
+
+func checkInteriorCause(t *testing.T, host PreparedInput, err error, ordinal int, cause error) {
+	t.Helper()
 	var detail *PreparationError
 	if !errors.Is(err, cause) || !errors.As(err, &detail) || detail.Stage != StageAccess || detail.Owner != host.Root() {
 		t.Fatalf("expected a located %v, got %v", cause, err)

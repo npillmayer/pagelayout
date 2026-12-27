@@ -582,12 +582,23 @@ if err != nil { return err }
 defer session.Close()
 ```
 
-Declare at most one prefix per host. The host must be a direct block of
-the residual root containing one or more [authored paragraph blocks](#bind-an-authored-interior).
+Declare at most one prefix per host. The section must contain one or
+more [authored paragraph blocks](#bind-an-authored-interior).
 Supply one resolved style with normal whitespace and text that survives
 whitespace processing. The engine fills an omitted `Origin.Template` with
 the section's source identity. A conflicting template fails validation.
-All groups share one preflight and one session.
+
+With `Parent` omitted, the section must be a direct child of the residual
+root. For a section immediately inside a top-level panel, set
+`heading.Parent = panel.Source` before calling `PrepareWithPrefixes`.
+Use the panel's `SourceInfo` from the same document. The panel and section
+must each occupy one direct, static block slot under their respective
+parents in both the HTML and the normalized tree. The section remains
+the heading's host. Several sections can share a panel, but the panel
+cannot also declare its own heading.
+
+All document groups come first, followed by headings in normalized host
+order across both levels. All groups share one preflight and one session.
 
 For a section between paragraphs A and B, the three orders serve
 different purposes.
@@ -599,14 +610,16 @@ different purposes.
 | Bound section at its opening | H, P1, P2, P3 | Keep ranges and available breaks |
 
 Preparation alone leaves the section's children and page breaks unchanged.
-To include the heading, [bind it with the authored paragraphs](#bind-a-prepared-heading)
-and install the binding in the fitter. See the [preparation tests](prefix_test.go).
+For a top-level section, [bind the heading with the authored paragraphs](#bind-a-prepared-heading)
+and install the binding in the fitter. For a section inside a top-level
+panel, [check the sequence in its original slot](#bind-a-sequence-to-a-child).
+See the [preparation tests](prefix_test.go).
 
 ### Inspect a prepared heading
 
-Find the section's original `hostBox` among the residual root's children
-by matching the `Source` field returned by `Box.Info()` to the observed
-`src.Source`. The [Go example](../../tyse-api/compose/admonition_example_test.go)
+Find the section's original `hostBox` among the children of the residual
+root or the declared panel. Match the `Source` field returned by `Box.Info()`
+to the observed `src.Source`. The [Go example](../../tyse-api/compose/admonition_example_test.go)
 performs this lookup. The following inspection also works after session closure.
 
 ```go
@@ -632,7 +645,7 @@ Use `doc.TextSource` for the authored text, including the bold filename.
 
 ### Bind a prepared heading
 
-Given the section's original `hostBox` and the preparation above, collect
+Given a top-level section's original `hostBox` and the preparation above, collect
 the whole heading and each original paragraph block in order. The initial
 call to `Children` still returns just the authored blocks.
 
@@ -761,6 +774,78 @@ checks the planned breaks before search. For a receiver too short to
 hold the pending pair, a successful exhaustive fit can instead return
 no progressing choice. Retry the same continuation in another receiver.
 
+## Bind a sequence to a child
+
+When a warning section is a direct child of a top-level panel, use
+[`BindSequenceChild`](sequence_child.go). Obtain the whole section and
+its paragraph owners from the same preparation as the panel. For a
+[prepared heading](#bind-a-prepared-heading), collect `host`, `items`
+and `keeps` as above, using the section for `hostBox`. Bind them at
+the panel's original child slot.
+
+```go
+panel, err := content.NewPreparedInput(prepared, panelBox, content.FitContinuation{})
+if err != nil { return err }
+warning, err := content.BindSequenceChild(panel, host, keeps, items...)
+if err != nil { return err }
+```
+
+The panel must qualify as an [arrangement host](#arrange-the-original-child-blocks).
+The section's authored subtree must meet the same restrictions as an
+arrangement child. Without a prepared heading, supply just the paragraph
+owners and any desired keeps. With a heading, the opening keep covers
+H and at least P1.
+
+The returned `warning` is a whole `PreparedInput`. Copy it to preserve the
+checked sequence. Checking it requires no live session and leaves the
+document unchanged. For example, `prepared.Children(warning.Root(), content.FitContinuation{})`
+still lists P1–P3. The way you open the section determines its breaks.
+
+| Input | What the fitter can select |
+| --- | --- |
+| A fresh input from `warning.Root()` with a zero continuation | The original authored paragraphs with their ordinary breaks. |
+| `warning` passed to [`NewFitterForInput`](#fit-the-checked-child-independently) | Legal prefixes of the checked sequence. The opening includes H and all of P1. |
+| `warning` in its original slot in [`BindArrangement`](#arrange-the-original-child-blocks) | The panel with all its children complete, or a break outside the panel. Install only the panel's binding. |
+
+For a failure, inspect `PreparationError.Owner` before interpreting
+`InteriorChildError.Ordinal`. The panel identifies a child slot, when
+known. The section identifies a submitted paragraph position, counting H
+as position zero. See the [binding tests](sequence_child_test.go) and
+[scope checks](sequence_child_scope_test.go).
+
+### Fit the checked child independently
+
+Pass the checked `warning` and its matching idle session to
+[`NewFitterForInput`](fit.go). The width applies to the section.
+Its own padding and borders reduce the width available for text.
+The panel and the neighboring column contribute no geometry.
+
+```go
+fitter, err := content.NewFitterForInput(warning, session)
+if err != nil { return err }
+choices, err := content.Fit(ctx, prepared, session, fitter,
+    content.FitRequest{Width: 412, Height: 170}, groupFitter)
+if err != nil { return err }
+```
+
+Use the [usual selection and resume rules](#fit-a-finite-receiver-and-resume).
+If a selected prefix finishes H and P1 and splits P2, its continuation
+retains P2's exact checkpoint. A narrower receiver can reflow the suffix.
+Only the first fragment gets H and the top edge. Only the last gets the
+bottom edge. For a complete layout in one request, set `Complete: true`
+and omit `Height`.
+
+Opening a whole input again creates a fresh program. To resume, keep
+the original fitter or use `NewFitterFrom` with the selected continuation.
+If you already have a `PreparedInput` carrying that continuation,
+`NewFitterForInput` also reopens the exact program. In each case pass
+the continuation in the fit or measurement request. A zero request
+checkpoint starts the program from the beginning.
+
+Use `fitter.EmptyRange` to account for a heading above empty paragraphs.
+See the [independent fits](sequence_child_fit_test.go) and
+[program and session checks](sequence_child_program_test.go).
+
 ## Arrange the original child blocks
 
 Use [`BindArrangement`](arrangement.go) when a formatter needs to choose
@@ -797,13 +882,38 @@ Binding uses immutable data. It requires no session and runs no callback.
   source order from the same preparation. Suppressed and routed
   children have no slot. An empty paragraph still counts.
 - Each block may contain an ordinary paragraph with styled runs or
-  further authored blocks. Mixed inline and block siblings, inline
-  atomics, visible list markers, custom or generated interiors, tables,
-  nested arrangements and a prepared host prefix are unsupported.
+  further authored blocks. A direct child may carry a [checked
+  sequence](#bind-a-sequence-to-a-child) with keeps and an optional
+  prepared heading. A prepared heading on that child requires its
+  checked sequence. Mixed inline and block siblings, inline atomics,
+  visible list markers, custom interiors, tables, nested arrangements
+  and a prefix on the panel itself are unsupported.
 - A binding failure reports a `*content.PreparationError` at the host.
   For a child mismatch inspect `*content.InteriorChildError` for the
   zero-based ordinal. Install one binding per host. A capability already
   used by another arrangement or a load-time container conflicts.
+
+For the [warning example](../../tyse-api/compose/README.md#use-the-whole-warning-in-a-column),
+use the `panel` and `warning` from [the child binding](#bind-a-sequence-to-a-child)
+and the whole input `right` for the panel's second block. Build the
+arrangement as follows, even if you have already tried
+[filling the warning independently](#fit-the-checked-child-independently).
+
+```go
+key, err := layout.NewCapability("columns")
+if err != nil { return err }
+columns := []content.PreparedInput{warning, right}
+interior, err := content.BindArrangement(panel, key, columns...)
+if err != nil { return err }
+```
+
+Keep `columns` for `view.Check(key, columns...)` during dispatch.
+Copies of `warning` work. A continuation belongs to an independent fit
+and cannot replace the whole child in a binding.
+Calling `BindSequenceChild` again creates a distinct declaration,
+even for the same section and identical keeps. The heading participates
+in both measurement and complete layout. The [native row tests](arrangement_sequence_test.go)
+show how a narrower track increases the height of the whole panel.
 
 For manual trials install the bindings with `NewFitterWithInteriors`
 on the residual root. Pass the executor in `FitRequest.Containers` or
@@ -874,10 +984,11 @@ and arrival at an optional `Stop`. Obtain a structural stop with
 A structural edge inside a keep remains inspectable. Using that edge
 as a stop returns `layout.ErrUnsupportedFit`.
 
-Resume with the exact `Continuation`, the same fitter and its matching live
-preparation/session. `End()` and `End().Logical()` are inspection coordinates,
-not replacement continuations. Use `Compare` rather than sorting raw offsets.
-A different fitter has different cursor identity even for the same source.
+Resume with the exact `Continuation` and its matching live preparation
+and session. Use the same fitter or reopen its program with `NewFitterFrom`.
+`End()` and `End().Logical()` are inspection coordinates. Use `Compare` to
+order them. A fresh program has different cursor identity even for the same
+source.
 
 Failed or interrupted calls return nil, never a partial choice set. An empty
 successful set means no fit. `ErrFitInterrupted` identifies voluntary interruption.

@@ -78,6 +78,88 @@ func TestPreparedPrefixAmbiguousHost(t *testing.T) {
 	rejectPrefixes(t, d, ErrInvalidPreparation, prefixFor(t, d, "warning", "H"))
 }
 
+const prefixPanel = `<body><div id="panel"><section id="w"><p>A</p></section><section id="r"><p>B</p></section></div></body>`
+
+func TestPreparedPrefixChildDeclaration(t *testing.T) {
+	d := loaded(t, prefixPanel, LoadOptions{SourceName: "panel.html"})
+	q := childPrefixFor(t, d, "panel", "w", "H")
+	outer := prefixFor(t, d, "panel", "Title")
+	rejectPrefixes(t, d, ErrInvalidPreparation, q, q)
+	rejectPrefixes(t, d, ErrInvalidPreparation, outer, q)
+	rejectPrefixes(t, d, ErrInvalidPreparation, q, outer)
+	// Resolving one child's parent does not implicitly opt in its sibling.
+	rejectPrefixes(t, d, layout.ErrUnsupportedCapability, q, prefixFor(t, d, "r", "H"))
+
+	panel := d.Residual().Root.node().Children[0]
+	parent := Box{d.material, d.Residual().Tree, panel.BoxID}
+	for _, tc := range []struct {
+		name   string
+		change func(*ParagraphPrefix)
+	}{
+		{"parent path", func(q *ParagraphPrefix) { q.Parent.Path += "/div[1]" }},
+		{"parent name", func(q *ParagraphPrefix) { q.Parent.Name = "other.html" }},
+		{"partial parent", func(q *ParagraphPrefix) { q.Parent.NodeID = 0 }},
+		{"unknown parent", func(q *ParagraphPrefix) { q.Parent.NodeID = ^layout.NodeID(0) }},
+		{"wrong parent", func(q *ParagraphPrefix) { q.Parent = materialSource(t, d, "r").Source }},
+		{"host path", func(q *ParagraphPrefix) { q.Host.Path += "/p[1]" }},
+		{"parent as template", func(q *ParagraphPrefix) { q.Text.Origin.Template = parent.SourceIdentity() }},
+		{"other document", func(q *ParagraphPrefix) {
+			q.Document = loaded(t, prefixPanel, LoadOptions{SourceName: "panel.html"}).SourceID()
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bad := q
+			tc.change(&bad)
+			rejectPrefixes(t, d, ErrInvalidPreparation, bad)
+		})
+	}
+}
+
+func TestPreparedPrefixChildProfile(t *testing.T) {
+	for _, tc := range []struct{ name, body string }{
+		{"deeper", `<article><div id="panel"><section id="w"><p>A</p></section></div></article>`},
+		{"routed parent", `<div id="panel" style="flow-into:notes"><section id="w"><p>A</p></section></div>`},
+		{"suppressed parent", `<div id="panel" style="display:none"><section id="w"><p>A</p></section></div>`},
+		{"routed host", `<div id="panel"><section id="w" style="flow-into:notes"><p>A</p></section></div>`},
+		{"suppressed host", `<div id="panel"><section id="w" style="display:none"><p>A</p></section></div>`},
+		{"mixed", `<div id="panel"><section id="w">Text<p>A</p></section></div>`},
+		{"empty", `<div id="panel"><section id="w"></section></div>`},
+		{"wrapped paragraph", `<div id="panel"><section id="w"><div><p>A</p></div></section></div>`},
+		{"visible marker", `<div id="panel"><section id="w"><p style="display:list-item;list-style:disc">A</p></section></div>`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := loaded(t, "<body>"+tc.body+"</body>", LoadOptions{})
+			rejectPrefixes(t, d, layout.ErrUnsupportedCapability, childPrefixFor(t, d, "panel", "w", "H"))
+		})
+	}
+}
+
+// Vary only the normalized tree. The original source chain still matches.
+func TestPreparedPrefixChildMembership(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		cause  error
+		change func(root, parent, host *layout.LayoutNode)
+	}{
+		{"ambiguous parent", ErrInvalidPreparation, func(root, parent, host *layout.LayoutNode) { root.Children = append(root.Children, parent) }},
+		{"ambiguous host", ErrInvalidPreparation, func(root, parent, host *layout.LayoutNode) { parent.Children = append(parent.Children, host) }},
+		{"moved host", layout.ErrUnsupportedCapability, func(root, parent, host *layout.LayoutNode) {
+			parent.Children = parent.Children[1:]
+			root.Children = append(root.Children, host)
+		}},
+		{"positioned parent", layout.ErrUnsupportedCapability, func(root, parent, host *layout.LayoutNode) { parent.Style.Position = layout.PositionFixed }},
+		{"positioned host", layout.ErrUnsupportedCapability, func(root, parent, host *layout.LayoutNode) { host.Style.Position = layout.PositionFixed }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := loaded(t, prefixPanel, LoadOptions{})
+			root := d.Residual().Root.node()
+			parent := root.Children[0]
+			tc.change(root, parent, parent.Children[0])
+			rejectPrefixes(t, d, tc.cause, childPrefixFor(t, d, "panel", "w", "H"))
+		})
+	}
+}
+
 func TestPreparedPrefixFailureAndCleanup(t *testing.T) {
 	d := loaded(t, prefixWarning, LoadOptions{})
 	q := prefixFor(t, d, "warning", "H")

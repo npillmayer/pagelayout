@@ -18,6 +18,13 @@ func prefixFor(t *testing.T, d *Document, id, text string) ParagraphPrefix {
 	return ParagraphPrefix{Document: d.SourceID(), Host: materialSource(t, d, id).Source, Text: textRequest(text, "normal")}
 }
 
+func childPrefixFor(t *testing.T, d *Document, parent, id, text string) ParagraphPrefix {
+	t.Helper()
+	q := prefixFor(t, d, id, text)
+	q.Parent = materialSource(t, d, parent).Source
+	return q
+}
+
 func preparePrefixes(t *testing.T, d *Document, m Preparer, qs ...ParagraphPrefix) (*PreparedSnapshot, *PreparationSession) {
 	t.Helper()
 	p, s, err := PrepareWithPrefixes(d, m, qs...)
@@ -133,32 +140,51 @@ func TestPreparedPrefixDocument(t *testing.T) {
 func TestPreparedPrefixOccurrences(t *testing.T) {
 	structure := structuredWarning(t)
 	d := loaded(t, `<body><section id="one"><p>A</p></section><aside></aside>
+		<div id="panel"><section id="left"><p>A</p></section><section id="right"><p>A</p></section></div>
 		<section id="two"><p>A</p></section><div style="flow-into:notes">Note</div></body>`,
 		LoadOptions{ResolveStructure: func(src SourceInfo) (Structure, bool, error) {
 			return structure, src.Name == "aside", nil
 		}})
 	a, b := prefixFor(t, d, "one", "H"), prefixFor(t, d, "two", "H")
-	p, s := preparePrefixes(t, d, &mockPreparer{}, b, a)
-	q, other := preparePrefixes(t, d, &mockPreparer{}, a, b)
+	left, right := childPrefixFor(t, d, "panel", "left", "H"), childPrefixFor(t, d, "panel", "right", "H")
+	// Declaration order and identical titles must not affect host order.
+	m := &mockPreparer{}
+	p, s := preparePrefixes(t, d, m, b, right, left, a)
+	q, other := preparePrefixes(t, d, &mockPreparer{}, a, left, right, b)
 	if p.ID() == q.ID() {
 		t.Fatal("preparations share identity")
 	}
 	main := d.Residual().Root
 	hosts := interiorChildren(t, p, main)
+	panel := hosts[2].Root()
+	children := interiorChildren(t, p, panel)
+	if _, ok := p.Prefix(panel); ok || len(children) != 2 {
+		t.Fatal("declaring child prefixes changed the parent")
+	}
+	order := []Box{hosts[0].Root(), children[0].Root(), children[1].Root(), hosts[3].Root()}
 	base := append(d.Groups(main.tree), d.Groups(d.Branches("notes")[0].Tree)...)
 	groups := p.Groups()
-	if len(groups) != len(base)+2 || !reflect.DeepEqual(groups[:len(base)], base) {
+	if len(groups) != len(base)+len(order) || !reflect.DeepEqual(groups[:len(base)], base) {
 		t.Fatal("changed the original structure or named flow")
+	}
+	if m.preflights != 1 || len(m.inputs) != len(groups) || len(m.calls) != len(groups) {
+		t.Fatal("expected a single preparation including all headings")
+	}
+	for i, g := range groups {
+		if m.inputs[i].Group != g.Group || m.calls[i] != g.Group {
+			t.Fatalf("group %d: different preflight, preparation or publication order", i)
+		}
 	}
 	seen := map[layout.BoxID]bool{}
 	for id := range d.material.trees[main.tree].nodes {
 		seen[id] = true
 	}
-	for i, host := range []Box{hosts[0].Root(), hosts[2].Root()} {
+	for i, host := range order {
 		g := groups[len(base)+i]
 		h, ok := p.Prefix(host)
 		k, found := q.Prefix(host)
-		if !ok || !found || h.Root() != g.Owner || g.Generated.Template != host.SourceIdentity() ||
+		info, _ := host.Info()
+		if !ok || !found || h.Root() != g.Owner || g.Source != info.Source || g.Generated.Template != host.SourceIdentity() ||
 			h.Root().id != k.Root().id || h.Root().SourceIdentity() == k.Root().SourceIdentity() {
 			t.Fatal("wrong host order or source qualification", i)
 		}

@@ -71,7 +71,9 @@ func TestArrangementBinding(t *testing.T) {
 	a := in.arrangement
 	clear(a.block.Children())
 	if a.block.Capability() != key || a.block.Fixed().Valid() || !slices.Equal(a.block.Children(), refs) ||
-		!slices.Equal(a.children, roots) || !reflect.DeepEqual(root.node(), before) {
+		!slices.EqualFunc(a.children, roots, func(c arrangementChild, root Box) bool {
+			return c.root == root && c.sequence == nil
+		}) || !reflect.DeepEqual(root.node(), before) {
 		t.Fatal("lost the original ordered subtrees or changed the source")
 	}
 	if m.preflights != 1 || len(m.calls) != len(p.Groups()) || len(m.released) != len(m.calls) {

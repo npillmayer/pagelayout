@@ -12,9 +12,11 @@ var ErrExpiredChildAccess = errors.New("arrangement child access has expired")
 
 // ChildMeasurements borrows the parent's preparation for one synchronous
 // arrangement request. Check verifies the capability and ordered whole
-// inputs against [BindArrangement]. Measure uses the zero-based source
-// ordinal and a containing width in CSS pixels. Pass the request context
-// or a derived context so cancellation and enclosing work limits apply.
+// inputs against [BindArrangement], including each checked sequence.
+// Copies match. Rebinding the same sequence produces a distinct input.
+// Measure uses the zero-based source ordinal and a containing width in
+// CSS pixels. Pass the request context or a derived context so cancellation
+// and enclosing work limits apply.
 //
 // Use the view serially. A failed operation fails the request even if
 // ignored. All copies expire when the request returns. A measurement
@@ -146,7 +148,7 @@ func (v childMeasurements) Check(key layout.Capability, inputs ...PreparedInput)
 	}
 	for i, child := range a.children {
 		if i >= len(inputs) || inputs[i].prepared.data != r.state.prepared ||
-			inputs[i].root != child || inputs[i].from.Valid() {
+			inputs[i].root != child.root || inputs[i].from.Valid() || inputs[i].sequence != child.sequence {
 			return r.invalidChild(i)
 		}
 	}
@@ -174,8 +176,9 @@ func (r *childRequest) withChild(ctx context.Context, ordinal int, use func(*Fit
 	r.busy = true
 	defer func() { r.busy = false }()
 	if r.fitters[ordinal] == nil {
-		root := r.binding.arrangement.children[ordinal]
-		f, err := r.state.newFitter(root, FitContinuation{}, nil)
+		child := r.binding.arrangement.children[ordinal]
+		input := PreparedInput{prepared: PreparedSnapshot{r.state.prepared}, root: child.root, sequence: child.sequence}
+		f, err := r.state.newFitter(input, nil)
 		if err != nil {
 			return r.latch(err)
 		}

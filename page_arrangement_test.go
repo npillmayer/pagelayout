@@ -44,6 +44,17 @@ func bindPageColumns(t *testing.T, cfg *PaginationConfig, index int) *pageColumn
 		t.Fatal(err)
 	}
 	probe := &pageColumns{key: key, host: host.Root(), inputs: preparedPageChildren(t, cfg.Prepared, host.Root())}
+	// A prefixed section uses the same opening keep as prefixPageConfig.
+	// Only the article receives a main-flow binding.
+	for i, child := range probe.inputs {
+		if h, ok := cfg.Prepared.Prefix(child.Root()); ok {
+			leaves := append([]content.PreparedInput{h}, preparedPageChildren(t, cfg.Prepared, child.Root())...)
+			probe.inputs[i], err = content.BindSequenceChild(host, child, []layout.ParagraphKeep{{Start: 0, End: 2}}, leaves...)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	in, err := content.BindArrangement(host, key, probe.inputs...)
 	if err != nil {
 		t.Fatal(err)

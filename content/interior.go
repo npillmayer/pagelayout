@@ -70,8 +70,8 @@ func (host PreparedInput) interiorError(ordinal int, cause error, message string
 
 func (host PreparedInput) checkInteriorHost() error {
 	doc := host.prepared.Document()
-	if doc == nil || !host.prepared.Covers(host.root) || host.from.Valid() {
-		return host.interiorError(-1, ErrInvalidPreparation, "expected a whole host from a document preparation")
+	if doc == nil || !host.prepared.Covers(host.root) || !host.unboundWhole() {
+		return host.interiorError(-1, ErrInvalidPreparation, "expected a whole unbound host from a document preparation")
 	}
 	main := doc.Residual().Root
 	if !authoredBlockUnder(host.root, main) || !slices.Contains(main.node().Children, host.root.node()) {
@@ -83,7 +83,7 @@ func (host PreparedInput) checkInteriorHost() error {
 // Derive obligations from the whole source. Check each position before
 // reporting a length mismatch, even when two children have identical text.
 // first is the submitted ordinal of the first authored block.
-func (host PreparedInput) checkInteriorChildren(children []PreparedInput, first int, accepts func(Box, Box) bool) error {
+func (host PreparedInput) checkInteriorChildren(children []PreparedInput, first int, check func(int, PreparedInput) error) error {
 	p := &host.prepared
 	required, err := p.Children(host.root, FitContinuation{})
 	if err != nil {
@@ -99,10 +99,10 @@ func (host PreparedInput) checkInteriorChildren(children []PreparedInput, first 
 			return host.interiorError(i, ErrInvalidPreparation, "expected a block from the host's preparation")
 		}
 		if got.from.Valid() || got.root != want.Box || want.Ordinal != ordinal || want.Continued {
-			return host.interiorError(i, ErrInvalidPreparation, "expected the whole original block at this position")
+			return host.interiorError(i, ErrInvalidPreparation, "expected the whole block at this position")
 		}
-		if !accepts(got.root, host.root) {
-			return host.interiorError(i, layout.ErrUnsupportedCapability, "unsupported authored block or subtree")
+		if err := check(i, got); err != nil {
+			return err
 		}
 	}
 	if count := first + len(required); len(children) > count {
@@ -143,6 +143,12 @@ func BindSequenceWithKeeps(host PreparedInput, keeps []layout.ParagraphKeep, chi
 	if err := host.checkInteriorHost(); err != nil {
 		return PreparedInterior{}, err
 	}
+	return host.bindSequence(keeps, children)
+}
+
+// The caller checks where the host belongs. Both a top-level host and a
+// child in its original slot must cover the same ordered paragraph list.
+func (host PreparedInput) bindSequence(keeps []layout.ParagraphKeep, children []PreparedInput) (PreparedInterior, error) {
 	if len(children) == 0 {
 		return PreparedInterior{}, host.interiorError(0, ErrInvalidPreparation, "empty sequence")
 	}
@@ -153,12 +159,12 @@ func BindSequenceWithKeeps(host PreparedInput, keeps []layout.ParagraphKeep, chi
 	firstAuthored := 0
 	if prefixed {
 		got := children[0]
-		if got.prepared.ID() != p.ID() || got.root != prefix.root || !p.Covers(got.root) || got.from.Valid() {
+		if got.prepared.ID() != p.ID() || got.root != prefix.root || !p.Covers(got.root) || !got.unboundWhole() {
 			return PreparedInterior{}, host.interiorError(0, ErrInvalidPreparation, "expected the whole prefix prepared for this host")
 		}
 		firstAuthored = 1
 	}
-	if err := host.checkInteriorChildren(children, firstAuthored, p.ownsAuthoredParagraph); err != nil {
+	if err := host.checkInteriorChildren(children, firstAuthored, host.checkParagraph); err != nil {
 		return PreparedInterior{}, err
 	}
 	if err := layout.ValidateParagraphKeeps(keeps, len(children)); err != nil {
@@ -197,8 +203,14 @@ func authoredParagraphUnder(block, parent Box) bool {
 	return authoredBlockUnder(block, parent) && len(children) == 1 && children[0].Box == layout.BoxAnonymousInline
 }
 
-func (p *PreparedSnapshot) ownsAuthoredParagraph(block, parent Box) bool {
-	return p.authoredParagraph(block, parent) != nil
+func (host PreparedInput) checkParagraph(i int, child PreparedInput) error {
+	if child.sequence != nil {
+		return host.interiorError(i, ErrInvalidPreparation, "expected an unbound paragraph")
+	}
+	if host.prepared.authoredParagraph(child.root, host.root) == nil {
+		return host.interiorError(i, layout.ErrUnsupportedCapability, "expected an authored paragraph")
+	}
+	return nil
 }
 
 func (p *PreparedSnapshot) authoredParagraph(block, parent Box) *GroupInput {
@@ -246,7 +258,7 @@ func (p *PreparedSnapshot) interiorBindings(root Box, interiors []PreparedInteri
 			}
 			keys[key] = true
 		}
-		if err := in.checkSubtree(); err != nil {
+		if err := in.checkSubtree(p); err != nil {
 			return nil, fitFailure(in.host, err)
 		}
 		pending[in.host] = in
@@ -254,7 +266,7 @@ func (p *PreparedSnapshot) interiorBindings(root Box, interiors []PreparedInteri
 	return pending, nil
 }
 
-func (in PreparedInterior) checkSubtree() error {
+func (in PreparedInterior) checkSubtree(p *PreparedSnapshot) error {
 	// Prefixes have no slot in the authored tree but count in diagnostics.
 	fail := func(i int, message string) error {
 		if in.prefix.Valid() {
@@ -273,8 +285,12 @@ func (in PreparedInterior) checkSubtree() error {
 		}
 		if a := in.arrangement; a != nil {
 			want := Box{in.host.owner, in.host.tree, n.BoxID}
-			if a.children[i] != want {
+			child := a.children[i]
+			if child.root != want {
 				return fail(i, "conflicting arrangement subtree")
+			}
+			if err := child.checkSequence(p, in.host, i); err != nil {
+				return &InteriorChildError{Ordinal: i, Err: err}
 			}
 		} else if in.children[i] == nil || in.children[i].BoxID != n.BoxID {
 			return fail(i, "conflicting sequence subtree")
@@ -303,33 +319,20 @@ func (p *PreparedSnapshot) interiorRoot(root Box, interiors []PreparedInterior) 
 		if !ok {
 			continue
 		}
-		host := *child
-		host.Children = in.children // nil for an arrangement, whose children have separate fitters
-		switch {
-		case in.arrangement != nil:
+		if in.arrangement != nil {
 			// Only the formatter can place these children. CSS sees one
 			// contained leaf with the original identity, style and edges.
+			host := *child
+			host.Children = nil
 			host.Box, host.FC, host.EstablishesBFC = layout.BoxCustom, layout.FCBlock, true
 			host.Custom = in.arrangement.block
 			tree.addArrangement(in, &host)
 			main.Children[i] = &host
-		case in.prefix != (Box{}):
-			kept, err := tree.addPrefix(p, in, &host)
+		} else {
+			main.Children[i], err = tree.installSequence(p, in)
 			if err != nil {
 				return nil, err
 			}
-			main.Children[i] = kept
-		case len(in.keeps) == 0:
-			host.Children = slices.Clone(in.children)
-			main.Children[i] = &host
-		default:
-			// WithParagraphKeeps checks and copies the submitted list.
-			// Its ordinals must refer to the accepted paragraph owners.
-			kept, err := layout.WithParagraphKeeps(&host, in.keeps)
-			if err != nil {
-				return nil, fitFailure(in.host, err)
-			}
-			main.Children[i] = kept
 		}
 		delete(pending, box)
 	}

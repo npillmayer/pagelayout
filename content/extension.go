@@ -8,32 +8,41 @@ import (
 	"github.com/npillmayer/css-box-layout/layout"
 )
 
-// PreparedInput is an engine-facing immutable prepared scope, including an
-// exact available checkpoint. It carries no service, callback or facade type.
-// It is not a new public content model: facades adapt their Content to this
-// native preparation/root/continuation association at the engine boundary.
+// PreparedInput is an immutable prepared scope at the engine boundary.
+// It carries no service or callback. Copy the value to preserve its exact
+// checkpoint or the child sequence checked by [BindSequenceChild].
 type PreparedInput struct {
 	prepared PreparedSnapshot
 	root     Box
 	from     FitContinuation
+	sequence *childSequence
 }
 
-// NewPreparedInput validates native root/preparation/checkpoint association and
-// copies the snapshot wrapper. It performs no backend work or source advancement.
+// NewPreparedInput validates the root, preparation and checkpoint and copies
+// the snapshot wrapper. With a zero checkpoint it always selects the original
+// source, even if a separate input for that root carries a child sequence.
+// It performs no backend work or source advancement.
 func NewPreparedInput(p *PreparedSnapshot, root Box, from FitContinuation) (PreparedInput, error) {
 	if _, err := p.Children(root, from); err != nil {
 		return PreparedInput{}, err
 	}
-	return PreparedInput{*p, root, from}, nil
+	return PreparedInput{prepared: *p, root: root, from: from}, nil
 }
 
 // Valid reports whether i holds a checked prepared scope.
 func (i PreparedInput) Valid() bool { return i.prepared.ID().Valid() }
 
+// A binding that stores only a root must preserve all the input's meaning.
+func (i PreparedInput) unboundWhole() bool {
+	return i.Valid() && !i.from.Valid() && i.sequence == nil
+}
+
 // Prepared returns an independent handle to the immutable preparation.
 func (i PreparedInput) Prepared() *PreparedSnapshot { p := i.prepared; return &p }
 
 // Root identifies the source block or paragraph of the prepared scope.
+// The same root can have several distinct sequence bindings and checkpoints.
+// Pass the original input to [NewFitterForInput] to preserve them.
 func (i PreparedInput) Root() Box { return i.root }
 
 // Continuation returns the exact checkpoint, or zero for a whole block.
