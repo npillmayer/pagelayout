@@ -78,7 +78,7 @@ func (t *fitTree) installSequence(p *PreparedSnapshot, in PreparedInterior) (*la
 // before CSS validates the combined order, then check every supplemental
 // box against the whole main tree, including other hosts.
 func (t *fitTree) addPrefix(p *PreparedSnapshot, in PreparedInterior, host *layout.LayoutNode) (*layout.LayoutNode, error) {
-	prefix := p.data.prefixes.owners[in.host]
+	prefix := p.data.prefixes.byHost[in.host].owner
 	fail := func(err error) (*layout.LayoutNode, error) {
 		info, _ := in.host.Info()
 		h, _ := prefix.Info()
@@ -117,25 +117,47 @@ func prefixNodes(host *layout.LayoutNode) [prefixBoxCount]*layout.LayoutNode {
 	return [prefixBoxCount]*layout.LayoutNode{owner, group, group.Children[0]}
 }
 
-// Keep only the projected host's declaration or prefix. A formatted
-// leaf has no CSS children.
-func (t *fitTree) project(child Box) *fitTree {
-	if t == nil || t.hosts[child] == nil {
+// project uses the slot in the fitted order, including any prefix. The
+// checkpoint owns progress. The program must still describe the entire
+// child subtree so that a zero continuation can start it afresh.
+func (t *fitTree) project(child ChildInfo) *fitTree {
+	if t == nil {
 		return nil
 	}
-	node := t.hosts[child]
-	if node.Custom.Valid() {
-		sub := &fitTree{root: node}
-		sub.addArrangement(t.arrangements[node.Custom.Capability()], node)
-		return sub
+	root := t.root.Children[child.Ordinal]
+	if root == child.Box.node() {
+		return nil
 	}
-	sub := &fitTree{
-		root:  node,
-		hosts: map[Box]*layout.LayoutNode{child: node},
-		extra: make(map[layout.BoxID]prefixBox),
+	sub := &fitTree{root: root, hosts: make(map[Box]*layout.LayoutNode)}
+	// Follow only private copies. A shared source node cannot contain
+	// a binding, and a changed host owns the rest of its subtree.
+	var collect func(*layout.LayoutNode)
+	collect = func(node *layout.LayoutNode) {
+		box := Box{child.Box.owner, child.Box.tree, node.BoxID}
+		if node == box.node() {
+			return
+		}
+		if t.hosts[box] == nil {
+			for _, n := range node.Children {
+				collect(n)
+			}
+			return
+		}
+		if node.Custom.Valid() {
+			sub.addArrangement(t.arrangements[node.Custom.Capability()], node)
+			return
+		}
+		sub.hosts[box] = node
+		if sub.extra == nil {
+			sub.extra = make(map[layout.BoxID]prefixBox)
+		}
+		for _, n := range prefixNodes(node) {
+			sub.extra[n.BoxID] = t.extra[n.BoxID]
+		}
 	}
-	for _, n := range prefixNodes(node) {
-		sub.extra[n.BoxID] = t.extra[n.BoxID]
+	collect(root)
+	if len(sub.hosts) == 0 {
+		return nil // keeps alone live in the CSS checkpoint
 	}
 	return sub
 }

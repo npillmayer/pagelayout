@@ -34,7 +34,7 @@ func (i PreparedInput) Valid() bool { return i.prepared.ID().Valid() }
 
 // A binding that stores only a root must preserve all the input's meaning.
 func (i PreparedInput) unboundWhole() bool {
-	return i.Valid() && !i.from.Valid() && i.sequence == nil
+	return i.Valid() && i.from.isZero() && i.sequence == nil
 }
 
 // Prepared returns an independent handle to the immutable preparation.

@@ -9,23 +9,23 @@ import (
 // Each binding has its own identity, even when two declarations use the
 // same source and ranges. Copies of the input share this immutable record.
 type childSequence struct {
-	parent   Box
 	ordinal  int
 	interior PreparedInterior
 }
 
 // BindSequenceChild checks a paragraph sequence for one direct child of a
-// top-level arrangement host. Supply whole, unbound inputs from one document
+// document arrangement host. Supply whole, unbound inputs from one document
 // preparation. The child's authored subtree must satisfy [BindArrangement].
 // Supply every paragraph owner and any prepared prefix in the order required
-// by [BindSequenceWithKeeps]. The binding copies the owners and keeps.
+// by [BindSequenceWithKeeps]. Any prefix must name this panel in
+// [ParagraphPrefix.Parent]. The binding copies the owners and keeps.
 //
 // The returned [PreparedInput] retains the child's original root, its slot
 // under parent and the checked sequence. Its continuation is zero. Binding
 // needs no live session and leaves the document and all inputs unchanged.
 // Use [NewFitterForInput] to fit this child independently or supply it
 // in this slot to [BindArrangement]. Only the parent arrangement can be
-// installed as a top-level interior.
+// installed as a document interior.
 //
 // Failure returns a zero input and a [PreparationError]. Membership errors
 // identify parent and, when known, the child's slot. Sequence errors identify
@@ -43,11 +43,11 @@ func BindSequenceChild(parent, child PreparedInput, keeps []layout.ParagraphKeep
 	if err != nil {
 		return PreparedInput{}, err
 	}
-	in, err := child.bindSequence(keeps, leaves)
+	in, err := child.bindSequence(parent.root, keeps, leaves)
 	if err != nil {
 		return PreparedInput{}, err
 	}
-	child.sequence = &childSequence{parent: parent.root, ordinal: ordinal, interior: in}
+	child.sequence = &childSequence{ordinal: ordinal, interior: in}
 	return child, nil
 }
 
@@ -69,7 +69,8 @@ func (parent PreparedInput) sequenceChildSlot(child PreparedInput) (int, error) 
 		}
 		ordinal = c.Ordinal
 	}
-	if ordinal < 0 || !child.unboundWhole() || child.prepared.ID() != p.ID() {
+	if ordinal < 0 || !child.unboundWhole() || child.prepared.ID() != p.ID() ||
+		parent.root.node().Children[ordinal] != child.root.node() {
 		return -1, parent.interiorError(ordinal, ErrInvalidPreparation, "expected a whole unbound child of this parent in the same preparation")
 	}
 	if !p.ownsArrangementBlock(child.root, parent.root) {
@@ -82,11 +83,13 @@ func (parent PreparedInput) sequenceChildSlot(child PreparedInput) (int, error) 
 // owners, whether opened independently or through a parent arrangement.
 func (seq *childSequence) check(p *PreparedSnapshot, root Box) error {
 	in := seq.interior
+	prefix := p.data.prefixes.byHost[root]
 	if !in.Valid() || in.arrangement != nil || in.preparation != p.ID() || in.host != root ||
-		in.prefix != p.data.prefixes.owners[root] || !p.Covers(seq.parent) || !authoredBlockUnder(root, seq.parent) {
+		in.prefix != prefix.owner || (in.prefix.Valid() && prefix.panel != in.panel) ||
+		!p.Covers(in.panel) || !authoredBlockUnder(root, in.panel) {
 		return ErrInvalidPreparation
 	}
-	slots := seq.parent.node().Children
+	slots := in.panel.node().Children
 	if seq.ordinal < 0 || seq.ordinal >= len(slots) || slots[seq.ordinal] != root.node() ||
 		!slices.Equal(in.children, root.node().Children) {
 		return ErrInvalidPreparation

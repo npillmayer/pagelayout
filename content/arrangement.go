@@ -23,14 +23,14 @@ func (c arrangementChild) checkSequence(p *PreparedSnapshot, parent Box, ordinal
 		}
 		return nil
 	}
-	if c.sequence.parent != parent || c.sequence.ordinal != ordinal {
+	if c.sequence.interior.panel != parent || c.sequence.ordinal != ordinal {
 		return ErrInvalidPreparation
 	}
 	return c.sequence.check(p, c.root)
 }
 
 // BindArrangement declares an indivisible formatted interior at a whole
-// authored block directly under the residual root. Supply a distinct
+// authored block on a supported path as in [BindSequence]. Supply a distinct
 // capability per host and every participating block once, in source order.
 // Routed and suppressed children are absent. A child can own an ordinary
 // paragraph, including an empty one, or contain nested authored blocks.
@@ -87,7 +87,7 @@ func BindArrangement(host PreparedInput, key layout.Capability, children ...Prep
 	}, nil
 }
 
-// A top-level arrangement host must qualify as a static CSS custom leaf.
+// An arrangement host must qualify as a static CSS custom leaf.
 // Its style and outer edges stay at the original position in the main tree.
 func (host PreparedInput) checkArrangementProfile() error {
 	if _, ok := host.prepared.Prefix(host.root); ok {
@@ -104,7 +104,7 @@ func (host PreparedInput) checkArrangementProfile() error {
 // its prepared paragraph. An atomic would introduce another layout scope.
 func (p *PreparedSnapshot) ownsArrangementBlock(block, parent Box) bool {
 	n := block.node()
-	if !authoredBlockUnder(block, parent) || n.Style != nil && n.Style.Position != layout.PositionStatic {
+	if !authoredBlockUnder(block, parent) || !staticFlowBlock(n) {
 		return false
 	}
 	if input := p.authoredParagraph(block, parent); input != nil {

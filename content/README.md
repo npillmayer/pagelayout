@@ -588,17 +588,23 @@ Supply one resolved style with normal whitespace and text that survives
 whitespace processing. The engine fills an omitted `Origin.Template` with
 the section's source identity. A conflicting template fails validation.
 
-With `Parent` omitted, the section must be a direct child of the residual
-root. For a section immediately inside a top-level panel, set
-`heading.Parent = panel.Source` before calling `PrepareWithPrefixes`.
-Use the panel's `SourceInfo` from the same document. The panel and section
-must each occupy one direct, static block slot under their respective
-parents in both the HTML and the normalized tree. The section remains
-the heading's host. Several sections can share a panel, but the panel
-cannot also declare its own heading.
+The two parent fields answer different questions. `SourceInfo.Parent`
+identifies the immediate parent in the repaired HTML. A
+`ParagraphPrefix.Parent` identifies the panel that owns the section's
+slot, if any. Leave it zero for a standalone section, even inside `main` or
+`article`. For a section in a panel, set `heading.Parent = panel.Source`
+using the panel's `SourceInfo` from this document. The section remains
+the heading's host. Every heading under that panel must name it and
+occupy a direct slot. A panel cannot have its own heading.
+
+Preparation accepts ordinary static block ancestors in the residual
+main flow. Each block on the path from the root to the section must
+occupy one direct slot under the same parent in both the repaired HTML
+and the normalized tree. The root itself cannot be a host or panel.
 
 All document groups come first, followed by headings in normalized host
-order across both levels. All groups share one preflight and one session.
+order regardless of request order or depth. All groups share one preflight
+and one session.
 
 For a section between paragraphs A and B, the three orders serve
 different purposes.
@@ -610,17 +616,19 @@ different purposes.
 | Bound section at its opening | H, P1, P2, P3 | Keep ranges and available breaks |
 
 Preparation alone leaves the section's children and page breaks unchanged.
-For a top-level section, [bind the heading with the authored paragraphs](#bind-a-prepared-heading)
-and install the binding in the fitter. For a section inside a top-level
+For a standalone section,
+[bind the heading with the authored paragraphs](#bind-a-prepared-heading)
+and install the binding in the fitter. For a section directly inside a
 panel, [check the sequence in its original slot](#bind-a-sequence-to-a-child).
-See the [preparation tests](prefix_test.go).
+See the [preparation tests](prefix_test.go) and [wrapped sections](wrapped_prefix_test.go).
 
 ### Inspect a prepared heading
 
-Find the section's original `hostBox` among the children of the residual
-root or the declared panel. Match the `Source` field returned by `Box.Info()`
-to the observed `src.Source`. The [Go example](../../tyse-api/compose/admonition_example_test.go)
-performs this lookup. The following inspection also works after session closure.
+Starting at the residual root, follow `prepared.Children` with a zero
+continuation through any wrappers to the section's original `hostBox`.
+Match the `Source` field returned by `Box.Info()` to the observed
+`src.Source`. The [Go example](../../tyse-api/compose/admonition_example_test.go)
+shows the top-level case. The following inspection also works after session closure.
 
 ```go
 input, ok := prepared.Prefix(hostBox)
@@ -645,7 +653,7 @@ Use `doc.TextSource` for the authored text, including the bold filename.
 
 ### Bind a prepared heading
 
-Given a top-level section's original `hostBox` and the preparation above, collect
+Given a standalone section's original `hostBox` and the preparation above, collect
 the whole heading and each original paragraph block in order. The initial
 call to `Children` still returns just the authored blocks.
 
@@ -705,8 +713,18 @@ interior, err := content.BindSequence(host, returned...)
 if err != nil { return err }
 ```
 
-- The host must be an authored block directly under the residual root.
-  Supply a nonempty list covering its participating direct children once,
+- The host must be an authored block below the residual main root.
+  Ordinary wrappers such as `main` and `article` can intervene. Each
+  block from the root's child through the host must be static, in normal
+  flow and occupy one direct slot under the same parent in both the
+  repaired HTML and the normalized tree. A split inline ancestor, an
+  anonymous wrapper on the path or a routed host cannot qualify.
+  The root itself, inline atomics, replaced or custom boxes, positioned
+  blocks, tables and blocks with visible list markers cannot serve as
+  steps. An unrelated anonymous sibling still counts in the normalized
+  ordinals. Follow the [checked path](host_path.go) by exact source
+  and box identity. A path string in a diagnostic is for the reader.
+- Supply a nonempty list covering the host's participating direct children once,
   in order. Each must be an authored block with its own single inline group.
   Empty paragraph blocks count. Mixed inline styles inside a paragraph
   survive. Suppressed and routed children have no slot in this list.
@@ -753,9 +771,21 @@ fitter, err := content.NewFitterWithInteriors(prepared, session, root, interior)
 if err != nil { return err }
 ```
 
-The fitter takes the children from each binding in a private copy of the
-root and bound hosts. It shares the prepared paragraphs and leaves the
-document unchanged. Bindings must name distinct hosts in this preparation.
+For several bindings, pass them together to `NewFitterWithInteriors`.
+Each owns a disjoint subtree. Two warnings can share an article and a
+panel can sit beside them. A panel and a separate binding anywhere
+inside it conflict, even with an ordinary block between them. For a
+warning in a panel, [bind the child sequence](#bind-a-sequence-to-a-child)
+and install only the panel. Either order of conflicting declarations
+fails at the later binding before any layout trial. See the
+[batch and panel tests](wrapped_binding_test.go).
+
+The fitter installs each binding in a private tree. It copies each affected
+ancestor and its child slice once per batch, shares the prepared
+paragraphs and leaves the document unchanged. The
+[shared path test](wrapped_interior_test.go) checks the private tree
+for 64 panels under the same 48 blocks. Bindings must name distinct
+hosts in this preparation.
 Keep the matching session live for construction and fitting. Resume with
 the same fitter or `NewFitterFrom` and the exact continuation. An ordinary
 fitter over the same source has an independent program.
@@ -776,7 +806,7 @@ no progressing choice. Retry the same continuation in another receiver.
 
 ## Bind a sequence to a child
 
-When a warning section is a direct child of a top-level panel, use
+When a warning section is a direct child of a panel, use
 [`BindSequenceChild`](sequence_child.go). Obtain the whole section and
 its paragraph owners from the same preparation as the panel. For a
 [prepared heading](#bind-a-prepared-heading), collect `host`, `items`
@@ -877,7 +907,8 @@ Give each occurrence a distinct capability. Keep `key` and the ordered
 does this through `Container.BindInterior` and `compose.Execution`.
 Binding uses immutable data. It requires no session and runs no callback.
 
-- Use a static authored host directly under the residual main root.
+- Use a static authored host on the [same supported path](#bind-an-authored-interior)
+  as a paragraph sequence.
   Supply a nonempty list of all its whole participating blocks in
   source order from the same preparation. Suppressed and routed
   children have no slot. An empty paragraph still counts.
@@ -1090,8 +1121,11 @@ Derivation is immutable and needs no session or backend. Binding with
 pass the intended checkpoint to `Fit`; zero requests that program's beginning.
 
 The child keeps its pending edges, inherited typography, discretionary carry
-and accepted atomic interiors. It excludes parent and sibling geometry. A
-completed child leaves the parent unchanged.
+and accepted atomic interiors. Its program retains the bindings within
+that subtree. For example, resuming inside P2 skips the heading and P1.
+Starting the same program with a zero continuation includes them again.
+Parent and sibling geometry stay outside the child program. Fitting the
+child leaves the parent checkpoint unchanged.
 
 For an immediate paragraph group use
 `prepared.ParagraphChild(parentRoot, parentFrom, groupBox)`. Pass the

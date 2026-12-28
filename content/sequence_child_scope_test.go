@@ -28,7 +28,7 @@ func TestSequenceChildMembership(t *testing.T) {
 		{"zero parent", PreparedInput{}, right, -1, ErrInvalidPreparation},
 		{"zero child", panel, PreparedInput{}, -1, ErrInvalidPreparation},
 		{"main root", body, panel, -1, layout.ErrUnsupportedCapability},
-		{"nested parent", right, leaves[0], -1, layout.ErrUnsupportedCapability},
+		{"wrong nested parent", right, panel, -1, ErrInvalidPreparation},
 		{"different panel", other, right, -1, ErrInvalidPreparation},
 		{"descendant", panel, leaves[0], -1, ErrInvalidPreparation},
 		{"routed", panel, note, -1, ErrInvalidPreparation},

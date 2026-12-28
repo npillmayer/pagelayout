@@ -56,6 +56,35 @@ func preparedPageChildren(t *testing.T, p *content.PreparedSnapshot, root conten
 	return inputs
 }
 
+// Follow normalized slots from the whole document, including ordinary wrappers.
+func pageInputAt(t *testing.T, p *content.PreparedSnapshot, path ...int) content.PreparedInput {
+	t.Helper()
+	root := p.Document().Residual().Root
+	var input content.PreparedInput
+	for _, i := range path {
+		children := preparedPageChildren(t, p, root)
+		if i >= len(children) {
+			t.Fatalf("path %v: missing slot %d among %d children", path, i, len(children))
+		}
+		input = children[i]
+		root = input.Root()
+	}
+	return input
+}
+
+func bindPageSection(t *testing.T, p *content.PreparedSnapshot, host content.PreparedInput, ranges []layout.ParagraphKeep) content.PreparedInterior {
+	t.Helper()
+	items := preparedPageChildren(t, p, host.Root())
+	if h, ok := p.Prefix(host.Root()); ok {
+		items = append([]content.PreparedInput{h}, items...)
+	}
+	in, err := content.BindSequenceWithKeeps(host, ranges, items...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return in
+}
+
 func bindPageSections(t *testing.T, p *content.PreparedSnapshot, keeps ...[]layout.ParagraphKeep) []content.PreparedInterior {
 	t.Helper()
 	doc := p.Document()
@@ -68,15 +97,7 @@ func bindPageSections(t *testing.T, p *content.PreparedSnapshot, keeps ...[]layo
 			if i := len(interiors); i < len(keeps) {
 				ranges = keeps[i]
 			}
-			items := preparedPageChildren(t, p, host.Root())
-			if h, ok := p.Prefix(host.Root()); ok {
-				items = append([]content.PreparedInput{h}, items...)
-			}
-			in, err := content.BindSequenceWithKeeps(host, ranges, items...)
-			if err != nil {
-				t.Fatal(err)
-			}
-			interiors = append(interiors, in)
+			interiors = append(interiors, bindPageSection(t, p, host, ranges))
 		}
 	}
 	if len(keeps) > 0 && len(keeps) != len(interiors) {

@@ -128,10 +128,11 @@ func TestArrangementBindingCoverage(t *testing.T) {
 		got, err := BindArrangement(h, key, args...)
 		checkInteriorError(t, h, got, err, -1, ErrInvalidPreparation)
 	}
-	for _, h := range []PreparedInput{body, left, note} {
+	for _, h := range []PreparedInput{body, note} {
 		got, err := BindArrangement(h, key, interiorChildren(t, p, h.Root())...)
 		checkInteriorError(t, h, got, err, -1, layout.ErrUnsupportedCapability)
 	}
+	bindTestArrangement(t, left, key)
 	got, err := BindArrangement(host, layout.Capability{}, args...)
 	checkInteriorError(t, host, got, err, -1, layout.ErrInvalidCapability)
 	// Admitting the divs here must not widen the paragraph sequence profile.
@@ -249,9 +250,14 @@ func TestArrangementBindingBatch(t *testing.T) {
 	// Equal-looking hosts and equal capability names are independent.
 	for _, order := range [][]PreparedInterior{{a, b, sequence}, {sequence, b, a}} {
 		bindings, err := p.interiorBindings(root, order)
-		if err != nil || len(bindings) != 3 || bindings[a.host].arrangement != a.arrangement ||
-			bindings[b.host].arrangement != b.arrangement || !slices.Equal(bindings[sequence.host].children, sequence.children) {
+		if err != nil || len(bindings) != len(order) {
 			t.Fatalf("lost or substituted an interior: %v", err)
+		}
+		for i, in := range order {
+			b := bindings[i]
+			if b.path.box != in.host || b.host != in.host || b.arrangement != in.arrangement || !slices.Equal(b.children, in.children) {
+				t.Fatalf("interior %d lost its host, arrangement or children", i)
+			}
 		}
 		f, err := NewFitterWithInteriors(p, s, root, order...)
 		if err != nil || len(f.groups) != 1 || len(f.id.bound.arrangements) != 2 {

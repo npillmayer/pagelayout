@@ -67,7 +67,7 @@ func TestSequenceChildBinding(t *testing.T) {
 		clear(keeps)
 		seq := copied.sequence
 		in := seq.interior
-		if seq.parent != panel.Root() || seq.ordinal != i || !in.Valid() || in.arrangement != nil ||
+		if in.panel != panel.Root() || seq.ordinal != i || !in.Valid() || in.arrangement != nil ||
 			in.host != child.Root() || in.preparation != p.ID() || in.prefix != h.Root() ||
 			!slices.Equal(in.keeps, []layout.ParagraphKeep{{Start: 0, End: 2}}) ||
 			!slices.Equal(in.children, child.Root().node().Children) || &in.children[0] == &child.Root().node().Children[0] {

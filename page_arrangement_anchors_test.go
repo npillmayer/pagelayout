@@ -184,7 +184,7 @@ func TestPageArrangementSequenceAnchors(t *testing.T) {
 	catalog := channelCatalog(t, []channelFrame{{"main", 100, 29}, {"notes", 100, 30}},
 		[]channelFrame{{"main", 100, 30}}, []channelFrame{{"notes", 100, 30}})
 	b := &rowEventBackend{pageBackend: new(pageBackend)}
-	cfg := preparePagePrefix(t, body, catalog, b.pageBackend)
+	cfg := preparePagePrefix(t, body, catalog, b.pageBackend, true)
 	probe := bindPageColumns(t, &cfg, 1)
 	cfg.Fitter, cfg.Containers = b, retryPageColumns{probe}
 	r := structuredRun(t, cfg)
@@ -336,6 +336,120 @@ func TestPageArrangementSiblingAnchors(t *testing.T) {
 		}
 		if !s.DocumentComplete() || b.prepared != 10 || !reflect.DeepEqual(anchors, cfg.Plan.Anchors()) || !reflect.DeepEqual(spans, cfg.Plan.Spans()) {
 			t.Fatal("sibling run lost progress, changed the plan or prepared twice", b.prepared)
+		}
+	}
+}
+
+// The outer blocks consume 6px per side and the panel consumes another
+// 3px. Its 40px warning must fit beside R as a single 46px row. The
+// routed note between the tracks has no slot in the arrangement.
+func TestPageWrappedPanelAnchors(t *testing.T) {
+	// List routed roots in anchor order so each note can drain on its page.
+	const body = `<aside id="before" style="flow-into:notes">U</aside>
+ <main style="padding:2px"><article style="padding:3px;border:1px solid red">
+  <p><a href="#before" data-flow-anchor>A</a></p>
+  <div style="padding:2px;border:1px solid blue">
+    <section><p>1</p><p>2<a href="#inside" data-flow-anchor>3</a></p></section>
+    <aside id="inside" style="flow-into:notes">W</aside>
+    <div><a href="#right" data-flow-anchor>R</a></div>
+  </div>
+  <p><a href="#after" data-flow-anchor>B</a></p>
+ </article></main>
+ <aside id="right" style="flow-into:notes">R</aside>
+ <aside id="after" style="flow-into:notes">Z</aside>`
+	catalog := channelCatalog(t,
+		[]channelFrame{{"main", 218, 61}, {"notes", 100, 10}},
+		[]channelFrame{{"main", 118, 46}, {"notes", 100, 20}},
+		[]channelFrame{{"main", 218, 46}, {"notes", 100, 20}},
+		[]channelFrame{{"main", 118, 16}, {"notes", 100, 10}},
+		[]channelFrame{{"main", 118, 45}})
+	b := new(pageBackend)
+	cfg := preparePagePrefix(t, body, catalog, b, true)
+	probe := bindPageColumns(t, &cfg, 0, 0, 1)
+	cfg.Containers = probe
+	anchors := cfg.Plan.Anchors()
+	if len(anchors) != 4 || len(cfg.Plan.Document().Branches("notes")) != 4 {
+		t.Fatal("expected four owning anchors and four notes")
+	}
+	r := structuredRun(t, cfg)
+	checkPage := func(c *Candidate, main, notes string, first, end int) {
+		t.Helper()
+		var sources []content.SourceRef
+		for _, frame := range c.Page().Frames() {
+			for _, frag := range frame.Fragments() {
+				events, err := cfg.Prepared.PlacedEvents(frag)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, e := range events {
+					sources = append(sources, e.Source)
+				}
+			}
+		}
+		var want []content.SourceRef
+		var active []BranchID
+		for i, a := range anchors[:end] {
+			active = append(active, a.Target)
+			if i >= first {
+				want = append(want, a.Source)
+			}
+		}
+		state := c.Successor().Info()
+		if flowText(c.Page(), "main") != main || flowText(c.Page(), "notes") != notes || !slices.Equal(sources, want) ||
+			!slices.Equal(state.Activated, active) || len(state.Pending) != 0 {
+			t.Fatalf("main %q notes %q, got %d events, %d active and %d pending", flowText(c.Page(), "main"), flowText(c.Page(), "notes"), len(sources), len(state.Activated), len(state.Pending))
+		}
+	}
+	first := attempt(t, r, r.InitialState(), "t0")
+	checkPage(first, "A", "U", 0, 1)
+	for _, frag := range first.Page().Frames()[0].Fragments() {
+		if _, ok := frag.Selected(probe.host); ok {
+			t.Fatal("a deferred panel left material on the first page")
+		}
+	}
+	if !slices.Contains(probe.widths, float32(200)) {
+		t.Fatal("wide row was never tried", probe.widths)
+	}
+	pending := first.Successor()
+	before := pending.Info()
+	checkInteriorNoFit(t, r, pending, "t4")
+	h, _ := cfg.Prepared.Prefix(probe.inputs[0].Root())
+	for _, tc := range []struct {
+		id    string
+		track float32
+	}{{"t1", 50}, {"t2", 100}, {"t1", 50}} {
+		probe.widths = nil
+		row := attempt(t, r, pending, tc.id)
+		checkPage(row, "", "WR", 1, 3)
+		frag := selectedPageRow(t, row, probe.host)
+		panel, _ := frag.Selected(probe.host)
+		box, _ := panel.Container()
+		tracks := panel.Interior().Children()
+		if !slices.Equal(probe.widths, []float32{2 * tc.track}) || box.Geometry.Content.W != 2*tc.track ||
+			frag.Extent().H != 46 || len(tracks) != 2 || tracks[0].X != 0 || tracks[1].X != tc.track {
+			t.Fatalf("%s: wrong row width or offsets, trials %v", tc.id, probe.widths)
+		}
+		for i, track := range tracks {
+			child, err := content.BoxFragment(track.Box)
+			info, ok := track.Box.Info()
+			if err != nil || !ok || info.Width != tc.track || child.Root().SourceIdentity() != probe.inputs[i].Root().SourceIdentity() {
+				t.Fatalf("track %d lost width or source: %v", i, err)
+			}
+			text := ""
+			for j, p := range child.Paragraphs() {
+				if !p.Complete || p.From.Offset != 0 || i == 0 && j == 0 && p.Owner.SourceIdentity() != h.Root().SourceIdentity() {
+					t.Fatalf("track %d incomplete or foreign paragraph %d", i, j)
+				}
+				text += p.Output.(pagePayload).text
+			}
+			if text != []string{"H123", "R"}[i] {
+				t.Fatalf("track %d: %q", i, text)
+			}
+		}
+		last := attempt(t, r, row.Successor(), "t3")
+		checkPage(last, "B", "Z", 3, 4)
+		if !last.Successor().DocumentComplete() || !reflect.DeepEqual(before, pending.Info()) || b.prepared != len(cfg.Prepared.Groups()) {
+			t.Fatal("retry changed the pending row, lost the suffix or repeated preparation")
 		}
 	}
 }

@@ -43,7 +43,14 @@
 // to give a direct child paragraph keeps or a prepared heading. The same
 // child can fit independently with [NewFitterForInput]. For an arrangement
 // the parent fitter lends scoped child access while it holds the session.
-// [NewFitterWithInteriors] installs the bindings on a private main tree.
+//
+// [NewFitterWithInteriors] installs the complete batch on a private
+// tree rooted at the residual main block. Each step to a host must
+// match an authored static block under the same source parent in one
+// normalized slot. Hosts can share ancestors, but each binding owns
+// its entire subtree. Install only the panel for a sequence in a panel.
+// [ParagraphPrefix.Parent] names that panel. Leave it zero for a
+// standalone sequence, even under several ordinary blocks.
 //
 // # Supplied paragraphs
 //

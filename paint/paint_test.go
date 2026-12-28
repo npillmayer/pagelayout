@@ -116,11 +116,16 @@ func paintConfig(t *testing.T, source, frames string, opts content.LoadOptions) 
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { session.Close() })
+	return pagelayout.PaginationConfig{Plan: plan, Catalog: paintCatalog(t, frames), Prepared: prepared, Session: session, Fitter: backend{}, Policy: &pagelayout.LossPolicy{Page: 1}}
+}
+
+func paintCatalog(t *testing.T, frames string) *template.Catalog {
+	t.Helper()
 	catalog, err := template.Load(strings.NewReader(`<style>.page{width:1000px;height:1000px;background-color:#abcdef}.frame{position:fixed;padding:2px;border:1px solid #123456;background-color:#fedcba}</style><body><template id="test" data-type="page"><div class="page">`+frames+`</div></template></body>`), template.LoadOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return pagelayout.PaginationConfig{Plan: plan, Catalog: catalog, Prepared: prepared, Session: session, Fitter: backend{}, Policy: &pagelayout.LossPolicy{Page: 1}}
+	return catalog
 }
 
 func preparePages(t *testing.T, source, frames string, opts content.LoadOptions) (*content.Document, *pagelayout.Pagination, *content.PreparationSession) {

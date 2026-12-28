@@ -16,7 +16,9 @@ type PreparedInterior struct {
 	host        Box
 	arrangement *preparedArrangement
 
-	// Only sequences have paragraph owners, a possible prefix and keeps.
+	// A sequence bound to a panel slot cannot also be installed in the
+	// document, even when it has no generated heading.
+	panel    Box                    // zero for a document binding
 	prefix   Box                    // optional generated owner, separate from the authored children
 	children []*layout.LayoutNode   // original paragraph owners in source order
 	keeps    []layout.ParagraphKeep // ordinals include the prefix when present
@@ -28,7 +30,7 @@ func (b PreparedInterior) Valid() bool {
 		return false
 	}
 	if a := b.arrangement; a != nil {
-		return b.children == nil && b.prefix == (Box{}) && b.keeps == nil &&
+		return b.panel == (Box{}) && b.children == nil && b.prefix == (Box{}) && b.keeps == nil &&
 			a.block.Capability().Valid() && len(a.children) != 0
 	}
 	return len(b.children) != 0
@@ -73,9 +75,13 @@ func (host PreparedInput) checkInteriorHost() error {
 	if doc == nil || !host.prepared.Covers(host.root) || !host.unboundWhole() {
 		return host.interiorError(-1, ErrInvalidPreparation, "expected a whole unbound host from a document preparation")
 	}
-	main := doc.Residual().Root
-	if !authoredBlockUnder(host.root, main) || !slices.Contains(main.node().Children, host.root.node()) {
-		return host.interiorError(-1, layout.ErrUnsupportedCapability, "host must be a direct authored block of the residual root")
+	if _, err := doc.newHostPaths(StageAccess).forBox(host.root); err != nil {
+		// Locate the request at the host. A failing ancestor retains its
+		// own source and normalized slot as the underlying cause.
+		if detail, ok := err.(*PreparationError); ok && detail.Source.NodeID == host.root.node().NodeID {
+			err = detail.Err
+		}
+		return host.interiorError(-1, err, "invalid document host path")
 	}
 	return nil
 }
@@ -98,7 +104,8 @@ func (host PreparedInput) checkInteriorChildren(children []PreparedInput, first 
 		if got.prepared.ID() != p.ID() || !p.Covers(got.root) {
 			return host.interiorError(i, ErrInvalidPreparation, "expected a block from the host's preparation")
 		}
-		if got.from.Valid() || got.root != want.Box || want.Ordinal != ordinal || want.Continued {
+		if !got.from.isZero() || got.root != want.Box || want.Ordinal != ordinal || want.Continued ||
+			host.root.node().Children[ordinal] != got.root.node() {
 			return host.interiorError(i, ErrInvalidPreparation, "expected the whole block at this position")
 		}
 		if err := check(i, got); err != nil {
@@ -112,8 +119,10 @@ func (host PreparedInput) checkInteriorChildren(children []PreparedInput, first 
 }
 
 // BindSequence binds a nonempty sequence of whole authored paragraph blocks
-// to a whole block directly under the document's residual root. Each normalized
-// child must occur exactly once in its original position, from the host's own
+// to a whole authored block below the document's residual main root.
+// The host and its ancestors below that root must be static normal-flow
+// blocks with matching source parents and unique normalized slots.
+// Each child must occur exactly once in its original position, from the host's own
 // document preparation. Each child owns a single inline group, which may have
 // mixed text styles or be empty. Hosts and children with visible list markers
 // are unsupported. Routed and suppressed elements have no position here.
@@ -143,23 +152,26 @@ func BindSequenceWithKeeps(host PreparedInput, keeps []layout.ParagraphKeep, chi
 	if err := host.checkInteriorHost(); err != nil {
 		return PreparedInterior{}, err
 	}
-	return host.bindSequence(keeps, children)
+	return host.bindSequence(Box{}, keeps, children)
 }
 
-// The caller checks where the host belongs. Both a top-level host and a
+// The caller checks where the host belongs. Both a document host and a
 // child in its original slot must cover the same ordered paragraph list.
-func (host PreparedInput) bindSequence(keeps []layout.ParagraphKeep, children []PreparedInput) (PreparedInterior, error) {
+func (host PreparedInput) bindSequence(panel Box, keeps []layout.ParagraphKeep, children []PreparedInput) (PreparedInterior, error) {
 	if len(children) == 0 {
 		return PreparedInterior{}, host.interiorError(0, ErrInvalidPreparation, "empty sequence")
 	}
 	// Prefix membership comes from this preparation. The original source
 	// list starts at zero regardless of the prefix's place in the result.
 	p := &host.prepared
-	prefix, prefixed := p.Prefix(host.root)
+	prefix, prefixed := p.data.prefixes.byHost[host.root]
 	firstAuthored := 0
 	if prefixed {
+		if prefix.panel != panel {
+			return PreparedInterior{}, host.interiorError(0, ErrInvalidPreparation, "prefix declared for a different scope")
+		}
 		got := children[0]
-		if got.prepared.ID() != p.ID() || got.root != prefix.root || !p.Covers(got.root) || !got.unboundWhole() {
+		if got.prepared.ID() != p.ID() || got.root != prefix.owner || !p.Covers(got.root) || !got.unboundWhole() {
 			return PreparedInterior{}, host.interiorError(0, ErrInvalidPreparation, "expected the whole prefix prepared for this host")
 		}
 		firstAuthored = 1
@@ -181,7 +193,8 @@ func (host PreparedInput) bindSequence(keeps []layout.ParagraphKeep, children []
 	for i, child := range body {
 		nodes[i] = child.root.node()
 	}
-	return PreparedInterior{preparation: p.ID(), host: host.root, prefix: prefix.root, children: nodes, keeps: slices.Clone(keeps)}, nil
+	return PreparedInterior{preparation: p.ID(), host: host.root, panel: panel,
+		prefix: prefix.owner, children: nodes, keeps: slices.Clone(keeps)}, nil
 }
 
 // Normalization can introduce anonymous boxes that share a source context
@@ -229,26 +242,63 @@ func (p *PreparedSnapshot) authoredParagraph(block, parent Box) *GroupInput {
 	return input
 }
 
-// Check the entire batch before installing any host. Distinct direct
-// children of the main root own disjoint subtrees. Each binding can claim
-// only its host's original children, even when two hosts look identical.
-func (p *PreparedSnapshot) interiorBindings(root Box, interiors []PreparedInterior) (map[Box]PreparedInterior, error) {
+// The checked path is scratch for installation. A fitter retains only
+// the resulting tree and the records needed to interpret it.
+type interiorBinding struct {
+	PreparedInterior
+	path *hostPath
+}
+
+// Each verified path node records the first host whose claim reached it.
+// The paths share pointers within one batch. At the first intersection,
+// either one host contains the other or both share an ordinary ancestor.
+// In the latter case the rest of the path has already been checked.
+type interiorClaims map[*hostPath]*hostPath
+
+func (claims interiorClaims) add(path *hostPath) error {
+	for a := path; a != nil; a = a.parent {
+		earlier := claims[a]
+		if earlier == nil {
+			claims[a] = path
+			continue
+		}
+		if earlier == path {
+			return fitFailure(path.box, fmt.Errorf("%w: duplicate interior for host", ErrInvalidPreparation))
+		}
+		if a == path || a == earlier {
+			info, _ := earlier.box.Info()
+			return fitFailure(path.box, fmt.Errorf("%w: interior overlaps earlier binding at %s", ErrInvalidPreparation, info.Source.Path))
+		}
+		break
+	}
+	return nil
+}
+
+// Check the entire batch before installing any host. Each binding claims
+// its original subtree, even when an arrangement hides the children from CSS.
+func (p *PreparedSnapshot) interiorBindings(root Box, interiors []PreparedInterior) ([]interiorBinding, error) {
 	doc := p.Document()
 	if doc == nil || !root.Valid() || doc.Residual().Root != root {
 		return nil, fitFailure(root, fmt.Errorf("%w: interiors require the residual main root", ErrInvalidPreparation))
 	}
-	pending := make(map[Box]PreparedInterior, len(interiors))
+	paths := doc.newHostPaths(StageFitting)
+	bindings := make([]interiorBinding, len(interiors))
+	claims := make(interiorClaims, len(interiors))
 	keys := make(map[layout.Capability]bool)
 	for i, in := range interiors {
-		if !in.Valid() || in.preparation != p.ID() || !p.Covers(in.host) || !authoredBlockUnder(in.host, root) {
+		if !in.Valid() || in.preparation != p.ID() || !p.Covers(in.host) || in.panel != (Box{}) {
 			owner := in.host
 			if !owner.Valid() {
 				owner = root
 			}
 			return nil, fitFailure(owner, fmt.Errorf("%w: invalid or foreign interior %d", ErrInvalidPreparation, i))
 		}
-		if _, exists := pending[in.host]; exists {
-			return nil, fitFailure(in.host, fmt.Errorf("%w: duplicate interior for host", ErrInvalidPreparation))
+		path, err := paths.forBox(in.host)
+		if err != nil {
+			return nil, err
+		}
+		if err := claims.add(path); err != nil {
+			return nil, err
 		}
 		if a := in.arrangement; a != nil {
 			key := a.block.Capability()
@@ -261,12 +311,15 @@ func (p *PreparedSnapshot) interiorBindings(root Box, interiors []PreparedInteri
 		if err := in.checkSubtree(p); err != nil {
 			return nil, fitFailure(in.host, err)
 		}
-		pending[in.host] = in
+		bindings[i] = interiorBinding{in, path}
 	}
-	return pending, nil
+	return bindings, nil
 }
 
 func (in PreparedInterior) checkSubtree(p *PreparedSnapshot) error {
+	if prefix := p.data.prefixes.byHost[in.host]; prefix.owner != in.prefix || prefix.panel != in.panel {
+		return &InteriorChildError{Ordinal: 0, Err: fmt.Errorf("%w: missing or conflicting paragraph prefix", ErrInvalidPreparation)}
+	}
 	// Prefixes have no slot in the authored tree but count in diagnostics.
 	fail := func(i int, message string) error {
 		if in.prefix.Valid() {
@@ -286,7 +339,7 @@ func (in PreparedInterior) checkSubtree(p *PreparedSnapshot) error {
 		if a := in.arrangement; a != nil {
 			want := Box{in.host.owner, in.host.tree, n.BoxID}
 			child := a.children[i]
-			if child.root != want {
+			if child.root != want || child.root.node() != n {
 				return fail(i, "conflicting arrangement subtree")
 			}
 			if err := child.checkSequence(p, in.host, i); err != nil {
@@ -302,46 +355,54 @@ func (in PreparedInterior) checkSubtree(p *PreparedSnapshot) error {
 	return nil
 }
 
-// interiorRoot installs each accepted interior at its original host slot.
-// Only the root and bound hosts need private nodes for the snapshot.
+// interiorRoot checks every declaration before copying any part of the tree.
 func (p *PreparedSnapshot) interiorRoot(root Box, interiors []PreparedInterior) (*fitTree, error) {
-	pending, err := p.interiorBindings(root, interiors)
+	bindings, err := p.interiorBindings(root, interiors)
 	if err != nil {
 		return nil, err
 	}
+	return p.installInteriors(root, bindings)
+}
 
+// installInteriors takes disjoint, checked paths. Graft each host from
+// the bottom up, stopping at the first ancestor already copied for another
+// host. Never put these ordinary ancestors in fitTree.hosts. Their child
+// identities and ordinals are unchanged.
+func (p *PreparedSnapshot) installInteriors(root Box, bindings []interiorBinding) (*fitTree, error) {
 	main := *root.node()
 	main.Children = slices.Clone(main.Children)
 	tree := &fitTree{root: &main}
-	for i, child := range main.Children {
-		box := Box{root.owner, root.tree, child.BoxID}
-		in, ok := pending[box]
-		if !ok {
-			continue
-		}
+	copies := map[Box]*layout.LayoutNode{root: &main}
+	for _, binding := range bindings {
+		in := binding.PreparedInterior
+		var node *layout.LayoutNode
 		if in.arrangement != nil {
 			// Only the formatter can place these children. CSS sees one
 			// contained leaf with the original identity, style and edges.
-			host := *child
+			host := *in.host.node()
 			host.Children = nil
 			host.Box, host.FC, host.EstablishesBFC = layout.BoxCustom, layout.FCBlock, true
 			host.Custom = in.arrangement.block
 			tree.addArrangement(in, &host)
-			main.Children[i] = &host
+			node = &host
 		} else {
-			main.Children[i], err = tree.installSequence(p, in)
+			var err error
+			node, err = tree.installSequence(p, in)
 			if err != nil {
 				return nil, err
 			}
 		}
-		delete(pending, box)
-	}
-	// Diagnose the first unused binding in caller order.
-	if len(pending) != 0 {
-		for _, in := range interiors {
-			if _, unused := pending[in.host]; unused {
-				return nil, fitFailure(in.host, fmt.Errorf("%w: interior host is not a direct child of the main root", ErrInvalidPreparation))
+		for path := binding.path; path.parent != nil; path = path.parent {
+			parent := path.parent.box
+			if copied := copies[parent]; copied != nil {
+				copied.Children[path.ordinal] = node
+				break
 			}
+			ancestor := *parent.node()
+			ancestor.Children = slices.Clone(ancestor.Children)
+			ancestor.Children[path.ordinal] = node
+			copies[parent] = &ancestor
+			node = &ancestor
 		}
 	}
 	return tree, nil

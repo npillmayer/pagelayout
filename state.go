@@ -40,7 +40,7 @@ type PaginationConfig struct {
 	Limits    *WorkLimits
 	BeamWidth int
 	Fitter    content.GroupFitter
-	// Interiors optionally binds distinct direct children of the residual
+	// Interiors optionally binds disjoint subtrees below the residual
 	// main root. Each binding must come from Prepared and preserve the forced
 	// breaks in Plan. NewPagination does not retain the slice.
 	Interiors []content.PreparedInterior

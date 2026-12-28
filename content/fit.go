@@ -100,7 +100,10 @@ func NewFitterForInput(input PreparedInput, s *PreparationSession) (*Fitter, err
 // NewFitterWithInteriors builds one structural program for the document's
 // residual main root using bindings from [BindSequence], [BindSequenceWithKeeps]
 // or [BindArrangement].
-// Each binding must belong to p and name a distinct direct child of root.
+// Each binding must belong to p and claim a distinct subtree below root.
+// Hosts can share ordinary ancestors. A host cannot contain another
+// document binding, even inside a panel slot. Use [BindSequenceChild]
+// for a sequence owned by a panel.
 // Registration order does not change document order. The original source
 // boxes and prepared paragraphs retain their identities.
 // Stops inside a keep return [layout.ErrUnsupportedFit] from [Fitter.Boundary].
@@ -156,19 +159,12 @@ func (st *preparationState) newFitter(input PreparedInput, interiors []PreparedI
 		!layout.IsBlockLevel(root.node().Box) && !(from.Valid() && root.node().Box == layout.BoxAnonymousInline) {
 		return nil, &PreparationError{Stage: StageAccess, Err: ErrInvalidPreparation}
 	}
-	f := &Fitter{id: &fitIdentity{preparation: p.ID(), root: root}}
-	sourceRoot := root.node()
 	var tree *fitTree
 	var err error
 	switch {
 	case from.Valid():
-		// The checkpoint already owns the program, including any keeps.
 		if from.id.preparation != p.ID() || from.id.root != root || input.sequence != nil || len(interiors) != 0 {
 			return nil, fitFailure(root, ErrInvalidPreparation)
-		}
-		f.id = from.id
-		if f.id.bound != nil {
-			sourceRoot = f.id.bound.root
 		}
 	case input.sequence != nil:
 		if len(interiors) != 0 {
@@ -181,11 +177,27 @@ func (st *preparationState) newFitter(input PreparedInput, interiors []PreparedI
 	if err != nil {
 		return nil, err
 	}
+	return st.fitterForTree(p, root, from, tree)
+}
+
+// Bind the checked structural program under the caller's session reservation.
+// On resume the CSS checkpoint already owns the exact program, including
+// any keeps. The native tree supplies membership and source identities.
+func (st *preparationState) fitterForTree(p *PreparedSnapshot, root Box, from FitContinuation, tree *fitTree) (*Fitter, error) {
+	var id *fitIdentity
+	if from.Valid() {
+		id = from.id
+		tree = id.bound
+	} else {
+		id = &fitIdentity{preparation: p.ID(), root: root}
+		if tree != nil && len(tree.hosts) != 0 {
+			id.bound = tree
+		}
+	}
+	f := &Fitter{id: id}
+	sourceRoot := root.node()
 	if tree != nil {
 		sourceRoot = tree.root
-		if len(tree.hosts) != 0 {
-			f.id.bound = tree
-		}
 	}
 	// A detached group's preparation still belongs to its original owner.
 	// Enumerate that single-group source container for coverage and identity;
@@ -215,6 +227,7 @@ func (st *preparationState) newFitter(input PreparedInput, interiors []PreparedI
 	}
 	f.relay = &fitRelay{fitter: f}
 	options := layout.StructuralFitOptions{Intrinsic: f.relay, Markers: markerService{root}, Containers: f.relay}
+	var err error
 	if from.Valid() {
 		f.core, err = layout.NewStructuralFitterFrom(from.core, f.relay, options)
 	} else {
@@ -261,6 +274,9 @@ type FitContinuation struct {
 
 // Valid reports whether this value contains an exact fitting checkpoint.
 func (c FitContinuation) Valid() bool { return c.id != nil && c.core.Valid() }
+
+// A partially qualified checkpoint cannot stand for a whole input.
+func (c FitContinuation) isZero() bool { return c.id == nil && !c.core.Valid() }
 
 // FitPosition is inspection/comparison only, never resumption authority.
 type FitPosition struct {

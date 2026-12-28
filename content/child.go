@@ -10,13 +10,14 @@ import (
 // child. It validates source/preparation/root association and availability before
 // projecting any checkpoint. A zero from returns zero for an untouched child;
 // use NewFitter at child. A nonzero from returns a new child-qualified program
-// and checkpoint; use NewFitterFrom to bind it. Geometry then contains only the
-// child subtree and completion means its own end, not the parent's end.
+// and checkpoint. Use NewFitterFrom to bind it. The program retains all
+// bindings within that subtree and ends at the child's own closing edge.
 //
 // This operation uses immutable data only and needs no live session or backend.
 // It does not consume parent material. Use ParagraphChild for paragraph groups.
 func (p *PreparedSnapshot) BlockChild(parent Box, from FitContinuation, child Box) (FitContinuation, error) {
-	if err := p.checkChild(parent, from, child); err != nil {
+	slot, err := p.availableChild(parent, from, child)
+	if err != nil {
 		return FitContinuation{}, err
 	}
 	if !layout.IsBlockLevel(child.node().Box) {
@@ -29,7 +30,7 @@ func (p *PreparedSnapshot) BlockChild(parent Box, from FitContinuation, child Bo
 	if err != nil {
 		return FitContinuation{}, fitFailure(child, err)
 	}
-	id := &fitIdentity{preparation: p.ID(), root: child, bound: from.id.bound.project(child)}
+	id := &fitIdentity{preparation: p.ID(), root: child, bound: from.id.bound.project(slot)}
 	return FitContinuation{id, checkpoint}, nil
 }
 
@@ -40,7 +41,7 @@ func (p *PreparedSnapshot) BlockChild(parent Box, from FitContinuation, child Bo
 // width do not apply. Filling uses the receiving width as the line measure.
 // Extraction needs no live session, performs no backend work and changes no input.
 func (p *PreparedSnapshot) ParagraphChild(parent Box, from FitContinuation, child Box) (FitContinuation, error) {
-	if err := p.checkChild(parent, from, child); err != nil {
+	if _, err := p.availableChild(parent, from, child); err != nil {
 		return FitContinuation{}, err
 	}
 	if child.node().Box != layout.BoxAnonymousInline {
@@ -59,20 +60,15 @@ func (p *PreparedSnapshot) ParagraphChild(parent Box, from FitContinuation, chil
 	return FitContinuation{&fitIdentity{preparation: p.ID(), root: child}, checkpoint}, nil
 }
 
-func (p *PreparedSnapshot) checkChild(parent Box, from FitContinuation, child Box) error {
+func (p *PreparedSnapshot) availableChild(parent Box, from FitContinuation, child Box) (ChildInfo, error) {
 	children, err := p.Children(parent, from)
 	if err != nil {
-		return err
+		return ChildInfo{}, err
 	}
-	found := false
 	for _, c := range children {
 		if c.Box == child {
-			found = true
-			break
+			return c, nil
 		}
 	}
-	if !found {
-		return fitFailure(parent, fmt.Errorf("%w: unavailable child", ErrInvalidPreparation))
-	}
-	return nil
+	return ChildInfo{}, fitFailure(parent, fmt.Errorf("%w: unavailable child", ErrInvalidPreparation))
 }

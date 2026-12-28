@@ -38,29 +38,30 @@ func (c paintColumns) ComposeArrangement(ctx context.Context, key layout.Capabil
 	return layout.HBox(row[0], row[1])
 }
 
+func paintChildren(t *testing.T, p *content.PreparedSnapshot, b content.Box) []content.PreparedInput {
+	t.Helper()
+	blocks, err := p.Children(b, content.FitContinuation{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := make([]content.PreparedInput, len(blocks))
+	for i, block := range blocks {
+		out[i], err = content.NewPreparedInput(p, block.Box, content.FitContinuation{})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	return out
+}
+
 func TestArrangementReplay(t *testing.T) {
 	// Exercise both a coordinate parent outside the wrapper and a nonzero
 	// wrapper content origin. Neither offset belongs to the child fragments.
 	const source = `<body style="margin:0;padding:3px"><article style="padding:5px"><div>L</div><div>R</div></article></body>`
 	cfg := paintConfig(t, source, frame("main", 10, 20, 120, 100), content.LoadOptions{})
 	root := cfg.Plan.Document().Residual().Root
-	children := func(b content.Box) []content.PreparedInput {
-		t.Helper()
-		blocks, err := cfg.Prepared.Children(b, content.FitContinuation{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		out := make([]content.PreparedInput, len(blocks))
-		for i, block := range blocks {
-			out[i], err = content.NewPreparedInput(cfg.Prepared, block.Box, content.FitContinuation{})
-			if err != nil {
-				t.Fatal(err)
-			}
-		}
-		return out
-	}
-	host := children(root)[0]
-	inputs := children(host.Root())
+	host := paintChildren(t, cfg.Prepared, root)[0]
+	inputs := paintChildren(t, cfg.Prepared, host.Root())
 	key, err := layout.NewCapability("paint columns")
 	if err != nil {
 		t.Fatal(err)

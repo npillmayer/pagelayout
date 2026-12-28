@@ -13,14 +13,14 @@ import (
 
 func prefixPageConfig(t *testing.T, body string, catalog *template.Catalog, b *pageBackend) PaginationConfig {
 	t.Helper()
-	cfg := preparePagePrefix(t, body, catalog, b)
+	cfg := preparePagePrefix(t, body, catalog, b, false)
 	cfg.Interiors = bindPageSections(t, cfg.Prepared, []layout.ParagraphKeep{{Start: 0, End: 2}})
 	return cfg
 }
 
-// Declare H for the single section before binding it independently
-// or as a child of the enclosing article.
-func preparePagePrefix(t *testing.T, body string, catalog *template.Catalog, b *pageBackend) PaginationConfig {
+// The fixture declares whether the section belongs to a panel. Neither
+// the tag name nor the depth of its parent determines that role.
+func preparePagePrefix(t *testing.T, body string, catalog *template.Catalog, b *pageBackend, inPanel bool) PaginationConfig {
 	t.Helper()
 	var section content.SourceInfo
 	plan := interiorPagePlan(t, body, content.LoadOptions{
@@ -33,7 +33,11 @@ func preparePagePrefix(t *testing.T, body string, catalog *template.Catalog, b *
 	})
 	doc := plan.Document()
 	var parent content.SourceRef
-	if enclosing, ok := doc.NodeSource(section.Parent); ok && enclosing.Name == "article" {
+	if inPanel {
+		enclosing, ok := doc.NodeSource(section.Parent)
+		if !ok {
+			t.Fatal("missing parent of panel child")
+		}
 		parent = enclosing.Source
 	}
 	p, session, err := content.PrepareWithPrefixes(doc, b, content.ParagraphPrefix{
@@ -311,4 +315,181 @@ func TestPageInteriorPrefixLaterSpan(t *testing.T) {
 	const body = `<p>A</p><section style="break-before:page"><p>12</p></section>`
 	cfg := prefixPageConfig(t, body, channelCatalog(t, []channelFrame{{"main", 100, 29}}), new(pageBackend))
 	checkInteriorLaterSpan(t, cfg)
+}
+
+// The first frame is one pixel short of A plus H and P1. The next frame
+// has room for one line of P2 at 100px. Its suffix gets only 80px, so the
+// remaining two bytes need two lines. Keep the content widths and free heights
+// identical in the direct-body control by removing the wrapper insets.
+func TestPageWrappedHeading(t *testing.T) {
+	const section = `<section style="padding:2px;border:1px solid red;background-color:#fff1cf">
+   <p>1</p><p>2345</p><p>6</p></section>`
+	for _, tc := range []struct {
+		name, body string
+		path       []int
+		inset      int
+		weight     int
+	}{
+		{"direct", "<p>A</p>" + section + "<p>B</p><p>C</p><p>D</p>", []int{1}, 0, 400},
+		{"article", `<main style="padding:2px"><article style="padding:3px;border:1px solid blue;font-weight:700">
+   <p>A</p>` + section + `<p>B</p></article><p>C</p></main><p>D</p>`, []int{0, 0, 1}, 6, 700},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			wide, narrow := 106+2*tc.inset, 86+2*tc.inset
+			frames := []channelFrame{{"main", wide, 32 + tc.inset}, {"main", wide, 33}, {"main", narrow, 63 + tc.inset}}
+			b := &pageBackend{widthDependent: true}
+			cfg := preparePagePrefix(t, tc.body, channelCatalog(t, frames), b, false)
+			host := pageInputAt(t, cfg.Prepared, tc.path...)
+			cfg.Interiors = []content.PreparedInterior{bindPageSection(t, cfg.Prepared, host, []layout.ParagraphKeep{{Start: 0, End: 2}})}
+			g := cfg.Prepared.Groups()
+			if len(g) != 8 {
+				t.Fatalf("got %d groups, want seven authored groups and one heading", len(g))
+			}
+			h := g[len(g)-1]
+			if h.Generated.Template != host.Root().SourceIdentity() || !h.Generated.Valid() {
+				t.Fatal("missing heading at the authored host")
+			}
+			for _, group := range []content.GroupInfo{h, g[1], g[2], g[3]} {
+				input, ok := cfg.Prepared.Input(group.Group)
+				if !ok || len(input.Styles) != 1 || int(input.Styles[0].Style.Weight) != tc.weight {
+					t.Fatalf("expected inherited weight %d", tc.weight)
+				}
+			}
+			r := structuredRun(t, cfg)
+			result, err := r.Paginate(t.Context(), r.InitialState())
+			if err != nil || !result.Complete() || len(result.Spans()) != 1 {
+				t.Fatal("expected one complete span", err)
+			}
+			pages := result.Spans()[0].Selected().Pages()
+			if len(pages) != 1 || pageText(pages[0].Page()) != "AH123456BCD" {
+				t.Fatalf("unexpected page selection: %d pages", len(pages))
+			}
+			selected := pages[0].Page().Frames()
+			if len(selected) != 3 {
+				t.Fatal("expected three receivers")
+			}
+			for i, want := range []struct {
+				height             float32
+				groups             []content.GroupInfo
+				top, bottom, width float32
+				p2                 int
+				start, end, lines  uint64
+			}{
+				{height: float32(10 + tc.inset), groups: g[:1]},
+				{height: 33, groups: []content.GroupInfo{h, g[1], g[2]}, top: 3, width: 100, p2: 2, end: 2, lines: 1},
+				{height: float32(63 + tc.inset), groups: g[2:7], bottom: 3, width: 80, start: 2, end: 4, lines: 2},
+			} {
+				frame := selected[i]
+				if len(frame.Fragments()) != 1 || frame.Extent().H != want.height {
+					t.Fatalf("frame %d: height %g, want %g", i, frame.Extent().H, want.height)
+				}
+				frag := frame.Fragments()[0]
+				parts := frag.Paragraphs()
+				if len(parts) != len(want.groups) {
+					t.Fatalf("frame %d: %d paragraphs, want %d", i, len(parts), len(want.groups))
+				}
+				for j, w := range want.groups {
+					part := parts[j]
+					if part.Group != w.Group || part.Owner != w.Owner {
+						t.Fatalf("frame %d paragraph %d: wrong source", i, j)
+					}
+				}
+				warning, present := frag.Selected(host.Root())
+				if _, ok := frag.Selected(h.Owner); ok != (i == 1) || present != (i != 0) {
+					t.Fatalf("frame %d: heading or section repeated or omitted", i)
+				}
+				if i == 0 {
+					continue
+				}
+				opening := i == 1
+				box, ok := warning.Container()
+				if !ok || box.First != opening || box.Last == opening || box.Paint.Background.A == 0 ||
+					box.Edges.Padding.Top+box.Edges.Border.Top != want.top ||
+					box.Edges.Padding.Bottom+box.Edges.Border.Bottom != want.bottom {
+					t.Fatalf("frame %d: wrong section edges or decoration: %+v", i, box.Edges)
+				}
+				part := parts[want.p2]
+				if part.X != float32(tc.inset+3) || box.Geometry.Content.W != want.width ||
+					part.From.Offset != want.start || part.To.Offset != want.end || part.Complete == opening ||
+					part.Output.(pagePayload).lines != want.lines {
+					t.Fatalf("frame %d: wrong P2 at x=%g width=%g offsets=%d..%d lines=%d", i, part.X, box.Geometry.Content.W, part.From.Offset, part.To.Offset, part.Output.(pagePayload).lines)
+				}
+				if tc.inset > 0 {
+					article, _ := frag.Selected(pageInputAt(t, cfg.Prepared, 0, 0).Root())
+					c, ok := article.Container()
+					if !ok || c.First || c.Last != part.Complete || c.Edges.Border.Left != 1 || c.Edges.Padding.Left != 3 {
+						t.Fatalf("frame %d: lost article continuation", i)
+					}
+				}
+			}
+			if b.prepared != len(g) {
+				t.Fatal("refitting prepared extra groups")
+			}
+		})
+	}
+}
+
+func TestPageWrappedHeadingStops(t *testing.T) {
+	const body = `<main><p></p><article style="break-before:page"><p>A</p>
+  <section style="break-before:page"><p>1</p><p style="break-before:page">23</p></section>
+  <p style="break-before:page">B</p></article>
+  <article style="break-before:page"><p>C</p></article></main>`
+	b := new(pageBackend)
+	cfg := preparePagePrefix(t, body, channelCatalog(t, []channelFrame{{"main", 100, 80}}), b, false)
+	p := cfg.Prepared
+	article, host := pageInputAt(t, p, 0, 1), pageInputAt(t, p, 0, 1, 1)
+	spans, stops := cfg.Plan.Spans(), cfg.Plan.Boundaries()
+	if len(spans) != 6 || len(stops) != 6 || !stops[5].Terminal {
+		t.Fatal("expected five authored stops and exhaustion")
+	}
+	for i, box := range []content.Box{article.Root(), host.Root(), p.Groups()[3].Owner, p.Groups()[4].Owner, pageInputAt(t, p, 0, 2).Root()} {
+		if stops[i].Position.Info().Box != box || stops[i].Position.Info().Edge != layout.BoundaryBefore || spans[i].End != stops[i].Position {
+			t.Fatalf("wrong source stop %d", i)
+		}
+	}
+	// Including P2 in the opening conflicts with its authored break.
+	bind := func(end int) content.PreparedInterior {
+		return bindPageSection(t, p, host, []layout.ParagraphKeep{{Start: 0, End: end}})
+	}
+	cfg.Interiors = []content.PreparedInterior{bind(3)}
+	checkInteriorStopConflict(t, cfg, b, spans[2].End)
+	for _, bound := range []bool{false, true} {
+		cfg.Interiors = nil
+		want := []string{"", "A", "1", "23", "B", "C"}
+		if bound {
+			cfg.Interiors = []content.PreparedInterior{bind(2)}
+			want[2] = "H1"
+		}
+		r := structuredRun(t, cfg)
+		f, err := r.fitterFor(cfg.Plan.Document().Residual().Root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, block := range []content.Box{article.Root(), host.Root()} {
+			for _, edge := range []layout.BoundaryEdge{layout.BoundaryBefore, layout.BoundaryAfter} {
+				if _, err := f.Boundary(block, edge); err != nil {
+					t.Fatal("lost outer cut", err)
+				}
+			}
+		}
+		result, err := r.Paginate(t.Context(), r.InitialState())
+		if err != nil || !result.Complete() || len(result.Spans()) != len(want) {
+			t.Fatal("incomplete span sequence", err)
+		}
+		for i, s := range result.Spans() {
+			pages := s.Selected().Pages()
+			if i == 0 {
+				if len(pages) != 0 {
+					t.Fatal("empty opening span produced a physical page")
+				}
+				continue
+			}
+			if len(pages) != 1 || pages[0].Page().Number() != uint64(i) || pageText(pages[0].Page()) != want[i] {
+				t.Fatalf("span %d: expected %q on page %d", i+1, want[i], i)
+			}
+		}
+	}
+	if b.prepared != len(p.Groups()) || !reflect.DeepEqual(spans, cfg.Plan.Spans()) || !reflect.DeepEqual(stops, cfg.Plan.Boundaries()) {
+		t.Fatal("heading or rejected keep changed the authored plan or preparation")
+	}
 }

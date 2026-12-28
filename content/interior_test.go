@@ -95,7 +95,7 @@ func checkInteriorFailure(t *testing.T, host PreparedInput, children []PreparedI
 
 func checkInteriorError(t *testing.T, host PreparedInput, got PreparedInterior, err error, ordinal int, cause error) {
 	t.Helper()
-	if got.Valid() || got.preparation.Valid() || got.host.Valid() || got.prefix != (Box{}) || got.children != nil || got.keeps != nil || got.arrangement != nil {
+	if got.Valid() || got.preparation.Valid() || got.host.Valid() || got.panel != (Box{}) || got.prefix != (Box{}) || got.children != nil || got.keeps != nil || got.arrangement != nil {
 		t.Fatal("failed binding published a partial result")
 	}
 	checkInteriorCause(t, host, err, ordinal, cause)
@@ -258,17 +258,26 @@ func TestPreparedInteriorEmptyParagraphIsRequired(t *testing.T) {
 func TestPreparedInteriorHostScope(t *testing.T) {
 	d := loaded(t, `<body><main><section><p>A</p></section></main>
 		<aside style="flow-into:notes"><p>B</p></aside></body>`, LoadOptions{})
-	p, _ := prepared(t, d, &mockPreparer{})
+	p, s := prepared(t, d, &mockPreparer{})
 	body := interiorInput(t, p, d.Residual().Root, FitContinuation{})
 	outer := interiorChildren(t, p, body.Root())[0]
 	nested := interiorChildren(t, p, outer.Root())[0]
 	named := interiorInput(t, p, d.Branches("notes")[0].Root, FitContinuation{})
 	checkInteriorFailure(t, PreparedInput{}, nil, -1, ErrInvalidPreparation)
 	checkInteriorFailure(t, generatedInput(t), nil, -1, ErrInvalidPreparation)
-	for _, host := range []PreparedInput{body, nested, named} {
+	for _, host := range []PreparedInput{body, named} {
 		checkInteriorFailure(t, host, interiorChildren(t, p, host.Root()), -1, layout.ErrUnsupportedCapability)
 	}
 	checkInteriorFailure(t, outer, []PreparedInput{nested}, 0, layout.ErrUnsupportedCapability)
+	in := bindTestInterior(t, p, nested)
+	if f, err := NewFitterWithInteriors(p, s, outer.Root(), in); f != nil || !errors.Is(err, ErrInvalidPreparation) {
+		t.Fatal("document bindings require the residual root", err)
+	}
+	f := wrappedFitter(t, p, s, in)
+	all := selectedFit(t, p, s, f, FitRequest{Width: 100, Complete: true}, neutralFitter{})
+	if !all[0].Complete() || len(all[0].Fragment().Paragraphs()) != 1 || all[0].Fragment().Paragraphs()[0].Owner != p.Groups()[0].Owner {
+		t.Fatal("nested sequence lost its authored paragraph")
+	}
 }
 
 func TestPreparedInteriorSourceParent(t *testing.T) {

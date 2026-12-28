@@ -36,16 +36,16 @@ func arrangementPageConfig(t *testing.T, body string, catalog *template.Catalog,
 	return cfg, probe
 }
 
-func bindPageColumns(t *testing.T, cfg *PaginationConfig, index int) *pageColumns {
+func bindPageColumns(t *testing.T, cfg *PaginationConfig, path ...int) *pageColumns {
 	t.Helper()
-	host := preparedPageChildren(t, cfg.Prepared, cfg.Plan.Document().Residual().Root)[index]
+	host := pageInputAt(t, cfg.Prepared, path...)
 	key, err := layout.NewCapability("page columns")
 	if err != nil {
 		t.Fatal(err)
 	}
 	probe := &pageColumns{key: key, host: host.Root(), inputs: preparedPageChildren(t, cfg.Prepared, host.Root())}
 	// A prefixed section uses the same opening keep as prefixPageConfig.
-	// Only the article receives a main-flow binding.
+	// Only the panel receives a main-flow binding.
 	for i, child := range probe.inputs {
 		if h, ok := cfg.Prepared.Prefix(child.Root()); ok {
 			leaves := append([]content.PreparedInput{h}, preparedPageChildren(t, cfg.Prepared, child.Root())...)

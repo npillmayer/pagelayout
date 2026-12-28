@@ -332,22 +332,26 @@ the application supplies the title and resolved style to
 `content.PrepareWithPrefixes` before calling the producer. This preserves
 the original source plan. The heading shares the document preparation
 and has [its own decoded text](../content/README.md#inspect-a-prepared-heading).
-It contributes no authored anchor events.
+It contributes no authored anchor events. Preparation and binding
+also work under [ordinary static blocks](../content/README.md#bind-an-authored-interior).
+Leave `ParagraphPrefix.Parent` zero for a standalone section, including
+one inside an article.
 
-For a section immediately inside a top-level panel, set
+For a section immediately inside a panel, set
 [`ParagraphPrefix.Parent`](../content/README.md#prepare-a-paragraph-for-an-authored-section)
 to the panel's source. The application can inspect the heading with
-`prepared.Prefix(section)` and [check the section's sequence](../content/README.md#bind-a-sequence-to-a-child)
+`prepared.Prefix(section)` and
+[check the section's sequence](../content/README.md#bind-a-sequence-to-a-child)
 with `content.BindSequenceChild`. The resulting prepared input can
 [fit independently](../content/README.md#fit-the-checked-child-independently)
 using `content.NewFitterForInput` or occupy its original slot in
 [`content.BindArrangement`](../content/README.md#arrange-the-original-child-blocks).
 The [Go adapter](../../tyse-api/compose/README.md#use-the-whole-warning-in-a-column)
 returns this sequence as a reusable `compose.Content` through
-`Execution.ProduceSequenceChild`. Only top-level interiors belong in
-`PaginationConfig.Interiors`.
+`Execution.ProduceSequenceChild`. Supply only the panel binding for
+that subtree in `PaginationConfig.Interiors`.
 
-The following table describes a top-level section bound with
+The following table describes a standalone section bound with
 `Execution.ProduceInterior`. Inside an [arranged panel](#authored-arrangements-in-document-flow)
 the same producer can declare the same keeps, but the paginator can
 break only outside the panel.
@@ -452,14 +456,26 @@ interior fit. The columns, gap and breakpoint belong to the application.
 | Deliver | `Sequence.Shipout` and [`paint.WalkPage`](../paint/README.md#authored-rows-and-stacks) consume the frozen result. The application may close execution and preparation before delivery while keeping borrowed fonts live. |
 
 **Admission and lifetime.** The [supported block shapes](../content/README.md#arrange-the-original-child-blocks)
-include nested ordinary blocks and empty paragraphs. Each host is a
-direct child of the residual main root. Siblings may use independent
-arrangements and sequences. A direct child can carry one checked
+include nested ordinary blocks and empty paragraphs. Hosts can share
+ordinary ancestors below the residual main root. Each document binding
+owns its entire subtree. Duplicate and overlapping bindings fail before
+layout, in either order. A direct child of a panel can carry one checked
 paragraph sequence with keeps and an optional prepared heading.
 If the child has a prepared heading, supply its whole checked input
 in the original slot. Only the panel gets an entry in `Interiors`.
 The panel stays indivisible. Nested arrangements and content-height
 templates are unsupported.
+
+**Source parent and panel owner.** In
+`main → article → section`, the section's source parent is the article.
+In `main → article → panel → section`, the panel is both its source
+parent and its prefix parent. The first path installs the section, the
+second installs the panel. In both cases each step below the main root
+must [match a unique normalized block](../content/README.md#bind-an-authored-interior).
+The [batch check](../content/interior.go) validates all claims before
+copying the affected branches. A continuation projected into the
+article keeps its own bound descendants and omits unrelated branches.
+See the [article trials](../../tyse-api/internal/integration/wrapped_article_layout_test.go).
 
 **A warning in a column.** In the [runnable example](../../tyse-api/internal/integration/columns_warning_example_test.go)
 the application calls the producer once and closes its execution and
@@ -501,7 +517,7 @@ the translated bounds, including descendant overflow.
 An effective stop inside the host fails `NewPagination` with
 `ErrInvalidRequest` and `layout.ErrUnsupportedFit`. This includes a
 [stop before P2](../page_arrangement_stops_test.go) that would be legal
-for a top-level warning with H kept with P1. The
+for a standalone warning with H kept with P1. The
 [placement checks](../content/arrangement_placement.go) recover text
 events and structural edges from the selected children. Each generated
 heading must match its own child's prepared owner and group. It has

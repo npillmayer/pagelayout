@@ -56,19 +56,21 @@ func checkInteriorStopConflict(t *testing.T, cfg PaginationConfig, b *pageBacken
 	}
 }
 
-func checkInteriorSpanPages(t *testing.T, cfg PaginationConfig, want ...string) {
+func checkInteriorSpanPages(t *testing.T, cfg PaginationConfig, want ...string) []SearchReport {
 	t.Helper()
 	r := structuredRun(t, cfg)
 	result, err := r.Paginate(t.Context(), r.InitialState())
 	if err != nil || !result.Complete() || len(result.Spans()) != len(want) {
 		t.Fatalf("expected %d complete spans, got %d: %v", len(want), len(result.Spans()), err)
 	}
-	for i, span := range result.Spans() {
+	spans := result.Spans()
+	for i, span := range spans {
 		pages := span.Selected().Pages()
 		if len(pages) != 1 || pages[0].Page().Number() != uint64(i+1) || pageText(pages[0].Page()) != want[i] {
 			t.Fatalf("span %d should contain only %q", i+1, want[i])
 		}
 	}
+	return spans
 }
 
 func TestPageInteriorKeepTrials(t *testing.T) {

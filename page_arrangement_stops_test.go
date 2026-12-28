@@ -103,7 +103,7 @@ func TestPageArrangementSequenceStops(t *testing.T) {
 	const body = `<p>A</p><article><section><p style="break-before:page">1</p><p>23</p><p>4</p></section>
 		<div>R</div></article><p style="break-before:page">B</p>`
 	b := new(pageBackend)
-	cfg := preparePagePrefix(t, body, catalog, b)
+	cfg := preparePagePrefix(t, body, catalog, b, true)
 	probe := bindPageColumns(t, &cfg, 1)
 	cfg.Containers = probe
 	root := cfg.Plan.Document().Residual().Root
@@ -175,7 +175,7 @@ func TestPageArrangementSequenceStops(t *testing.T) {
 func TestPageArrangementSequenceInternalStop(t *testing.T) {
 	const body = `<article><section><p>1</p><p style="break-before:page">23</p><p>4</p></section><div>R</div></article>`
 	b := new(pageBackend)
-	cfg := preparePagePrefix(t, body, channelCatalog(t, []channelFrame{{"main", 100, 50}}), b)
+	cfg := preparePagePrefix(t, body, channelCatalog(t, []channelFrame{{"main", 100, 50}}), b, true)
 	probe := bindPageColumns(t, &cfg, 0)
 	cfg.Containers = probe
 	stop := cfg.Plan.Spans()[0].End
@@ -274,5 +274,54 @@ func TestPageArrangementDynamicHeightProfile(t *testing.T) {
 	checkInteriorDynamicHeight(t, cfg, b)
 	if len(probe.widths) != 0 {
 		t.Fatal("dynamic trial invoked a formatter")
+	}
+}
+
+func TestPageWrappedPanelStops(t *testing.T) {
+	const open = `<main style="padding-left:2px"><article style="padding-left:4px">
+ <p>A</p><div style="break-before:page;padding:2px;border:1px solid red"><section><p>1</p>`
+	const close = `23</p></section><div>R</div></div><p style="break-before:page">B</p>
+ </article><article style="break-before:page"><p>C</p></article></main>`
+	short := channelCatalog(t, []channelFrame{{"main", 112, 45}})
+	b := new(pageBackend)
+	bad := preparePagePrefix(t, open+`<p style="break-before:page">`+close, short, b, true)
+	invalid := bindPageColumns(t, &bad, 0, 0, 1)
+	bad.Containers = invalid
+	stop := bad.Plan.Spans()[1].End
+	if stop.Info().Box != bad.Prepared.Groups()[2].Owner {
+		t.Fatal("expected a cut before P2")
+	}
+	checkInteriorStopConflict(t, bad, b, stop)
+	if len(invalid.widths) != 0 {
+		t.Fatal("hidden stop reached the formatter")
+	}
+
+	// The cut before the panel is legal, but no frame can hold the 46px row.
+	// The completed first span must survive search exhaustion and a retry.
+	b = new(pageBackend)
+	cfg := preparePagePrefix(t, open+"<p>"+close, short, b, true)
+	panel := bindPageColumns(t, &cfg, 0, 0, 1)
+	cfg.Containers = panel
+	spans, stops := cfg.Plan.Spans(), cfg.Plan.Boundaries()
+	if len(spans) != 4 || spans[0].End.Info().Box != panel.host || spans[2].End.Info().Box != pageInputAt(t, cfg.Prepared, 0, 1).Root() {
+		t.Fatal("wrong article or panel boundaries")
+	}
+	checkInteriorLaterSpan(t, cfg)
+	if len(panel.widths) == 0 {
+		t.Fatal("infeasible search never tried the panel")
+	}
+	cfg.Catalog = channelCatalog(t, []channelFrame{{"main", 112, 46}})
+	// The second span has no ordinary page text. Both tracks are retained
+	// in the selected interior at the panel's original position.
+	reports := checkInteriorSpanPages(t, cfg, "A", "", "B", "C")
+	frag := selectedPageRow(t, reports[1].Selected().Pages()[0], panel.host)
+	row, _ := frag.Selected(panel.host)
+	if len(row.Interior().Children()) != 2 || frag.Extent().H != 46 {
+		t.Fatal("the exact-height frame lost the panel or a track")
+	}
+	cfg.Interiors, cfg.Containers = nil, nil
+	checkInteriorSpanPages(t, cfg, "A", "123R", "B", "C")
+	if b.prepared != len(cfg.Prepared.Groups()) || !reflect.DeepEqual(spans, cfg.Plan.Spans()) || !reflect.DeepEqual(stops, cfg.Plan.Boundaries()) {
+		t.Fatal("row trials changed preparation or the authored span plan")
 	}
 }

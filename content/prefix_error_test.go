@@ -55,7 +55,7 @@ func TestPreparedPrefixUnsupportedHost(t *testing.T) {
 		{"empty", `<section id="w"></section>`},
 		{"routed", `<section id="w" style="flow-into:notes"><p>A</p></section>`},
 		{"suppressed", `<section id="w" style="display:none"><p>A</p></section>`},
-		{"nested", `<main><section id="w"><p>A</p></section></main>`},
+		{"inline ancestor", `<span><section id="w"><p>A</p></section></span>`},
 		{"mixed", `<section id="w">Text<p>A</p></section>`},
 		{"wrapped paragraph", `<section id="w"><div><p>A</p></div></section>`},
 		{"wrong source parent", `<section id="w"><span><p>A</p></span></section>`},
@@ -117,7 +117,7 @@ func TestPreparedPrefixChildDeclaration(t *testing.T) {
 
 func TestPreparedPrefixChildProfile(t *testing.T) {
 	for _, tc := range []struct{ name, body string }{
-		{"deeper", `<article><div id="panel"><section id="w"><p>A</p></section></div></article>`},
+		{"atomic ancestor", `<article style="display:inline-block"><div id="panel"><section id="w"><p>A</p></section></div></article>`},
 		{"routed parent", `<div id="panel" style="flow-into:notes"><section id="w"><p>A</p></section></div>`},
 		{"suppressed parent", `<div id="panel" style="display:none"><section id="w"><p>A</p></section></div>`},
 		{"routed host", `<div id="panel"><section id="w" style="flow-into:notes"><p>A</p></section></div>`},

@@ -46,7 +46,7 @@ func (p *PreparedSnapshot) Children(root Box, from FitContinuation) ([]ChildInfo
 		return fail(ErrInvalidPreparation, "child inspection requires a block or paragraph group")
 	}
 	var cursor layout.FitCursorInfo
-	hasCursor := from.id != nil || from.core.Valid()
+	hasCursor := !from.isZero()
 	if hasCursor {
 		if !from.Valid() || from.id.preparation != p.ID() || from.id.root != root {
 			return fail(ErrInvalidPreparation, "foreign child-inspection checkpoint")

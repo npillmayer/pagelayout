@@ -151,7 +151,7 @@ func TestPageArrangementBudget(t *testing.T) {
 func TestPageArrangementSequenceBudget(t *testing.T) {
 	const body = `<article><section><p>1</p><p>23</p><p>4</p></section><div>R</div></article>`
 	b := new(pageBackend)
-	cfg := preparePagePrefix(t, body, channelCatalog(t, []channelFrame{{"main", 80, 50}}), b)
+	cfg := preparePagePrefix(t, body, channelCatalog(t, []channelFrame{{"main", 80, 50}}), b, true)
 	probe := bindPageColumns(t, &cfg, 0)
 	cfg.Containers = probe
 	r := structuredRun(t, cfg)

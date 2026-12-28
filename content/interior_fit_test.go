@@ -142,7 +142,7 @@ func TestInteriorFitterQualification(t *testing.T) {
 	root := d.Residual().Root
 	in := bindTestInterior(t, p, interiorChildren(t, p, root)[0])
 	group := p.Groups()[0]
-	// A covered descendant is unreachable as a direct main-flow host.
+	// Changing just the host leaves the original child list under the wrong owner.
 	unreachable := in
 	unreachable.host = group.Owner
 	reject := func(p *PreparedSnapshot, s *PreparationSession, root Box, want error, bindings ...PreparedInterior) {

@@ -25,7 +25,7 @@ func TestArrangementSequenceBinding(t *testing.T) {
 		change func(*childSequence)
 	}{
 		{"raw child", nil},
-		{"different parent", func(seq *childSequence) { seq.parent = other.panel.Root() }},
+		{"different parent", func(seq *childSequence) { seq.interior.panel = other.panel.Root() }},
 		{"wrong slot", func(seq *childSequence) { seq.ordinal = 1 }},
 		{"different preparation", func(seq *childSequence) { seq.interior.preparation = other.p.ID() }},
 		{"different host", func(seq *childSequence) { seq.interior.host = other.raw.Root() }},
