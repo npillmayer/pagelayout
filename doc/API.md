@@ -432,11 +432,11 @@ Close the producer execution and its borrowed layout service after
 binding. Keep the document session live through the last trial. Each
 selected `pagelayout.Sequence` represents pages of a completed span.
 It can be delivered repeatedly after session closure while borrowed fonts
-remain live. In the [three-frame comparison](../../tyse-api/doc/B1.4-PLAN.md#three-frames-with-real-fonts),
+remain live. In the [three-frame comparison](../../tyse-api/doc/FRAGMENTATION.md#a-generated-heading),
 P2 resumes at byte 88. Its remaining text takes three lines in a 272 px
 frame and two in a 412 px frame. Both runs match an equivalent authored
 heading. See also the [flat page trials](../page_interior_test.go) and
-[authored-only keep](../../tyse-api/doc/B1.3-PLAN.md#real-warning).
+[authored-only keep](../../tyse-api/doc/FRAGMENTATION.md#authored-paragraph-keeps).
 
 ## Authored arrangements in document flow
 
@@ -487,7 +487,7 @@ At 412 × 170 px, an [independent fit](../../tyse-api/internal/integration/colum
 can place the heading, P1 and two lines of P2. In an 836 × 170 px
 frame, the panel offers the same 412 px to each column with a 12 px gap.
 The row needs 268.375 px of height. A trial starting at the panel
-returns `NoFit` if this is the only receiver. The [retry](../../tyse-api/doc/B1.7-PLAN.md#8-prove-deferral-page-search-and-source-ownership)
+returns `NoFit` if this is the only receiver. The [retry](../../tyse-api/doc/EXTENSION-INTEGRATION.md#a-warning-in-a-column)
 starts both children from the beginning. A 556 × 357 px frame takes
 the whole row on two 272 px tracks.
 
@@ -530,7 +530,7 @@ The [page adapter](../page.go) charges each formatter request,
 child backend call and yielded alternative to the page's work budget.
 Interruption or a formatter failure publishes no partial row.
 An unsuccessful later span preserves earlier selections and the exact
-retry state. The [search results](../../tyse-api/doc/B1.6-PLAN.md#8-force-the-narrower-retry-in-page-search)
+retry state. The [search results](../../tyse-api/doc/FRAGMENTATION.md#retrying-an-indivisible-panel)
 cover a narrower retry, competing templates and failed jobs.
 
 ## Fixed boxes in document flow
